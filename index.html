@@ -320,7 +320,9 @@ async function record(type, extra={}){
     }
     await S.db.collection("events").add(doc);
     toast("✓ 記録しました："+(TYPE[type]||type)+(extra.src==="auto"?"（自動）":""));
-    if(type==="shift_end" && S.shift){ trackSave(true); await S.db.collection("shifts").doc(S.shift.id).update({end:doc.at}); N.pick=S.shift.id; setTab(true); }
+    if(type==="shift_end" && S.shift){ if(extra.late){ const b=trackBuf(); if(b&&b.pts){ b.pts=b.pts.filter(x=>x[0]*1000<=doc.at+60000); try{ localStorage.setItem("trkbuf",JSON.stringify(b)); }catch(e){} } } trackSave(true); if(extra.late){ const sid=S.shift.id, lim=doc.at+60000; // 入庫のあとに記録された走行（家での移動など）を消す
+        S.db.collection("tracks").where("shift","==",sid).get().then(q=>q.docs.forEach(d=>{ const x=d.data(), ps=(x.pts||[]).filter(p=>p[0]*1000<=lim);
+          if(ps.length===(x.pts||[]).length) return; const r=S.db.collection("tracks").doc(d.id); (ps.length<2?r.delete():r.set({...x,to:ps[ps.length-1][0],pts:ps})).catch(()=>{}); })).catch(()=>{}); } await S.db.collection("shifts").doc(S.shift.id).update({end:doc.at}); N.pick=S.shift.id; setTab(true); }
     hideErr();
   }catch(e){ showErr("保存できませんでした（"+(e&&e.code||"不明")+"）。もう一度押してください。"); }
 }
@@ -364,7 +366,7 @@ function goalRender(sales){
     [30000,35000,40000,45000,50000,60000,70000,80000,100000].forEach(v=>{ const b=btn(fmtYen(v),"",()=>goalSave(v,null,true)); b.dataset.free="1"; if(G.target===v) b.setAttribute("aria-pressed","true"); c.append(b); });
     const o=btn("その他","",()=>{ const v=Number(String(prompt("目標営収（円）","")||"").replace(/[^0-9]/g,"")); if(v>0) goalSave(v,null,true); }); o.dataset.free="1"; c.append(o);
     const hl=document.createElement("div"); hl.className="sub"; hl.style.cssText="width:100%;margin-top:6px"; hl.textContent="乗務の長さ（必要な営収/h の計算に使う）"; c.append(hl);
-    [8,10,12,14,16].forEach(h=>{ const b=btn(h+"時間","",()=>{ G.hours=h; if(G.target) goalSave(G.target,h); else render(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String((G.hours||12)===h)); c.append(b); });
+    [4,5,6,8,10,12,14,16].forEach(h=>{ const b=btn(h+"時間","",()=>{ G.hours=h; if(G.target) goalSave(G.target,h); else render(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String((G.hours||12)===h)); c.append(b); }); { const HV=[4,5,6,8,10,12,14,16], cur=G.hours||12, o2=btn(!HV.includes(cur)?cur+"時間":"その他","",()=>{ const v=Number(String(prompt("乗務の長さ（時間）",cur)||"").replace(/[^0-9.]/g,"")); if(v>0&&v<=24){ G.hours=v; if(G.target) goalSave(G.target,v); else render(); } }); o2.dataset.free="1"; o2.setAttribute("aria-pressed",String(!HV.includes(cur))); c.append(o2); }
     box.append(c);
     if(G.target){ const ok=btn("決定（目標 "+fmtYen(G.target)+"円・"+(G.hours||12)+"時間）","",()=>{ G.edit=false; render(); }); ok.dataset.free="1"; ok.style.cssText="width:100%;margin-top:8px"; box.append(ok); }
     return; }
@@ -628,6 +630,14 @@ function render(){
  }
       const last=S.events[S.events.length-1];
       if(last && last.type!=="shift_start") g.prepend(btn("↩ ひとつ戻す："+(TYPE[last.type]||""),"ghost wide",async()=>{ try{ await S.db.collection("events").doc(last.id).delete(); }catch(x){ showErr("戻せませんでした。"); } }));
+      // 入庫を押し忘れて乗務中のまま（最後の記録から4時間以上なにもない）：最後の記録の時刻で入庫したことにできる（11/30 パールさん）
+      { const lt=last?last.at:(S.shift&&S.shift.start)||0;
+        if(lt&&Date.now()-lt>4*3600000&&!moving()){ const d=new Date(lt), when=(d.getMonth()+1)+"/"+d.getDate()+" "+hhmm(lt);
+          const c=mk("div","border:2px solid var(--cruise);border-radius:12px;padding:12px;margin-bottom:10px;width:100%;box-sizing:border-box;grid-column:1/-1");
+          c.append(mk("div","font-size:18px;font-weight:700;line-height:1.5","入庫を押し忘れていませんか？最後の記録は "+when+"（"+Math.floor((Date.now()-lt)/3600000)+"時間前）です。"));
+          const eb=btn("最後の記録の時刻（"+when+"）で入庫したことにする","vacant wide",()=>record("shift_end",{at:lt,late:true})); eb.dataset.free="1"; eb.style.cssText="width:100%;margin-top:8px";
+          const nb=btn("いま入庫する","ghost wide",()=>record("shift_end")); nb.dataset.free="1"; nb.style.cssText="width:100%;margin-top:8px";
+          c.append(eb,nb); g.prepend(c); } }
     }
     m.append(g);
   }
