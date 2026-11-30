@@ -1836,14 +1836,22 @@ function nipShow(doc,evs){
   if(doc.unclear) msg.push("読み取りの自信がない所："+doc.unclear);
   // ride matching: by drop time (±10分) then fare
   const used=new Set(); const miss=[]; const diff=[]; const fixAmt=[], fixAdd=[], pairs=[];
-  doc.rides.forEach(x=>{
-    const t=toMin(x.off)??toMin(x.on);
-    let best=null,bd=1e9;
-    appRides.forEach(e=>{ if(used.has(e.id)) return; const m=new Date(e.at); let a=m.getHours()*60+m.getMinutes(); let d=Math.abs(a-(t??a)); d=Math.min(d,1440-d); if(d<bd){bd=d;best=e;} });
-    if(best && bd<=10){ used.add(best.id); pairs.push({x,e:best}); if((best.amount||0)!==x.fare&&x.fare>0){ diff.push(hhmm(best.at)+"　アプリ "+fmtYen(best.amount||0)+"円 → 日報 "+fmtYen(x.fare)+"円"); fixAmt.push({id:best.id,fare:x.fare}); } }
-    else if((fixAdd.push(x),true)) miss.push((x.on||"?")+"〜"+(x.off||"?")+"　"+(x.from||"")+"→"+(x.to||"")+"　"+fmtYen(x.fare)+"円");
-  });
-  const extra=appRides.filter(e=>!used.has(e.id)).map(e=>hhmm(e.at)+"　"+fmtYen(e.amount||0)+"円");
+  // 突き合わせ（11/30 見直し）：降車の時刻だけでなく乗車の時刻でも比べる（押すのが遅れた日も合う）。±15分。
+  // 金額が近い組を先に決める（全体で一番近い組から順に）
+  const mOf=t=>{ const m=new Date(t); return m.getHours()*60+m.getMinutes(); }, md=(a,b)=>{ const d=Math.abs(a-b); return Math.min(d,1440-d); };
+  const pkOf=e=>evs.filter(z=>z.type==="pickup"&&z.at<=e.at).pop();
+  const cand=[]; doc.rides.forEach((x,i)=>{ const tOff=toMin(x.off), tOn=toMin(x.on);
+    appRides.forEach(e=>{ const pk=pkOf(e); let d=1e9; if(tOff!=null) d=Math.min(d,md(mOf(e.at),tOff)); if(tOn!=null&&pk) d=Math.min(d,md(mOf(pk.at),tOn)); if(tOn!=null&&tOff==null) d=Math.min(d,md(mOf(e.at),tOn));
+      if(d>15) return; const da=Math.abs((e.amount||0)-(x.fare||0)); cand.push({i,x,e,s:d+(da===0?0:da<=500?3:10)}); }); });
+  cand.sort((a,b)=>a.s-b.s); const usedX=new Set();
+  cand.forEach(c=>{ if(usedX.has(c.i)||used.has(c.e.id)) return; usedX.add(c.i); used.add(c.e.id); pairs.push({x:c.x,e:c.e});
+    const best=c.e, x=c.x; if((best.amount||0)!==x.fare&&x.fare>0){ const up=x.fare-(best.amount||0); diff.push(hhmm(best.at)+"　アプリ "+fmtYen(best.amount||0)+"円 → 日報 "+fmtYen(x.fare)+"円"+(up>0&&up<=500&&(x.app||/[GUD]|迎|アプリ|GO|Uber|DiDi/.test(String(x.kind||"")+String(x.pay||"")))?"（配車アプリの迎車料金の分）":up>0&&up<=500?"（迎車料金の分かも）":"")); fixAmt.push({id:best.id,fare:x.fare}); } });
+  doc.rides.forEach((x,i)=>{ if(usedX.has(i)) return; fixAdd.push(x); miss.push((x.on||"?")+"〜"+(x.off||"?")+"　"+(x.from||"")+"→"+(x.to||"")+"　"+fmtYen(x.fare)+"円"); });
+  const extraEv=appRides.filter(e=>!used.has(e.id)), sh0=(N.shifts||[]).find(z=>z.id===(doc.shift||N.pick));
+  const extra=extraEv.map(e=>hhmm(e.at)+"　"+fmtYen(e.amount||0)+"円"+(!(e.amount>0)?"（金額なし：押し間違いかも）":sh0&&e.at<sh0.start?"（出庫より前）":""));
+  // 合計欄と行の足し算の差が、日報に無いアプリの乗車で説明できるなら「その行の読み落とし」と伝える
+  if(doc.total!=null&&doc.total>repSum&&extraEv.length){ const gap=doc.total-repSum, hit=extraEv.filter(e=>e.amount>0&&Math.abs(gap-e.amount)<=500);
+    if(hit.length) msg.push("合計の差 "+fmtYen(gap)+"円 は、日報の1行の読み落としのようです（アプリの "+hhmm(hit[0].at)+" "+fmtYen(hit[0].amount)+"円 の乗車に当たりそうです）。"); }
   const list=(title,arr)=>{ if(!arr.length) return; const h=document.createElement("h4"); h.textContent=title+"（"+arr.length+"）"; const ul=document.createElement("ul"); arr.forEach(t=>{ const li=document.createElement("li"); li.textContent=t; ul.append(li); }); w.append(h,ul); };
   list("アプリで押し忘れた乗車",miss);
   list("金額が違う乗車",diff);
