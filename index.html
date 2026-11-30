@@ -227,7 +227,7 @@ function startGps(){
   try{
     navigator.geolocation.watchPosition(p=>{
       S.pos={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy),spd:p.coords.speed,at:Date.now()};
-      el.textContent="位置：OK（±"+S.pos.acc+"m）"; el.className="gps ok"; trackAdd(S.pos); autoLeave(S.pos); gpsRender(); stnCheck();
+      el.textContent="位置：OK（±"+S.pos.acc+"m）"; el.className="gps ok"; trackAdd(S.pos); autoLeave(S.pos); arriveCheck(S.pos); gpsRender(); stnCheck();
     },e=>{ el.textContent= e.code===1 ? "位置：許可されていません" : "位置：取れません"; el.className="gps bad"; },
     {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
   }catch(e){ el.textContent="位置：使えません"; el.className="gps bad"; }
@@ -258,6 +258,13 @@ const PTR={down:false,pending:false};
 document.addEventListener("pointerdown",()=>{ PTR.down=true; },true);
 ["pointerup","pointercancel"].forEach(ev=>document.addEventListener(ev,()=>{ PTR.down=false; if(PTR.pending){ PTR.pending=false; setTimeout(render,250); } },true));
 function gpsFresh(){ return !!(S.pos&&Date.now()-S.pos.at<120000&&S.pos.acc<=100); }
+// 迎車中に、走ったあと約90秒止まったら「配車アプリの到着ボタン」を1回だけ知らせる（押し忘れで待ち時間を損しないように。12/1 パールさん）
+function arriveCheck(p){ try{ if(!S.shift||!p||currentState()!=="dispatch") return; const ac=[...S.events].reverse().find(e=>e.type==="dispatch_accept"); if(!ac) return;
+  if(!S.dsp||S.dsp.id!==ac.id) S.dsp={id:ac.id,moved:false,since:null,done:false}; const D=S.dsp; if(D.done) return;
+  const now=p.at||Date.now(); if(p.spd!=null&&p.spd>2.8){ D.moved=true; D.since=null; return; }
+  if(!D.moved||(p.spd!=null&&p.spd>=1)) return; if(D.since==null){ D.since=now; return; }
+  if(now-D.since<90000) return; D.done=true; const t="迎車先に着いたら、配車アプリの到着ボタンを押してください";
+  toast(t); try{ navigator.vibrate&&navigator.vibrate([200,100,200]); }catch(e){} ssSpeak("配車アプリの、到着ボタンを"); appNotify("到着ボタンを押しましたか？",t); }catch(e){} }
 function autoLeave(p){ if(!S.shift||!p||p.acc>50||S.leaving) return; const st=currentState(); if(st!=="wait"&&st!=="stand") return;
   const a=startPlace(st); if(!a) return;
   // 同じ「並ぶ」に対して自動の離脱は1回だけ（保存が画面に戻るまでの間に位置が何度も来て、何十回も記録されていた 11/29）
