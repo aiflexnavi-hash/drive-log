@@ -209,6 +209,77 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     return null;
   }};
 
+
+  /* ---------- みんなびIDとつなぐ（12/1 パールさん：みんなび本体と同じ固定ID。ここは今の場所・APKのまま、署名付きリンクでつなぐ） ----------
+     仕様の正本は minnavi-site の docs/ledger.md「アプリをつなぐ」。この端末の鍵（P-256）は localStorage の mnKey */
+  const MNH="https://minnavi.net";
+  const b64u=buf=>{ let t=""; new Uint8Array(buf).forEach(b=>t+=String.fromCharCode(b)); return btoa(t).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); };
+  const ub64=t=>{ t=t.replace(/-/g,"+").replace(/_/g,"/"); while(t.length%4) t+="="; return Uint8Array.from(atob(t),c=>c.charCodeAt(0)); };
+  const rnd=n=>{ const a=new Uint8Array(n); crypto.getRandomValues(a); return b64u(a).slice(0,n); };
+  const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+  let mnK=null;
+  async function mnKey(){ if(mnK) return mnK; let j=LS.get("mnKey",null);
+    if(!j){ const kp=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]); j=await crypto.subtle.exportKey("jwk",kp.privateKey); LS.set("mnKey",j); }
+    const priv=await crypto.subtle.importKey("jwk",j,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+    const xy=new Uint8Array(64); xy.set(ub64(j.x),0); xy.set(ub64(j.y),32);
+    mnK={priv,x:j.x,y:j.y,aid:b64u(await crypto.subtle.digest("SHA-256",xy)).slice(0,22)}; return mnK; }
+  async function mnSign(str){ const k=await mnKey(); return b64u(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.priv,new TextEncoder().encode(str))); }
+  function mnRet(){ if(NATIVE) return "drivelog://link"; const u=location.origin+location.pathname; return u.indexOf("https://aiflexnavi-hash.github.io/drive-log/")===0?u:null; }
+  async function mnLinkUrl(){ const k=await mnKey(), ret=mnRet(); if(!ret) return null; const ts=Date.now(), n=rnd(20), pub=k.x+"."+k.y;
+    const sig=await mnSign("minnavi-applink:v1:drivelog:"+pub+":"+ts+":"+n+":"+ret);
+    return MNH+"/link/?app=drivelog&pub="+encodeURIComponent(pub)+"&ts="+ts+"&n="+n+"&sig="+sig+"&ret="+encodeURIComponent(ret); }
+  async function mnSigned(extra,n){ const k=await mnKey(), msg=JSON.stringify(Object.assign({ts:Date.now(),n:n||rnd(16),t:"applink-check"},extra||{}));
+    return {pub:{x:k.x,y:k.y},msg,sig:await mnSign(msg)}; }
+  async function mnCheck(extra){ const r=await fetch(MNH+"/api/applink/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(await mnSigned(extra))}); return r.json(); }
+  // 記録の保存先にも「この端末＝このみんなびID」を伝える（貢献度を端末をまたいでまとめるため）。保存先が minnavi.net に確かめてから書く
+  async function mnTellGas(){ if(!API) return; const id=(TESTER?DEV:"owner"); const L=await mnSigned({},"d"+String(id).slice(0,24)+"_"+rnd(6));
+    const j=await call({op:"applink",link:L},25000); LS.set("mnGasDay",new Date().toISOString().slice(0,10)); return j; }
+  const mnUi=new Set(); const mnRefresh=()=>mnUi.forEach(f=>{ try{ f(); }catch(e){} });
+  async function mnDone(r){ if(r&&r.linked&&r.mid){ LS.set("mnId",{mid:String(r.mid),since:r.since||Date.now()}); LS.set("mnPend",null); mnRefresh(); mnTellGas().catch(()=>{}); return true; }
+    if(r&&r.linked===false){ LS.set("mnId",null); mnRefresh(); } return false; }
+  // minnavi.net から戻ってきたとき（#minnavi=1&mid=…&aid=…&ts=…&tok=…）
+  async function mnReturn(q){ try{
+      if(q.get("minnavi")!=="1"){ LS.set("mnPend",null); return; }
+      const k=await mnKey(); if(q.get("aid")!==k.aid) return;
+      const r=await mnCheck({mid:q.get("mid"),lts:Number(q.get("ts"))||0,tok:q.get("tok")||""});
+      if(r&&r.linked&&r.mid===q.get("mid")&&await mnDone(r)) setTimeout(()=>alert("みんなびIDとつながりました（"+String(r.mid).slice(0,6).toUpperCase()+"）"),300);
+    }catch(e){} }
+  if(h.get("minnavi")!=null){ const q=new URLSearchParams(h); history.replaceState(null,"",location.pathname+location.search); mnReturn(q); }
+  try{ const AP=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+    if(AP){ const fromUrl=u=>{ if(!u||String(u).indexOf("drivelog://")!==0) return; const i=u.indexOf("#"), j=u.indexOf("?"); mnReturn(new URLSearchParams(i>=0?u.slice(i+1):j>=0?u.slice(j+1):"")); };
+      AP.addListener("appUrlOpen",e=>fromUrl(e&&e.url)); if(AP.getLaunchUrl) AP.getLaunchUrl().then(r=>fromUrl(r&&r.url)).catch(()=>{}); } }catch(e){}
+  // 戻りのリンクが働かなかったとき（ブラウザが止めた等）も、アプリに戻れば確かめてつなぐ（30分以内）
+  async function mnPoll(){ const p=LS.get("mnPend",null); if(!p||Date.now()-p.ts>30*60000) return; try{ await mnDone(await mnCheck({})); }catch(e){} }
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") mnPoll(); });
+  // つながっている端末は、1日1回、保存先にも伝え直す（つながりを外した場合も反映）
+  setTimeout(()=>{ if(LS.get("mnId",null)&&LS.get("mnGasDay","")!==new Date().toISOString().slice(0,10)) mnTellGas().then(j=>{ if(j&&j.linked===false){ LS.set("mnId",null); mnRefresh(); } }).catch(()=>{}); },8000);
+  window.MinnaviId={ get:()=>LS.get("mnId",null) };
+  function mnMount(wrap){
+    const box=document.createElement("details"); box.style.cssText="margin-top:8px;font-size:17px";
+    const sm=document.createElement("summary"); sm.style.cssText="min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted)";
+    const body=document.createElement("div");
+    const draw=async()=>{ const id=LS.get("mnId",null); sm.textContent=id?"みんなびID：つながっています（"+id.mid.slice(0,6).toUpperCase()+"）":"みんなびIDとつなぐ"; body.textContent="";
+      let k=null; try{ k=await mnKey(); }catch(e){}
+      const p=document.createElement("p"); p.className="note"; p.style.fontSize="17px";
+      if(!k){ p.textContent="この端末（ブラウザ）では、みんなびIDとつなげません。"; body.append(p); return; }
+      const code=document.createElement("div"); code.textContent="この端末の番号："+k.aid.slice(0,6).toUpperCase(); code.style.cssText="font-size:20px;font-weight:700;letter-spacing:.06em;margin:6px 0";
+      if(id){ p.textContent="この端末の記録は、みんなびID "+id.mid.slice(0,6).toUpperCase()+" につながっています。同じみんなびIDにつないだスマホの記録は、「みんなの記録から」の貢献度がまとめて数えられます。";
+        const ck=document.createElement("button"); ck.type="button"; ck.className="ghost"; ck.textContent="つながりを確かめる"; ck.style.cssText="width:100%;min-height:48px;font-size:17px";
+        ck.addEventListener("click",async()=>{ ck.textContent="確かめています…"; try{ const r=await mnCheck({}); await mnDone(r); ck.textContent=r&&r.linked?"✓ つながっています":"つながっていません"; }catch(e){ ck.textContent="確かめられませんでした（電波を確かめてください）"; } });
+        body.append(p,code,ck); return; }
+      p.textContent="みんなびと同じID（みんなびID）にこの端末をつなぎます。押すと minnavi.net が開くので、そこに出る番号がこの番号と同じか確かめて、パスキーで本人確認してください。つなぐと、機種変更や2台使いでも「みんなの記録から」の貢献度がまとまります。名前やメールアドレスは要りません。";
+      const p2=document.createElement("p"); p2.className="note"; p2.style.fontSize="16px"; p2.append("みんなびIDがまだないときは、先に ");
+      const a2=document.createElement("a"); a2.href=MNH+"/app/?from=driverapp_id"; a2.target="_blank"; a2.rel="noopener"; a2.textContent="みんなびを開いて"; p2.append(a2," パスキーを作ってください。");
+      const go=document.createElement("a"); go.textContent="みんなびIDとつなぐ"; go.style.cssText="display:flex;align-items:center;justify-content:center;width:100%;box-sizing:border-box;min-height:56px;font-size:18px;font-weight:700;border-radius:10px;background:var(--accent,#4fc3f7);color:#000;text-decoration:none;margin:6px 0";
+      if(NATIVE){ go.target="_blank"; go.rel="noopener"; }
+      const u=await mnLinkUrl(); if(!u){ p.textContent="この画面からはつなげません。アプリか https://aiflexnavi-hash.github.io/drive-log/ で開いてください。"; body.append(p); return; }
+      go.href=u; go.addEventListener("click",()=>{ LS.set("mnPend",{ts:Date.now()}); setTimeout(()=>mnLinkUrl().then(v=>{ if(v) go.href=v; }),1500); });
+      body.append(p,code,go,p2); };
+    mnUi.add(draw); box.addEventListener("toggle",()=>{ if(box.open) draw(); });
+    box.append(sm,body); wrap.append(box); draw();
+    setInterval(()=>{ if(box.open&&!LS.get("mnId",null)) draw(); },10*60000);
+  }
+
   /* ---------- 画面に足すもの：保存の状態・取り込み ---------- */
   function importFile(file){
     const rd=new FileReader();
@@ -265,6 +336,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
           if(!armed){ armed=true; he.textContent="この端末の記録も、そのコードの記録にまとめます。よければもう一度押してください。"; go.textContent="まとめて使う（もう一度押す）"; return; }
           LS.set("devPrev",DEV); LS.set("dev",c); if(!TESTER) LS.set("cfg",null); queue=Object.keys(store); save(); location.reload(); });
         if(TESTER) hk.append(hs,hp,hc,cp,hl,hi,go,he); else hk.append(hs,hl,hi,go,he); wrap.append(hk); }
+      try{ if(window.crypto&&crypto.subtle) mnMount(wrap); }catch(e){}
       if(TESTER&&window.TesterUI) window.TesterUI.mount(wrap,{write,store,DEV});
       // リンクだけで開いた人：記録はこのスマホ（ブラウザ）の中だけに保存して使ってもらう
       if(!API&&!TESTER&&!LS.get("localOk",false)){ const w=document.createElement("div"); w.className="note"; w.style.cssText="font-size:17px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px";
