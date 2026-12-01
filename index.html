@@ -1278,10 +1278,16 @@ async function homeRender(){
   // 今の状態と出庫ボタン
   { const c=mk("div",null,null,"card");
     c.append(mk("div","font-size:24px;font-weight:800",S.shift?"乗務中（"+hm(Date.now()-S.shift.start)+"）":wd.has(today)?"今日は出番の日です":"今日は乗務していません"));
-    const go=btn(S.shift?"乗務の画面に戻る":"出庫する","vacant",async()=>{ if(!S.shift){ await record("shift_start"); } setView("rec"); });
-    go.dataset.free="1"; go.style.cssText="width:100%;margin-top:10px;min-height:72px;font-size:24px"; c.append(go);
-    if(!S.shift){ const n=mk("div","font-size:15px;margin-top:6px","押すと出庫を記録して、乗務の画面に切り替わります。","note"); c.append(n); }
+    if(S.shift){ const go=btn("乗務の画面に戻る","vacant",()=>setView("rec")); go.dataset.free="1"; go.style.cssText="width:100%;margin-top:10px;min-height:72px;font-size:24px"; c.append(go); }
+    else {
+      // 使い方は2つ、どちらも同じ重さ（12/1 パールさん）。日報を先に置く（押すのを強いない）。押した分は積み重なって自分に返る
+      const two=(label,cls,fn,why)=>{ const b=btn(label,cls,fn); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:10px;min-height:68px;font-size:22px"; c.append(b, mk("div","font-size:16px;line-height:1.5;margin-top:4px",why)); };
+      two("① 日報を撮る","vacant",()=>{ setView("after"); const f=$("nipFile"); if(f) f.click(); },"撮るだけでOK。3乗務分の日報で「今から出るなら？」「どこ行く？」に答えます。前の日報も読み込めます。");
+      two("② 乗務中に押す（出庫する）","hired",async()=>{ await record("shift_start"); setView("rec"); },"押した分（空車の多い少ない・乗り場の回転・手上げ客を見た など）が積み重なって、ぜんぶあなたへの答えとして返ってきます。");
+      c.append(mk("div","font-size:14px;margin-top:8px","どちらか片方でも、両方でも使えます。","note")); }
     box.append(c); }
+  // 乗務していないときも「いまの答え」をホームに出す（日報だけの人にも答えが届く）
+  if(!S.shift){ const ab=mk("div","padding:10px 12px;margin:8px 0",null,"sheet"); box.append(ab); answersRender(true,ab); }
   // 今月度
   const p=period(today);
   if(p){ const m=monthSum(p,days), w=workLeft(p), mt=set.monthTarget, c=mk("div",null,null,"card");
@@ -2007,6 +2013,21 @@ async function nipMonth(doc,box){ if(!box||!doc.date) return; const p=period(doc
 /* ---------- 自分の記録だけで出す「稼げる時間帯・曜日・乗車地」 ---------- */
 /* ---------- いまの答え（粘る？帰る？・どこ行く？・乗り場の回転。自分の記録だけ、AIなし） ---------- */
 const MD={at:0,p:null,v:null};
+function geoCache(){ try{ return JSON.parse(localStorage.getItem("geoCache")||"{}"); }catch(e){ return {}; } }
+let GEO_BUSY=false;
+async function geoQueue(names){ if(GEO_BUSY||!names.length) return; GEO_BUSY=true; const gc=geoCache(); let n=0;
+  try{ for(const k of names.slice(0,25)){ if(gc[k]!==undefined) continue;
+      try{ const r=await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(k)); const j=await r.json(); const h=(Array.isArray(j)?j:[])[0];
+        gc[k]=h&&h.geometry?[+h.geometry.coordinates[1],+h.geometry.coordinates[0]]:0; n++; }catch(e){ break; }
+      await new Promise(ok=>setTimeout(ok,300)); }
+    try{ localStorage.setItem("geoCache",JSON.stringify(gc)); }catch(e){}
+    if(n){ MD.at=0; geoSaveReports(gc); } }
+  finally{ GEO_BUSY=false; } }
+// 位置が分かった日報の乗車は、日報の記録にも位置を書き足す（みんなの記録の「おおよその場所」に使う）
+async function geoSaveReports(gc){ if(!S.db) return; try{ const q=await S.db.collection("reports").get();
+  for(const d of q.docs){ if(d.id==="settings") continue; const x=d.data(); if(!Array.isArray(x.rides)||!x.rides.some(r=>r.from&&r.lat==null)) continue; let ch=false;
+    const rides=x.rides.map(r=>{ const v=r.from&&gc[String(r.from).trim()]; if(r.lat==null&&Array.isArray(v)){ ch=true; return {...r,lat:v[0],lng:v[1],rough:true}; } return r; });
+    if(ch) await S.db.collection("reports").doc(d.id).update({rides}); } }catch(e){} }
 function myData(force){
   if(!S.db) return Promise.resolve({duty:[],rides:[],rings:[]});
   if(!force&&MD.v&&Date.now()-MD.at<600000) return Promise.resolve(MD.v);
@@ -2022,7 +2043,7 @@ function myData(force){
     const st=toMs(r.date,r.start), en=st!=null?toMs(r.date,r.end,st):null;
     if(st!=null&&en!=null&&en>st) duty.push({st,en,date:r.date});
     let prev=st;
-    r.rides.forEach(x=>{ let t=toMs(r.date,x.on,prev!=null?prev-3*3600000:null); if(t==null||!(Number(x.fare)>0)) return; prev=t; rides.push({t,fare:Number(x.fare),from:x.from||null,kind:x.kind||null,pay:x.pay||null,app:x.app||null,date:r.date}); });
+    r.rides.forEach(x=>{ let t=toMs(r.date,x.on,prev!=null?prev-3*3600000:null); if(t==null||!(Number(x.fare)>0)) return; prev=t; rides.push({t,fare:Number(x.fare),from:x.from||null,kind:x.kind||null,pay:x.pay||null,app:x.app||null,date:r.date,lat:x.lat!=null?x.lat:null,lng:x.lng!=null?x.lng:null,rough:!!x.rough}); });
     if(!r.id.startsWith("past-")) seen.add(r.id); });
   shifts.forEach(sh=>{ if(seen.has(sh.id)||!sh.start||!sh.end) return;
     const d=new Date(sh.start), date=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -2031,6 +2052,10 @@ function myData(force){
       if(e.type==="pickup"){ on=e; on._w=(ws&&(on.kind==="付け待ち"||on.kind==="乗り場"))?(on.at-ws.at)/60000:null; ws=null; }
       if(e.type==="dropoff"&&Number(e.amount)>0){ rs.push({t:on?on.at:e.at,fare:Number(e.amount),from:on&&on.place||null,kind:on&&on.kind||null,app:on&&on.app||null,pay:e.pay||null,date,wait:on?on._w:null,ride:on?(e.at-on.at)/60000:null,lat:on&&on.lat!=null?on.lat:null,lng:on&&on.lng!=null?on.lng:null}); on=null; } });
     if(!rs.length) return; duty.push({st:sh.start,en:sh.end,date}); rides.push(...rs); });
+  // 日報の乗車地（地名だけ）に、おおよその位置を付ける（国土地理院の地名検索。地名ごとに1回だけ調べて覚える。丁目くらいの粗さ）
+  const gc=geoCache(); const want=new Set();
+  rides.forEach(r=>{ if(r.lat!=null||!r.from) return; const k=String(r.from).trim(), v=gc[k]; if(Array.isArray(v)){ r.lat=v[0]; r.lng=v[1]; r.rough=true; } else if(v!==0) want.add(k); });
+  if(want.size) geoQueue([...want]);
   MD.v={duty,rides,rings}; MD.at=Date.now(); MD.p=null; return MD.v; })();
   return MD.p.catch(e=>{ MD.p=null; return {duty:[],rides:[],rings:[]}; });
 }
@@ -2297,9 +2322,9 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
   const h=new Date().getHours(), key=dk+"|"+h+"|"+(pos?Math.round(pos.lat*50)+","+Math.round(pos.lng*50):"");
   const draw=r=>{ d.replaceChildren(); if(!r||!r.ok){ d.remove(); return; }
     d.append(mk("div","font-size:15px;color:var(--muted)","みんなの記録から：今の時間に乗れている場所"));
-    if(!r.items.length){ d.append(mk("div","font-size:17px;line-height:1.5","まだ みんなの記録が足りません（2人以上が乗せた町だけ出します）")); return; }
+    if(!r.items.length){ d.append(mk("div","font-size:17px;line-height:1.5","まだ みんなの記録が足りません（2人以上が乗せた場所だけ出します）")); return; }
     r.items.forEach((x,i)=>{ if(x.lock){ const l=mk("div","font-size:19px;font-weight:700;line-height:1.5;filter:blur(6px);user-select:none",(i+1)+". ●●市 ●●町　"+x.n+"回・平均 ●,●●●円"); l.setAttribute("aria-hidden","true"); d.append(l); }
-      else { const km=pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null, r1=mk("div","font-size:19px;font-weight:700;line-height:1.5",(i+1)+". "+x.lb+(x.kd?"（"+x.kd+(x.fz?"・約30mの範囲":"")+"）":""));
+      else { const km=pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null, r1=mk("div","font-size:19px;font-weight:700;line-height:1.5",(i+1)+". "+x.lb+(x.kd||x.fz?"（"+[x.kd,x.fz?"おおよその場所":""].filter(Boolean).join("・")+"）":""));
         const r2=mk("div","font-size:16px;line-height:1.5",x.n+"回・平均"+fmtYen(x.avg)+"円"+(x.wait!=null?"・待ち 平均"+x.wait+"分":"")+kmTxt(km)+"　");
         const a=document.createElement("a"); a.href="https://www.google.com/maps/search/?api=1&query="+x.lat+","+x.lng; a.target="_blank"; a.rel="noopener"; a.textContent="地図でピンを見る"; r2.append(a); d.append(r1,r2); } });
     if(r.need>0) d.append(mk("div","font-size:16px;line-height:1.5;margin-top:4px;color:var(--cruise)",(r.open?"あと "+r.need+"乗務 記録すると、全部見られます":"あと "+r.need+"乗務 記録すると見られます")+"（最近30日のあなたの記録 "+r.mine+"乗務）"));
@@ -2308,13 +2333,14 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
   d.append(mk("div","font-size:15px;color:var(--muted)","みんなの記録を読み込み中…"));
   (async()=>{ try{ const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api){ d.remove(); return; }
     const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null}); CR={at:Date.now(),data:r,key}; draw(r); }catch(e){ d.remove(); } })(); }
-async function answersRender(force){
-  const box=$("answers"); if(!box) return;
-  if(!S.shift){ box.hidden=true; return; }
-  if(!force&&Date.now()-ANS_T<60000&&!box.hidden) return; ANS_T=Date.now();
+// tgt を渡すと、乗務中でなくても（ホームで）答えを出す。日報を撮るだけの人にも答えが届くように（12/1 パールさん）
+async function answersRender(force,tgt){
+  const box=tgt||$("answers"); if(!box) return;
+  if(!tgt&&!S.shift){ box.hidden=true; return; }
+  if(!tgt){ if(!force&&Date.now()-ANS_T<60000&&!box.hidden) return; ANS_T=Date.now(); }
   const data=await myData();
-  const sd=new Date(S.shift.start), date=ymd(sd), sales=S.events.filter(e=>e.type==="dropoff").reduce((a,e)=>a+(e.amount||0),0);
-  const end=S.shift.start+(G.hours||12)*3600000, left=G.target?Math.max(0,G.target-sales):null;
+  const sd=S.shift?new Date(S.shift.start):new Date(), date=ymd(sd), sales=S.shift?S.events.filter(e=>e.type==="dropoff").reduce((a,e)=>a+(e.amount||0),0):0;
+  const end=S.shift?S.shift.start+(G.hours||12)*3600000:Date.now()+4*3600000, left=S.shift&&G.target?Math.max(0,G.target-sales):null;
   const pos=S.pos&&Date.now()-S.pos.at<600000&&S.pos.acc<=300?S.pos:null;
   const A=answersCalc(data,{now:Date.now(),end,left,dayKind:dayKind(date),pos});
   box.replaceChildren(); box.hidden=false;
@@ -2330,7 +2356,8 @@ async function answersRender(force){
   if(A.n<3){ sec("粘る？　どこ行く？　乗り場は？","記録が3乗務分たまると、ここに答えが出ます","日報を写真で読み込むと、過去の分もすぐ使えます。"); crowdSec(box,pos,dayKind(date)); answersAddBtn(box); return; }
   const s=A.stay, yen=v=>fmtYen(v)+"円";
   const ex="いつもの自分なら、残り"+hm(s.remain)+"で 約"+yen(s.expect);
-  if(s.verdict==="届く") sec("粘る？帰る？","粘れば目標に届く見込み",ex+"（目標まであと "+yen(s.left)+"）");
+  if(!S.shift) sec("今から出るなら？",s.verdict==="伸びる"?"この後2時間は、いつもより稼げる時間帯":s.verdict==="伸びにくい"?"この後2時間は、いつもより伸びにくい時間帯":"この後2時間は、いつも通りの時間帯","いつもの自分のこの時間の営収/h 約"+yen(s.next2)+"（平均 "+yen(s.avg)+"）");
+  else if(s.verdict==="届く") sec("粘る？帰る？","粘れば目標に届く見込み",ex+"（目標まであと "+yen(s.left)+"）");
   else if(s.verdict==="ぎりぎり") sec("粘る？帰る？","ぎりぎり。粘るなら最後まで",ex+"（目標まであと "+yen(s.left)+"）");
   else if(s.verdict==="届かない") sec("粘る？帰る？","今日は目標に届かない見込み。早めに上がるのも手",ex+"（目標まであと "+yen(s.left)+"、約"+yen(Math.max(0,s.left-s.expect))+"足りない）");
   else { const a=s.verdict==="伸びる"?"この後は稼げる時間帯。粘る価値あり":s.verdict==="伸びにくい"?"この後は伸びにくい時間帯。帰ってもよさそう":"この後はいつも通りの時間帯";
@@ -2340,7 +2367,7 @@ async function answersRender(force){
   else sec("どこ行く？","この時間はまだ記録が足りません","今の時間の前後に2回以上乗せた場所が出てくると、ここに出ます（乗車地の名前は日報か、乗車を押した場所から取ります）。");
   crowdSec(box,pos,dayKind(date));
   if(A.stand.length) sec("乗り場・付け待ちの回転は？",A.stand.map(x=>x.name+" "+x.wait+"分").join("・"),A.stand.map(x=>x.name+"（"+(x.kind||"")+"）：並んでから乗るまで平均"+x.wait+"分"+(x.timed?"（この時間帯）":"")+"・平均"+yen(x.avg)+"・1時間の見込み 約"+yen(x.perH)+kmTxt(x.km)+"（"+x.n+"回）").join("／"));
-  else sec("乗り場・付け待ちの回転は？","まだ記録がありません","「乗り場に並ぶ」「付け待ち開始」を押してから乗せると、場所ごとの待ち時間が出ます。");
+  else sec("乗り場・付け待ちの回転は？","日報だけでは分かりません","乗務中に「乗り場に並ぶ」「付け待ち開始」を押してから乗せると、場所ごとの待ち時間が出ます（押さなくても、ほかの答えは出ます）。");
   answersAddBtn(box);
 }
 async function myStatsRender(){
