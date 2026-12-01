@@ -1336,8 +1336,9 @@ async function homeRender(){
   if(window.OCR){ const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","駅・バス停の着の知らせ"),mk("div","font-size:15px;line-height:1.5","公式の時刻表のスクショ（平日・土休日）を入れると、近くを走っているときに、電車やバスが着く5分前と、終電・最終バスが終わったときに知らせます。いつでも入れられて、入れた駅・バス停はみんなで使えます。新しく入れた時刻表のほうが使われます。","note"));
     const b=btn("駅・バス停の時刻表を足す","ghost",stnAddOpen); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:8px"; c.append(b);
     const off=localStorage.getItem("stnOff")==="1", t=btn(off?"知らせ：オフ（押すとオン）":"知らせ：オン（押すとオフ）","ghost",()=>{ try{ localStorage.setItem("stnOff",off?"0":"1"); }catch(e){} homeRender(); }); t.dataset.free="1"; t.style.cssText="width:100%;margin-top:8px"; c.append(t); box.append(c); }
-  { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","乗り場ルール"), mk("div","font-size:15px;line-height:1.5","並び方・待機場・入構証など。運転手さんどうしで書いて共有します。乗り場の近くに来ると、乗務中の画面に出ます。","note"));
-    const b=btn("見る・書く（"+RULES.length+"件）","ghost",rulesListOpen); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:8px"; c.append(b); box.append(c); }
+  { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","乗り場ルール・ライブカメラ"), mk("div","font-size:15px;line-height:1.5","並び方・待機場・入構証、プールのカメラや着便のリンクなど。運転手さんどうしで書いて共有します。乗り場の近くに来ると、乗務中の画面に出ます。","note"));
+    const b=btn("見る・書く（"+RULES.length+"件）","ghost",rulesListOpen); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:8px"; c.append(b);
+    const lv=btn("ライブカメラ・着便（"+RULES.filter(r=>ruleLinks(r).length).length+"か所）","ghost",liveOpen); lv.dataset.free="1"; lv.style.cssText="width:100%;margin-top:8px"; c.append(lv); box.append(c); }
   // みんなび本体（ふだんの移動のナビ・テスト版）への入り口（12/1 パールさん）
   { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","みんなび（テスト版）"), mk("div","font-size:15px;line-height:1.5","休みの日の移動に。行き先と着きたい時間を入れると、時間に余裕があれば寄り道を1つだけ提案します。このアプリと同じ作り手です。","note"));
     const a=document.createElement("a"); a.href="https://minnavi.net/app/?from=driverapp"; a.target="_blank"; a.rel="noopener"; a.textContent="みんなびを開く"; a.style.cssText="display:block;margin-top:8px;font-size:18px;font-weight:700";
@@ -2252,15 +2253,17 @@ async function rulesSync(force){ if(!force&&Date.now()-RULES_T<1800000) return; 
   try{ const api=window.claude&&window.claude.use?await window.claude.use("rules"):null; if(!api) return; const l=await api.list(); if(Array.isArray(l)){ RULES=l; try{ localStorage.setItem("rulesCache",JSON.stringify(l)); }catch(e){} } }catch(e){} }
 function rulesNear(pos,km){ if(!pos) return RULES.map(r=>({r,km:null})); return RULES.map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=km).sort((a,b)=>a.km-b.km); }
 const RULE_TAGS=["前に待機場あり","入構証・登録が要る","会社・車種の指定あり","時間帯で変わる","アプリ・無線の客は別の場所","並び方が独特"];
+function ruleLinks(r){ return String(r.links||"").split("\n").map(l=>l.split("|")).filter(a=>a.length===2&&/^https:\/\//.test(a[1])); }
 function ruleCard(r,km){ const c=mk("div","padding:10px 0;border-top:1px solid var(--line)");
-  c.append(mk("div","font-size:19px;font-weight:700",r.name+"の乗り場ルール"+(km!=null?kmTxt(km):"")));
+  c.append(mk("div","font-size:19px;font-weight:700",r.name+(r.text?"の乗り場ルール":"")+(km!=null?kmTxt(km):"")));
   if(r.tags) c.append(mk("div","font-size:15px;color:var(--cruise);margin-top:2px",r.tags.split(",").filter(Boolean).join("・")));
-  c.append(mk("div","font-size:17px;line-height:1.6;white-space:pre-wrap;margin-top:4px",r.text));
+  if(r.text) c.append(mk("div","font-size:17px;line-height:1.6;white-space:pre-wrap;margin-top:4px",r.text));
+  ruleLinks(r).forEach(([l,u])=>{ const a=document.createElement("a"); a.href=u; a.target="_blank"; a.rel="noopener"; a.textContent="▶ "+l; a.style.cssText="display:block;margin-top:6px;font-size:18px;font-weight:700"; a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("live_link"); }catch(e){} }); c.append(a); });
   const d=new Date(r.at); c.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px",(isNaN(d)?"":(d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate()+" 更新"))+(r.ver>1?"・"+r.ver+"回 直されています":"")+"。運転手さんどうしで書いています。違っていたら直してください"));
   const b=btn("直す・書き足す","ghost",()=>ruleOpen(r)); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:6px;min-height:44px;font-size:16px"; c.append(b); return c; }
 function ruleOpen(base){ const here=S.pos&&Date.now()-S.pos.at<120000&&S.pos.acc<=150?S.pos:null;
   const ov=mk("div","position:fixed;inset:0;z-index:4100;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); const bx=mk("div","max-width:560px;margin:0 auto;font-size:18px"); ov.append(bx); document.body.append(ov);
-  const st={name:base?base.name:"",text:base?base.text:"",tags:new Set(base&&base.tags?base.tags.split(",").filter(Boolean):[]),pos:base?{lat:base.lat,lng:base.lng}:(here?{lat:here.lat,lng:here.lng}:null),posWhy:base?"前の場所のまま":(here?"今いる場所":""),busy:false};
+  const st={name:base?base.name:"",text:base?base.text:"",tags:new Set(base&&base.tags?base.tags.split(",").filter(Boolean):[]),pos:base?{lat:base.lat,lng:base.lng}:(here?{lat:here.lat,lng:here.lng}:null),lk:(base?ruleLinks(base):[]).concat([["",""]]).slice(0,5),posWhy:base?"前の場所のまま":(here?"今いる場所":""),busy:false};
   const close=()=>ov.remove();
   const find=async()=>{ if(!st.name) return; try{ const r=await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(st.name.replace(/(駅)?(乗り場|のりば|タクシー).*$/,"$1"))); const j=await r.json(); const h=(Array.isArray(j)?j:[])[0];
       if(h){ const [lng,lat]=h.geometry.coordinates; st.pos={lat:+lat,lng:+lng}; st.posWhy="名前で探しました（"+h.properties.title+"）。ずれていたら地図で直してください"; } else st.posWhy="名前では見つかりませんでした。地図で選んでください"; }catch(e){ st.posWhy="探せませんでした。地図で選んでください"; } draw(); };
@@ -2272,8 +2275,8 @@ function ruleOpen(base){ const here=S.pos&&Date.now()-S.pos.at<120000&&S.pos.acc
       st.osm=(j.elements||[]).map(e=>{ const la=e.lat??(e.center&&e.center.lat), ln=e.lon??(e.center&&e.center.lon), t=e.tags||{}; return {lat:la,lng:ln,name:t.name||t["name:ja"]||"",km:kmBetween(c.lat,c.lng,la,ln)}; }).filter(x=>x.lat!=null).sort((a,b)=>a.km-b.km).slice(0,8); }
     catch(e){ st.osm=[]; toast("地図データを読めませんでした。地図で選んでください",false); } draw(); };
   const draw=()=>{ bx.replaceChildren();
-    bx.append(mk("h2","font-size:22px;margin:4px 0",base?"乗り場ルールを直す":"乗り場ルールを書く"));
-    bx.append(mk("div","font-size:15px;line-height:1.5","並び方・待機場・入構証など、初めての人が困ることを書いてください。みんなで使います。前の版も残るので、気軽に直して大丈夫です。","note"));
+    bx.append(mk("h2","font-size:22px;margin:4px 0",base?"乗り場ルール・リンクを直す":"乗り場ルール・リンクを書く"));
+    bx.append(mk("div","font-size:15px;line-height:1.5","並び方・待機場・入構証など、初めての人が困ることを書いてください。プールのライブカメラや着便のページ、繁華街のカメラなど、見られるリンクだけでも大丈夫です。みんなで使います。前の版も残るので、気軽に直して大丈夫です。","note"));
     bx.append(mk("div","font-weight:700;margin:14px 0 6px","乗り場の名前"));
     const nm=document.createElement("input"); nm.value=st.name; nm.placeholder="例：神戸空港 国内線"; nm.style.cssText="width:100%;box-sizing:border-box;font-size:18px;min-height:48px"; nm.addEventListener("input",()=>{ st.name=nm.value; }); bx.append(nm);
     bx.append(mk("div","font-weight:700;margin:14px 0 6px","場所"+(st.pos?"：✓ 決まっています":"")));
@@ -2288,10 +2291,15 @@ function ruleOpen(base){ const here=S.pos&&Date.now()-S.pos.at<120000&&S.pos.acc
     const ch=mk("div",null,null,"chips"); RULE_TAGS.forEach(t=>{ const b=btn(t,"",()=>{ st.tags.has(t)?st.tags.delete(t):st.tags.add(t); draw(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(st.tags.has(t))); ch.append(b); }); bx.append(ch);
     bx.append(mk("div","font-weight:700;margin:14px 0 6px","ルール（キーボードのマイクで話しても入れられます）"));
     const ta=document.createElement("textarea"); ta.value=st.text; ta.rows=7; ta.placeholder="例：国内線は前の待機場に並んでから、5台ずつ呼ばれて乗り場へ。空車で直接乗り場に入らない。"; ta.style.cssText="width:100%;box-sizing:border-box;font-size:18px;min-height:170px"; ta.addEventListener("input",()=>{ st.text=ta.value; }); bx.append(ta);
+    bx.append(mk("div","font-weight:700;margin:14px 0 6px","見られるリンク（ライブカメラ・着便など。公開されているページだけ）"));
+    st.lk.forEach((x,i)=>{ const r=mk("div","display:grid;grid-template-columns:1fr 2fr;gap:6px;margin-bottom:6px"); const a=document.createElement("input"), b=document.createElement("input");
+      a.value=x[0]; a.placeholder="名前（例：プールのカメラ）"; b.value=x[1]; b.placeholder="https://…"; b.inputMode="url"; [a,b].forEach(e=>e.style.cssText="font-size:16px;min-height:44px;box-sizing:border-box;width:100%");
+      a.addEventListener("input",()=>{ st.lk[i][0]=a.value; }); b.addEventListener("input",()=>{ st.lk[i][1]=b.value.trim(); }); r.append(a,b); bx.append(r); });
+    if(st.lk.length<5){ const ab=btn("リンクをもう1つ","ghost",()=>{ st.lk.push(["",""]); draw(); }); ab.dataset.free="1"; ab.style.cssText="min-height:40px;font-size:15px"; bx.append(ab); }
     const row=mk("div","margin-top:16px",null,"grid"); const cb=btn("やめる","ghost",close); cb.dataset.free="1";
-    const sb=btn(st.busy?"送っています…":"みんなに共有する","vacant",async()=>{ if(st.busy) return; if(!st.name.trim()){ toast("乗り場の名前を入れてください",false); return; } if(!st.pos){ toast("場所を決めてください",false); return; } if(st.text.trim().length<2){ toast("ルールを書いてください",false); return; }
+    const sb=btn(st.busy?"送っています…":"みんなに共有する","vacant",async()=>{ if(st.busy) return; if(!st.name.trim()){ toast("乗り場の名前を入れてください",false); return; } if(!st.pos){ toast("場所を決めてください",false); return; } const lks=st.lk.filter(x=>x[1]); if(lks.some(x=>!/^https:\/\/\S{4,}$/.test(x[1]))){ toast("リンクは https:// で始まるものだけです",false); return; } if(st.text.trim().length<2&&!lks.length){ toast("ルールかリンクを入れてください",false); return; }
       let api=null; try{ api=window.claude&&window.claude.use?await window.claude.use("rules"):null; }catch(e){} if(!api){ toast("いまは送れません（つながっていません）",false); return; }
-      st.busy=true; draw(); const rule={name:st.name.trim(),lat:st.pos.lat,lng:st.pos.lng,text:st.text.trim(),tags:[...st.tags].join(",")};
+      st.busy=true; draw(); const rule={name:st.name.trim(),lat:st.pos.lat,lng:st.pos.lng,text:st.text.trim(),tags:[...st.tags].join(","),links:st.lk.filter(x=>x[1]).map(x=>(x[0].replace(/[|\n]/g," ").trim()||"見る")+"|"+x[1]).join("\n")};
       try{ await api.put(rule); RULES=RULES.filter(r=>!(r.name===rule.name&&kmBetween(r.lat,r.lng,rule.lat,rule.lng)<0.35)).concat([{...rule,at:Date.now(),ver:(base&&base.ver||0)+1}]); try{ localStorage.setItem("rulesCache",JSON.stringify(RULES)); }catch(e){}
         close(); toast("✓ 共有しました。ありがとうございます"); try{ window.APP_HIT&&window.APP_HIT("rule_put"); }catch(e){} ANS_T=0; render(); if(V.cur==="home") homeRender(); }
       catch(e){ st.busy=false; draw(); toast("送れませんでした。電波のいい所でもう一度押してください",false); } });
@@ -2303,6 +2311,15 @@ function ruleView(r){ const pos=S.pos&&Date.now()-S.pos.at<600000?S.pos:null; co
 function ruleCheck(p){ try{ if(!S.shift||!p||p.acc>150||!RULES.length) return; const n=rulesNear(p,0.5)[0]; if(!n) return; const k="ruleSeen_"+n.r.name+"_"+ymd(new Date());
   if(localStorage.getItem(k)) return; localStorage.setItem(k,"1"); const t=n.r.name+"の乗り場ルールがあります。乗務画面の「乗り場ルールを見る」で見られます";
   toast(t); try{ navigator.vibrate&&navigator.vibrate(120); }catch(e){} appNotify("乗り場ルールがあります",t); ANS_T=0; }catch(e){} }
+// ライブカメラ・着便：リンクのある所だけを、左右にスワイプして見る（近い順）
+function liveOpen(){ rulesSync(true); const pos=S.pos&&Date.now()-S.pos.at<600000?S.pos:null;
+  const ov=mk("div","position:fixed;inset:0;z-index:4050;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); document.body.append(ov);
+  ov.append(mk("h2","font-size:22px;margin:4px 0","ライブカメラ・着便"), mk("div","font-size:15px;line-height:1.5;margin-bottom:8px","左右にスワイプ。リンクを押すと、公開されているページが開きます（このアプリの中には取り込みません）。","note"));
+  const l=RULES.filter(r=>ruleLinks(r).length).map(r=>({r,km:pos?kmBetween(pos.lat,pos.lng,r.lat,r.lng):null})).sort((a,b)=>(a.km??0)-(b.km??0));
+  if(!l.length) ov.append(mk("div","font-size:17px;line-height:1.5","まだありません。知っている所があれば「書く」から足してください（プールのカメラ・着便・繁華街のカメラなど）。","note"));
+  else { const sc=mk("div","display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-bottom:8px"); l.forEach(x=>{ const c=ruleCard(x.r,x.km); c.style.cssText="flex:0 0 88%;scroll-snap-align:center;border:1px solid var(--line);border-radius:12px;padding:12px;box-sizing:border-box"; sc.append(c); }); ov.append(sc);
+    ov.append(mk("div","font-size:14px;color:var(--muted);text-align:center",l.length+"か所")); }
+  const g=mk("div","margin-top:12px",null,"grid"); const nb=btn("書く","ghost",()=>{ ov.remove(); ruleOpen(null); }), cb=btn("閉じる","ghost",()=>ov.remove()); nb.dataset.free=cb.dataset.free="1"; g.append(nb,cb); ov.append(g); }
 function rulesListOpen(){ rulesSync(true); const pos=S.pos&&Date.now()-S.pos.at<600000?S.pos:null;
   const ov=mk("div","position:fixed;inset:0;z-index:4050;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); const bx=mk("div","max-width:560px;margin:0 auto;font-size:18px"); ov.append(bx); document.body.append(ov);
   bx.append(mk("h2","font-size:22px;margin:4px 0","乗り場ルール"));
