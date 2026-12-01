@@ -1332,6 +1332,10 @@ async function homeRender(){
     const off=localStorage.getItem("stnOff")==="1", t=btn(off?"知らせ：オフ（押すとオン）":"知らせ：オン（押すとオフ）","ghost",()=>{ try{ localStorage.setItem("stnOff",off?"0":"1"); }catch(e){} homeRender(); }); t.dataset.free="1"; t.style.cssText="width:100%;margin-top:8px"; c.append(t); box.append(c); }
   { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","乗り場ルール"), mk("div","font-size:15px;line-height:1.5","並び方・待機場・入構証など。運転手さんどうしで書いて共有します。乗り場の近くに来ると、乗務中の画面に出ます。","note"));
     const b=btn("見る・書く（"+RULES.length+"件）","ghost",rulesListOpen); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:8px"; c.append(b); box.append(c); }
+  // みんなび本体（ふだんの移動のナビ・テスト版）への入り口（12/1 パールさん）
+  { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","みんなび（テスト版）"), mk("div","font-size:15px;line-height:1.5","休みの日の移動に。行き先と着きたい時間を入れると、時間に余裕があれば寄り道を1つだけ提案します。このアプリと同じ作り手です。","note"));
+    const a=document.createElement("a"); a.href="https://minnavi.net/app/?from=driverapp"; a.target="_blank"; a.rel="noopener"; a.textContent="みんなびを開く"; a.style.cssText="display:block;margin-top:8px;font-size:18px;font-weight:700";
+    a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("minnavi_link"); }catch(e){} }); c.append(a); box.append(c); }
   { const fb=btn("ご意見・ダメ出しを送る","ghost",()=>fbOpen("ホーム")); fb.dataset.free="1"; fb.style.cssText="width:100%;margin-top:12px"; box.append(fb); }
   try{ if(TESTER_OPEN&&(window.APP_CFG||{}).web&&/Android/i.test(navigator.userAgent)){ box.append(mk("div","margin:14px 0 0;font-size:13px;color:var(--muted);text-align:center;line-height:1.5",TESTER_PERK)); const a=mk("a","display:block;margin:4px 0 4px;font-size:15px;color:var(--muted);text-align:center","Android アプリ版（先行版テスター）に申し込む"); a.href="https://forms.gle/Gdc7jviyFQwvio367"; a.target="_blank"; a.rel="noopener"; a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("tester_link"); }catch(e){} }); box.append(a); } }catch(e){}
 }
