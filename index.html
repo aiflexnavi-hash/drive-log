@@ -2219,6 +2219,21 @@ async function stnSync(){ try{ stnLoad(JSON.parse(localStorage.getItem("myStatio
 let ANS_T=0;
 function answersAddBtn(box){ if(!window.OCR) return; const b=btn("駅・バス停の時刻表を足す（みんなの知らせに入ります）","ghost wide",stnAddOpen); b.dataset.free="1"; b.style.cssText="margin-top:8px;min-height:44px;font-size:16px"; box.append(b); }
 const kmTxt=k=>k==null?"":k<0.3?"・すぐ近く":"・約"+k.toFixed(1)+"km";
+// みんなの記録からの「どこ行く？」（12/1 パールさん）。自分の貢献（最近30日の乗務回数）が少ないと場所名は伏せて届く（保存先で伏せる）
+let CR={at:0,data:null,key:""};
+function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cssText="padding:8px 0;border-top:1px solid var(--line)"; box.append(d);
+  const h=new Date().getHours(), key=dk+"|"+h+"|"+(pos?Math.round(pos.lat*50)+","+Math.round(pos.lng*50):"");
+  const draw=r=>{ d.replaceChildren(); if(!r||!r.ok){ d.remove(); return; }
+    d.append(mk("div","font-size:15px;color:var(--muted)","みんなの記録から：今の時間に乗れている場所"));
+    if(!r.items.length){ d.append(mk("div","font-size:17px;line-height:1.5","まだ みんなの記録が足りません（2人以上が乗せた町だけ出します）")); return; }
+    r.items.forEach((x,i)=>{ if(x.lock){ const l=mk("div","font-size:19px;font-weight:700;line-height:1.5;filter:blur(6px);user-select:none",(i+1)+". ●●市 ●●町　"+x.n+"回・平均 ●,●●●円"); l.setAttribute("aria-hidden","true"); d.append(l); }
+      else { const km=pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null; d.append(mk("div","font-size:19px;font-weight:700;line-height:1.5",(i+1)+". "+x.lb+"　"+x.n+"回・平均"+fmtYen(x.avg)+"円"+kmTxt(km))); } });
+    if(r.need>0) d.append(mk("div","font-size:16px;line-height:1.5;margin-top:4px;color:var(--cruise)",(r.open?"あと "+r.need+"乗務 記録すると、全部見られます":"あと "+r.need+"乗務 記録すると見られます")+"（最近30日のあなたの記録 "+r.mine+"乗務）"));
+    d.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px","誰の記録かは出しません。町名・曜日の種類・時間帯ごとにまとめています（"+r.people+"人分）")); };
+  if(CR.data&&CR.key===key&&Date.now()-CR.at<600000){ draw(CR.data); return; }
+  d.append(mk("div","font-size:15px;color:var(--muted)","みんなの記録を読み込み中…"));
+  (async()=>{ try{ const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api){ d.remove(); return; }
+    const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null}); CR={at:Date.now(),data:r,key}; draw(r); }catch(e){ d.remove(); } })(); }
 async function answersRender(force){
   const box=$("answers"); if(!box) return;
   if(!S.shift){ box.hidden=true; return; }
@@ -2235,7 +2250,7 @@ async function answersRender(force){
   if(pos){ const ns=stnNear(pos,2); ns.slice(0,2).forEach(({s,km})=>{ const n=stnNext(s,Date.now()+60000); if(!n.done){ n.at-=60000; if(n.next2) n.next2-=60000; }
     if(n.done) sec(s.bus?"最終バスは？":"終電は？",s.name+"：今日の"+(s.bus?"最終バス":"終電")+"は終わりました。タクシーの出番です","最後は "+minHm(n.last)+" 発（"+n.day+"ダイヤ）。"+s.line+"・"+s.src);
     else sec(s.bus?"近くのバス停の着は？":"近くの駅の着は？",s.name+"：次は "+hhmm(n.at)+" ごろ着（あと"+(n.mins>=60?Math.floor(n.mins/60)+"時間"+(n.mins%60)+"分":n.mins+"分")+"）"+(n.isLast?"・これが"+(s.bus?"最終バス":"終電"):""),(n.next2?"その次 "+hhmm(n.next2)+"ごろ・":"")+(s.bus?"最終 ":"終電 ")+minHm(n.last)+" 発（"+n.day+"）・約"+km.toFixed(1)+"km。"+s.line+"・"+s.src+"の発車時刻の約1分前を着としています。駅の600m以内に入ると、着く5分前に知らせます"); }); }
-  if(A.n<3){ sec("粘る？　どこ行く？　乗り場は？","記録が3乗務分たまると、ここに答えが出ます","日報を写真で読み込むと、過去の分もすぐ使えます。"); answersAddBtn(box); return; }
+  if(A.n<3){ sec("粘る？　どこ行く？　乗り場は？","記録が3乗務分たまると、ここに答えが出ます","日報を写真で読み込むと、過去の分もすぐ使えます。"); crowdSec(box,pos,dayKind(date)); answersAddBtn(box); return; }
   const s=A.stay, yen=v=>fmtYen(v)+"円";
   const ex="いつもの自分なら、残り"+hm(s.remain)+"で 約"+yen(s.expect);
   if(s.verdict==="届く") sec("粘る？帰る？","粘れば目標に届く見込み",ex+"（目標まであと "+yen(s.left)+"）");
@@ -2246,6 +2261,7 @@ async function answersRender(force){
   const w=A.where;
   if(w.list.length) sec("どこ行く？",w.list.map(x=>x.name).join("・"),(w.scope==="same"?"同じ曜日の種類で":"曜日を問わず")+"、今の時間の前後に自分が乗せた場所："+w.list.map(x=>x.name+" "+x.n+"回・平均"+yen(x.avg)+kmTxt(x.km)).join("／"));
   else sec("どこ行く？","この時間はまだ記録が足りません","今の時間の前後に2回以上乗せた場所が出てくると、ここに出ます（乗車地の名前は日報か、乗車を押した場所から取ります）。");
+  crowdSec(box,pos,dayKind(date));
   if(A.stand.length) sec("乗り場・付け待ちの回転は？",A.stand.map(x=>x.name+" "+x.wait+"分").join("・"),A.stand.map(x=>x.name+"（"+(x.kind||"")+"）：並んでから乗るまで平均"+x.wait+"分"+(x.timed?"（この時間帯）":"")+"・平均"+yen(x.avg)+"・1時間の見込み 約"+yen(x.perH)+kmTxt(x.km)+"（"+x.n+"回）").join("／"));
   else sec("乗り場・付け待ちの回転は？","まだ記録がありません","「乗り場に並ぶ」「付け待ち開始」を押してから乗せると、場所ごとの待ち時間が出ます。");
   answersAddBtn(box);
