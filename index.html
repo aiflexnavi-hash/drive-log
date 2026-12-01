@@ -143,6 +143,7 @@ body.hideyen #stats .yen b, body.hideyen #log .yen, body.hideyen #goal .yen, bod
     <p class="note" style="font-size:17px">自分の記録と日報だけから出しています。乗務や日報が増えるほど正確になります。</p>
     <details id="myStats" style="margin:6px 0 12px"><summary style="font-size:19px;min-height:44px;display:flex;align-items:center;cursor:pointer">自分の稼げる時間帯・曜日・乗車地</summary><div id="myStatsBody"></div></details>
     <details id="myMap" style="margin:6px 0 12px"><summary style="font-size:19px;min-height:44px;display:flex;align-items:center;cursor:pointer">自分の乗車地の地図</summary><div id="myMapBody"></div></details>
+    <button class="ghost" type="button" data-free="1" style="width:100%;margin-top:16px" onclick="fbOpen('分析')">ご意見・ダメ出しを送る</button>
   </div>
 
   <div class="view" id="vRec">
@@ -185,6 +186,7 @@ body.hideyen #stats .yen b, body.hideyen #log .yen, body.hideyen #goal .yen, bod
     <button class="ghost" id="nipBtn" type="button">撮ってある写真から選ぶ</button>
     <div id="nipOut"></div>
   </section>
+    <button class="ghost" type="button" data-free="1" style="width:100%;margin-top:16px" onclick="fbOpen('入庫・日報')">ご意見・ダメ出しを送る</button>
   </div>
 
   <div class="view" id="vRec2">
@@ -1222,6 +1224,33 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
 function monthSum(p,days){ let inc=0,ex=0,n=0,hrs=0,fee=0,exp=0,km=0,hk=0,hb=0,lit=0,fuelYen=0; Object.keys(V.extras||{}).forEach(k=>{ if(k>=p.from&&k<=p.to) V.extras[k].forEach(x=>{ if(x.kind==="expense"){ exp+=Number(x.amount)||0; if(x.liters){ lit+=Number(x.liters)||0; fuelYen+=Number(x.amount)||0; } } else fee+=Number(x.amount)||0; }); }); Object.keys(days).forEach(k=>{ if(k<p.from||k>p.to) return; days[k].forEach(x=>{ inc+=x.inc; fee+=x.fee||0; ex+=x.ex; if(x.inc>0||x.rep) n++; if(x.hours) hrs+=x.hours; km+=x.km||0; hk+=x.hk||0; hb+=x.hkBase||0; }); }); return {inc,ex,n,hrs,fee,exp,km,hk,hb,lit,fuelYen}; }
 function kv(box,k,v,yen,color){ const r=mk("div",null,null,"kv"); const a=mk("span",null,k), b=mk("b",color?"color:"+color:null,v); if(yen) b.className="yv"; r.append(a,b); box.append(r); return r; }
 function goShift(id){ N.pick=id; setView("after"); setTimeout(()=>{ try{ nipRender(); nipShowSaved(id); }catch(e){} },300); }
+// ご意見・ダメ出し：気づいたことをその場で送れる（12/1 パールさん）。テスター用の記録ブックの feedback シートに入り、新着はメールで届く
+function fbOpen(from){ const ov=mk("div","position:fixed;inset:0;z-index:4600;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); ov.id="fbOv";
+  const bx=mk("div","max-width:560px;margin:0 auto;font-size:18px"); ov.append(bx); document.body.append(ov);
+  let draft={}; try{ draft=JSON.parse(localStorage.getItem("fbDraft")||"{}"); }catch(e){}
+  const st={cat:draft.cat||null, view:draft.view||from||null, text:draft.text||"", contact:draft.contact||""};
+  const keep=()=>{ try{ localStorage.setItem("fbDraft",JSON.stringify(st)); }catch(e){} };
+  const close=()=>{ ov.remove(); };
+  const chips=(vals,key)=>{ const c=mk("div",null,null,"chips"); vals.forEach(v=>{ const b=btn(v,"",()=>{ st[key]=st[key]===v?null:v; keep(); draw(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(st[key]===v)); c.append(b); }); return c; };
+  const draw=()=>{ bx.replaceChildren();
+    bx.append(mk("h2","font-size:22px;margin:4px 0","ご意見・ダメ出し"));
+    bx.append(mk("div","font-size:15px;line-height:1.5","使いにくい所・まちがい・ほしい機能など、気づいたことを何でも送ってください。全部読んで直していきます。","note"));
+    bx.append(mk("div","font-weight:700;margin:14px 0 6px","どんなこと？")); bx.append(chips(["使いにくい","まちがい・動かない","ほしい機能","その他"],"cat"));
+    bx.append(mk("div","font-weight:700;margin:14px 0 6px","どの画面？（分かれば）")); bx.append(chips(["ホーム","乗務中","入庫・日報","カレンダー","分析","駅・バス停","その他"],"view"));
+    bx.append(mk("div","font-weight:700;margin:14px 0 6px","内容（キーボードのマイクで話しても入れられます）"));
+    const ta=document.createElement("textarea"); ta.value=st.text; ta.rows=6; ta.style.cssText="width:100%;box-sizing:border-box;font-size:18px;min-height:150px"; ta.placeholder="例：降車を押したあと、金額の画面が出るのが遅い"; ta.addEventListener("input",()=>{ st.text=ta.value; keep(); }); bx.append(ta);
+    bx.append(mk("div","font-weight:700;margin:14px 0 6px","返事がほしいときの連絡先（なくてもOK）"));
+    const ct=document.createElement("input"); ct.value=st.contact; ct.placeholder="XのID や メールアドレス"; ct.style.cssText="width:100%;box-sizing:border-box;font-size:18px;min-height:48px"; ct.addEventListener("input",()=>{ st.contact=ct.value; keep(); }); bx.append(ct);
+    const row=mk("div","margin-top:16px",null,"grid");
+    const cb=btn("やめる","ghost",close); cb.dataset.free="1";
+    const sb=btn("送る","vacant",async()=>{ const t=(st.text||"").trim(); if(t.length<2){ toast("内容を入れてください",false); return; }
+      let api=null; try{ api=window.claude&&window.claude.use?await window.claude.use("feedback"):null; }catch(e){} if(!api){ toast("いまは送れません（つながっていません）。書いた内容は残してあります",false); return; }
+      sb.disabled=true; sb.textContent="送っています…";
+      try{ await api.send({cat:st.cat||"",view:st.view||"",text:t,contact:(st.contact||"").trim(),ua:navigator.userAgent,ver:(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()?"app":"web")});
+        try{ localStorage.removeItem("fbDraft"); }catch(e){} close(); toast("✓ 送りました。ありがとうございます"); try{ window.APP_HIT&&window.APP_HIT("feedback"); }catch(e){} }
+      catch(e){ sb.disabled=false; sb.textContent="送る"; toast("送れませんでした。電波のいい所でもう一度押してください（内容は残っています）",false); } });
+    sb.dataset.free="1"; row.append(cb,sb); bx.append(row); };
+  draw(); }
 async function homeRender(){
   const box=$("vHome"); if(!box) return;
   if(!S.db){ box.replaceChildren(mk("p","font-size:19px","読み込み中…","note")); return; }
@@ -1301,6 +1330,7 @@ async function homeRender(){
   if(window.OCR){ const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","駅・バス停の着の知らせ"),mk("div","font-size:15px;line-height:1.5","公式の時刻表のスクショ（平日・土休日）を入れると、近くを走っているときに、電車やバスが着く5分前と、終電・最終バスが終わったときに知らせます。いつでも入れられて、入れた駅・バス停はみんなで使えます。新しく入れた時刻表のほうが使われます。","note"));
     const b=btn("駅・バス停の時刻表を足す","ghost",stnAddOpen); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:8px"; c.append(b);
     const off=localStorage.getItem("stnOff")==="1", t=btn(off?"知らせ：オフ（押すとオン）":"知らせ：オン（押すとオフ）","ghost",()=>{ try{ localStorage.setItem("stnOff",off?"0":"1"); }catch(e){} homeRender(); }); t.dataset.free="1"; t.style.cssText="width:100%;margin-top:8px"; c.append(t); box.append(c); }
+  { const fb=btn("ご意見・ダメ出しを送る","ghost",()=>fbOpen("ホーム")); fb.dataset.free="1"; fb.style.cssText="width:100%;margin-top:12px"; box.append(fb); }
   try{ if(TESTER_OPEN&&(window.APP_CFG||{}).web&&/Android/i.test(navigator.userAgent)){ box.append(mk("div","margin:14px 0 0;font-size:13px;color:var(--muted);text-align:center;line-height:1.5",TESTER_PERK)); const a=mk("a","display:block;margin:4px 0 4px;font-size:15px;color:var(--muted);text-align:center","Android アプリ版（先行版テスター）に申し込む"); a.href="https://forms.gle/Gdc7jviyFQwvio367"; a.target="_blank"; a.rel="noopener"; a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("tester_link"); }catch(e){} }); box.append(a); } }catch(e){}
 }
 // カレンダーの日から、その日の日報（合計だけ）を手で入れる・直す
