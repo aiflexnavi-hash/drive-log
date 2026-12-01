@@ -2231,7 +2231,7 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
         const r2=mk("div","font-size:16px;line-height:1.5",x.n+"回・平均"+fmtYen(x.avg)+"円"+(x.wait!=null?"・待ち 平均"+x.wait+"分":"")+kmTxt(km)+"　");
         const a=document.createElement("a"); a.href="https://www.google.com/maps/search/?api=1&query="+x.lat+","+x.lng; a.target="_blank"; a.rel="noopener"; a.textContent="地図でピンを見る"; r2.append(a); d.append(r1,r2); } });
     if(r.need>0) d.append(mk("div","font-size:16px;line-height:1.5;margin-top:4px;color:var(--cruise)",(r.open?"あと "+r.need+"乗務 記録すると、全部見られます":"あと "+r.need+"乗務 記録すると見られます")+"（最近30日のあなたの記録 "+r.mine+"乗務）"));
-    d.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px","半径30mのピンごと・曜日の種類・時間帯ごと。2人以上が乗せた所だけで、誰の記録かは出しません。アプリ配車の乗車は入れていません（"+r.people+"人分）")); };
+    d.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px","半径30mのピンごと・曜日の種類・時間帯ごと。2人以上が乗せた所だけで、誰の記録かは出しません。アプリ配車は、アプリの乗車しかない所（個人のお宅の可能性）は出しません（"+r.people+"人分）")); };
   if(CR.data&&CR.key===key&&Date.now()-CR.at<600000){ draw(CR.data); return; }
   d.append(mk("div","font-size:15px;color:var(--muted)","みんなの記録を読み込み中…"));
   (async()=>{ try{ const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api){ d.remove(); return; }
