@@ -338,6 +338,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
         if(TESTER) hk.append(hs,hp,hc,cp,hl,hi,go,he); else hk.append(hs,hl,hi,go,he); wrap.append(hk); }
       try{ if(window.crypto&&crypto.subtle) mnMount(wrap); }catch(e){}
       if(TESTER&&window.TesterUI) window.TesterUI.mount(wrap,{write,store,DEV});
+      { const v=document.createElement("div"); v.className="note"; v.style.cssText="font-size:15px;margin-top:12px;text-align:center"; const C=window.APP_CFG||{}; v.textContent=NATIVE?"アプリの版："+(C.ver||"?"):"ブラウザ版（いつも最新）"; wrap.append(v); }
       // リンクだけで開いた人：記録はこのスマホ（ブラウザ）の中だけに保存して使ってもらう
       if(!API&&!TESTER&&!LS.get("localOk",false)){ const w=document.createElement("div"); w.className="note"; w.style.cssText="font-size:17px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px";
         w.textContent="お試し版です。記録はこのスマホの中だけに保存されます（地名を出すため、位置だけを国土地理院に問い合わせます。だれの記録かは送りません）。ブラウザの「ホーム画面に追加」で開くと消えにくくなります。ときどき下の「記録のバックアップ」で保存してください。";
