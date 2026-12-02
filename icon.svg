@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#ffb300"/>
-<path d="M256 96a160 160 0 1 1-151 107" stroke="#0f1316" stroke-width="44" fill="none" stroke-linecap="round"/>
-<path d="M68 196 l40 -64 l52 58 z" fill="#0f1316"/>
-<path d="M256 170c-40 0-70 30-70 68 0 52 70 112 70 112s70-60 70-112c0-38-30-68-70-68z" fill="#1f9d63"/><circle cx="256" cy="238" r="24" fill="#ffb300"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#ffc21a"/><path d="M150 190 Q160 150 200 150 L312 150 Q352 150 362 190 L392 300 L120 300 Z" fill="#0f1316"/><rect x="96" y="296" width="320" height="40" rx="14" fill="#0f1316"/><text x="256" y="268" font-family="DejaVu Sans Mono, monospace" font-weight="700" font-size="84" text-anchor="middle" fill="#ffc21a" letter-spacing="4">TAXI</text><rect x="150" y="400" width="70" height="16" rx="8" fill="#0f1316"/><rect x="292" y="400" width="70" height="16" rx="8" fill="#0f1316"/></svg>
