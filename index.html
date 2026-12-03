@@ -2255,8 +2255,7 @@ async function rulesSync(force){ if(!force&&Date.now()-RULES_T<1800000) return; 
 function rulesNear(pos,km){ if(!pos) return RULES.map(r=>({r,km:null})); return RULES.map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=km).sort((a,b)=>a.km-b.km); }
 const RULE_TAGS=["前に待機場あり","入構証・登録が要る","会社・車種の指定あり","時間帯で変わる","アプリ・無線の客は別の場所","並び方が独特"];
 // 最初から入れておくカメラ（公開されている YouTube のライブ。まだ誰も書いていないうちの足がかり。12/1）。みんなが書いたものと同じ名前があればそちらを使う
-const LIVE0=[{name:"心斎橋・長堀通（ライブカメラ）",lat:34.6746,lng:135.5011,text:"",tags:"",at:0,ver:1,links:"長堀通の交差点（YouTube）|https://www.youtube.com/watch?v=aVAO2wSUsPo",seed:1},
-  {name:"新御堂筋（ライブカメラ）",lat:34.7108,lng:135.4975,text:"",tags:"",at:0,ver:1,links:"新御堂筋（YouTube）|https://www.youtube.com/watch?v=l5gzsNf-8Ho",seed:1}];
+const LIVE0=[{name:"心斎橋・長堀通（ライブカメラ）",lat:34.6746,lng:135.5011,text:"",tags:"",at:0,ver:1,links:"長堀通の交差点（YouTube）|https://www.youtube.com/watch?v=aVAO2wSUsPo",seed:1}];
 function ruleLinks(r){ return String(r.links||"").split("\n").map(l=>l.split("|")).filter(a=>a.length===2&&/^https:\/\//.test(a[1])); }
 function ruleCard(r,km){ const c=mk("div","padding:10px 0;border-top:1px solid var(--line)");
   c.append(mk("div","font-size:19px;font-weight:700",r.name+(r.text?"の乗り場ルール":"")+(km!=null?kmTxt(km):"")));
