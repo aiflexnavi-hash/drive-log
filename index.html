@@ -1339,7 +1339,7 @@ async function homeRender(){
     const off=localStorage.getItem("stnOff")==="1", t=btn(off?"知らせ：オフ（押すとオン）":"知らせ：オン（押すとオフ）","ghost",()=>{ try{ localStorage.setItem("stnOff",off?"0":"1"); }catch(e){} homeRender(); }); t.dataset.free="1"; t.style.cssText="width:100%;margin-top:8px"; c.append(t); box.append(c); }
   { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","乗り場ルール・ライブカメラ"), mk("div","font-size:15px;line-height:1.5","並び方・待機場・入構証、プールのカメラや着便のリンクなど。運転手さんどうしで書いて共有します。乗り場の近くに来ると、乗務中の画面に出ます。","note"));
     const b=btn("見る・書く（"+RULES.length+"件）","ghost",rulesListOpen); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:8px"; c.append(b);
-    const lv=btn("ライブカメラ・着便（"+(RULES.filter(r=>ruleLinks(r).length).length+LIVE0.filter(x=>!RULES.some(r=>r.name===x.name)).length)+"か所）","ghost",liveOpen); lv.dataset.free="1"; lv.style.cssText="width:100%;margin-top:8px"; c.append(lv); box.append(c); }
+    const lv=btn("のりばカメラ・着便（"+(RULES.filter(r=>ruleLinks(r).length).length+LIVE0.filter(x=>!RULES.some(r=>r.name===x.name)).length)+"か所）","ghost",liveOpen); lv.dataset.free="1"; lv.style.cssText="width:100%;margin-top:8px"; c.append(lv); box.append(c); }
   // みんなび本体（ふだんの移動のナビ・テスト版）への入り口（12/1 パールさん）
   { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","みんなび（テスト版）"), mk("div","font-size:15px;line-height:1.5","休みの日の移動に。行き先と着きたい時間を入れると、時間に余裕があれば寄り道を1つだけ提案します。このアプリと同じ作り手です。","note"));
     const a=document.createElement("a"); a.href="https://minnavi.net/app/?from=driverapp"; a.target="_blank"; a.rel="noopener"; a.textContent="みんなびを開く"; a.style.cssText="display:block;margin-top:8px;font-size:18px;font-weight:700";
@@ -2257,7 +2257,11 @@ const RULE_TAGS=["前に待機場あり","入構証・登録が要る","会社�
 // 最初から入れておくカメラ（公開されている YouTube のライブ。まだ誰も書いていないうちの足がかり。12/1）。みんなが書いたものと同じ名前があればそちらを使う
 const LIVE0=[{name:"心斎橋・長堀通（ライブカメラ）",lat:34.6746,lng:135.5011,text:"",tags:"",at:0,ver:1,links:"長堀通の交差点（YouTube）|https://www.youtube.com/watch?v=aVAO2wSUsPo",seed:1},
   {name:"新大阪駅 タクシー乗場・待機場（大阪タクシーセンター公式カメラ）",lat:34.7335,lng:135.5003,text:"",tags:"",at:0,ver:1,links:"乗場①|https://www.youtube.com/watch?v=YRuBQ3136D0\n乗場②|https://www.youtube.com/watch?v=vxRaY0mXBbU\n待機場|https://www.youtube.com/watch?v=l_KhuN2nooY\n待機場（もう1本）|https://www.youtube.com/watch?v=n5DgxJ4fX5c\n映らないとき（公式のライブ一覧）|https://www.youtube.com/results?search_query=%E5%A4%A7%E9%98%AA%E3%82%BF%E3%82%AF%E3%82%B7%E3%83%BC%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC%E5%85%AC%E5%BC%8F+LIVE",seed:1},
-  {name:"大阪駅 桜橋口 タクシー乗場（大阪タクシーセンター公式カメラ）",lat:34.7020,lng:135.4957,text:"",tags:"",at:0,ver:1,links:"桜橋口 乗場|https://www.youtube.com/watch?v=jDCCynfjX9I\n映らないとき（公式のライブ一覧）|https://www.youtube.com/results?search_query=%E5%A4%A7%E9%98%AA%E3%82%BF%E3%82%AF%E3%82%B7%E3%83%BC%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC%E5%85%AC%E5%BC%8F+LIVE",seed:1}];
+  {name:"大阪駅 桜橋口 タクシー乗場（大阪タクシーセンター公式カメラ）",lat:34.7020,lng:135.4957,text:"",tags:"",at:0,ver:1,links:"桜橋口 乗場|https://www.youtube.com/watch?v=jDCCynfjX9I\n映らないとき（公式のライブ一覧）|https://www.youtube.com/results?search_query=%E5%A4%A7%E9%98%AA%E3%82%BF%E3%82%AF%E3%82%B7%E3%83%BC%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC%E5%85%AC%E5%BC%8F+LIVE",seed:1},
+  {name:"北新地本通（ライブカメラ）",lat:34.6975,lng:135.4985,text:"",tags:"",at:0,ver:1,links:"北新地本通 ①|https://www.youtube.com/watch?v=Xtf16Aa2n3o\n北新地本通 ②|https://www.youtube.com/watch?v=AqVfSdauNWI",seed:1},
+  {name:"道頓堀・戎橋（ライブカメラ）",lat:34.6688,lng:135.5013,text:"",tags:"",at:0,ver:1,links:"道頓堀 ①|https://www.youtube.com/watch?v=N-PlxK-dIfc\n道頓堀 ②|https://www.youtube.com/watch?v=Nbs_WkWTD7M\n映らないとき（配信元のライブ）|https://www.youtube.com/user/RVJplanet/live",seed:1},
+  {name:"関西空港 ターミナル（カンテレの公開ライブ）",lat:34.4347,lng:135.244,text:"",tags:"",at:0,ver:1,links:"第1ターミナル|https://www.youtube.com/watch?v=tusny7uGPS8\n第1ターミナル（別の回）|https://www.youtube.com/watch?v=rzPbACCa3dA\n第2ターミナル|https://www.youtube.com/watch?v=P71pDiZkn1g\n本日の到着便（関空公式）|https://www.kansai-airport.or.jp/flight/search\n映らないとき（ライブを探す）|https://www.youtube.com/results?search_query=%E9%96%A2%E8%A5%BF%E5%9B%BD%E9%9A%9B%E7%A9%BA%E6%B8%AF+%E3%83%A9%E3%82%A4%E3%83%96%E3%82%AB%E3%83%A1%E3%83%A9&sp=EgJAAQ%253D%253D",seed:1},
+  {name:"新大阪駅 新幹線の運行状況（JR東海公式）",lat:34.7336,lng:135.5004,text:"",tags:"",at:0,ver:1,links:"東海道・山陽新幹線の運行状況|https://traininfo.jr-central.co.jp/shinkansen/pc/ja/ti98.html",seed:1}];
 function ruleLinks(r){ return String(r.links||"").split("\n").map(l=>l.split("|")).filter(a=>a.length===2&&/^https:\/\//.test(a[1])); }
 function ruleCard(r,km){ const c=mk("div","padding:10px 0;border-top:1px solid var(--line)");
   c.append(mk("div","font-size:19px;font-weight:700",r.name+(r.text?"の乗り場ルール":"")+(km!=null?kmTxt(km):"")));
@@ -2317,14 +2321,38 @@ function ruleCheck(p){ try{ if(!S.shift||!p||p.acc>150||!RULES.length) return; c
   if(localStorage.getItem(k)) return; localStorage.setItem(k,"1"); const t=n.r.name+"の乗り場ルールがあります。乗務画面の「乗り場ルールを見る」で見られます";
   toast(t); try{ navigator.vibrate&&navigator.vibrate(120); }catch(e){} appNotify("乗り場ルールがあります",t); ANS_T=0; }catch(e){} }
 // ライブカメラ・着便：リンクのある所だけを、左右にスワイプして見る（近い順）
+// ライブカメラ・着便：地区ごとに全部を1画面に並べる（今の様子は小さい画像。押したらその場で再生。12/3）
+const LIVE_AREAS=[["新大阪",34.7335,135.5003,2],["キタ（大阪駅・北新地）",34.7005,135.4970,1.6],["ミナミ（心斎橋・道頓堀）",34.6700,135.5010,1.6],["関空",34.4347,135.2440,5]];
+function ytId(u){ const m=String(u).match(/(?:[?&]v=|youtu\.be\/|\/live\/)([\w-]{11})(?:[?&#]|$)/); return m?m[1]:null; }
 function liveOpen(){ rulesSync(true); const pos=S.pos&&Date.now()-S.pos.at<600000?S.pos:null;
-  const ov=mk("div","position:fixed;inset:0;z-index:4050;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); document.body.append(ov);
-  ov.append(mk("h2","font-size:22px;margin:4px 0","ライブカメラ・着便"), mk("div","font-size:15px;line-height:1.5;margin-bottom:8px","左右にスワイプ。リンクを押すと、公開されているページが開きます（このアプリの中には取り込みません）。","note"));
-  const l=RULES.concat(LIVE0.filter(x=>!RULES.some(r=>r.name===x.name))).filter(r=>ruleLinks(r).length).map(r=>({r,km:pos?kmBetween(pos.lat,pos.lng,r.lat,r.lng):null})).sort((a,b)=>(a.km??0)-(b.km??0));
-  if(!l.length) ov.append(mk("div","font-size:17px;line-height:1.5","まだありません。知っている所があれば「書く」から足してください（プールのカメラ・着便・繁華街のカメラなど）。","note"));
-  else { const sc=mk("div","display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-bottom:8px"); l.forEach(x=>{ const c=ruleCard(x.r,x.km); c.style.cssText="flex:0 0 88%;scroll-snap-align:center;border:1px solid var(--line);border-radius:12px;padding:12px;box-sizing:border-box"; sc.append(c); }); ov.append(sc);
-    ov.append(mk("div","font-size:14px;color:var(--muted);text-align:center",l.length+"か所")); }
-  const g=mk("div","margin-top:12px",null,"grid"); const nb=btn("書く","ghost",()=>{ ov.remove(); ruleOpen(null); }), cb=btn("閉じる","ghost",()=>ov.remove()); nb.dataset.free=cb.dataset.free="1"; g.append(nb,cb); ov.append(g); }
+  const ov=mk("div","position:fixed;inset:0;z-index:4050;background:var(--bg);overflow:auto;padding:12px;padding-top:calc(12px + var(--sat,0px))"); document.body.append(ov);
+  let timer=0; const close=()=>{ clearInterval(timer); ov.remove(); };
+  const top=mk("div","display:flex;align-items:center;gap:8px"); top.append(mk("h2","font-size:22px;margin:4px 0;flex:1","のりばカメラ・着便")); const xb=btn("閉じる","ghost",close); xb.dataset.free="1"; xb.style.cssText="min-height:40px;font-size:16px"; top.append(xb); ov.append(top);
+  ov.append(mk("div","font-size:14px;line-height:1.5;margin-bottom:6px","画像は1分ごとに新しくなります。押すとその場で再生（公開されている YouTube の配信を、YouTube の埋め込みで見ています）。","note"));
+  const l=RULES.concat(LIVE0.filter(x=>!RULES.some(r=>r.name===x.name))).filter(r=>ruleLinks(r).length);
+  const grp=new Map(); LIVE_AREAS.forEach(a=>grp.set(a[0],[])); grp.set("ほか",[]);
+  l.forEach(r=>{ let best=null,bk=1e9; LIVE_AREAS.forEach(a=>{ const k=kmBetween(r.lat,r.lng,a[1],a[2]); if(k<=a[3]&&k<bk){ bk=k; best=a[0]; } }); grp.get(best||"ほか").push(r); });
+  let order=[...grp.keys()]; if(pos) order.sort((x,y)=>{ const f=n=>{ const a=LIVE_AREAS.find(a=>a[0]===n); return a?kmBetween(pos.lat,pos.lng,a[1],a[2]):999; }; return f(x)-f(y); });
+  const imgs=[]; let playing=null;
+  const tile=(r,lab,id)=>{ const t=mk("div","position:relative;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:16/9;cursor:pointer");
+    const im=document.createElement("img"); im.alt=lab; im.loading="lazy"; im.style.cssText="width:100%;height:100%;object-fit:cover;display:block"; const src=()=>"https://i.ytimg.com/vi/"+id+"/hqdefault_live.jpg?t="+Math.floor(Date.now()/60000); im.src=src(); imgs.push([im,src]);
+    im.onerror=()=>{ t.style.display="none"; }; im.onload=()=>{ if(im.naturalWidth&&im.naturalWidth<=120) t.style.display="none"; };
+    const cap=mk("div","position:absolute;left:0;right:0;bottom:0;padding:4px 6px;font-size:14px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75))",lab+"　▶"); t.append(im,cap);
+    t.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("live_play"); }catch(e){} if(playing&&playing!==t) playing._stop();
+      const f=document.createElement("iframe"); f.src="https://www.youtube-nocookie.com/embed/"+id+"?autoplay=1&mute=1&playsinline=1"; f.allow="autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen=true; f.referrerPolicy="strict-origin-when-cross-origin"; f.style.cssText="position:absolute;inset:0;width:100%;height:100%;border:0";
+      t.replaceChildren(f); t.style.cursor=""; playing=t; t._stop=()=>{ t.replaceChildren(im,cap); t.style.cursor="pointer"; playing=null; };
+      const yb=document.createElement("a"); yb.href="https://www.youtube.com/watch?v="+id; yb.target="_blank"; yb.rel="noopener"; yb.textContent="映らないときは YouTube で開く"; yb.style.cssText="display:block;font-size:15px;margin:2px 0 6px"; if(!t.nextSibling||!t.nextSibling._yb){ yb._yb=1; t.after(yb); } });
+    return t; };
+  let any=0; order.forEach(n=>{ const rs=grp.get(n); if(!rs.length) return; any=1;
+    const sec=mk("div","margin-top:10px"); sec.append(mk("div","font-size:19px;font-weight:800;margin:6px 0 4px",n)); const g=mk("div","display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px"); const other=mk("div","margin-top:4px");
+    rs.forEach(r=>{ const short=r.name.replace(/（.*?）/g,""); ruleLinks(r).forEach(([lab,u])=>{ const id=ytId(u); if(id&&!/映らない/.test(lab)) g.append(tile(r,lab.replace(/（YouTube）/,""),id));
+        else { const a=document.createElement("a"); a.href=u; a.target="_blank"; a.rel="noopener"; a.textContent="▶ "+(/映らない/.test(lab)?short+"："+lab:lab); a.style.cssText="display:block;margin-top:6px;font-size:17px;font-weight:700"; a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("live_link"); }catch(e){} }); other.append(a); } });
+      if(r.text){ const rb=btn(short+"の乗り場ルール","ghost",()=>ruleView(r)); rb.dataset.free="1"; rb.style.cssText="width:100%;margin-top:6px;min-height:40px;font-size:15px"; other.append(rb); } });
+    sec.append(g,other); ov.append(sec); });
+  if(!any) ov.append(mk("div","font-size:17px;line-height:1.5","まだありません。知っている所があれば「書く」から足してください。","note"));
+  timer=setInterval(()=>{ if(!document.body.contains(ov)){ clearInterval(timer); return; } imgs.forEach(([im,src])=>{ if(im.isConnected) im.src=src(); }); },60000);
+  ov.append(mk("div","font-size:13px;color:var(--muted);margin-top:10px","止まっている配信は自動で隠れます。カメラを知っていたら「書く」で足してください（公開されているものだけ）。"));
+  const g=mk("div","margin-top:10px",null,"grid"); const nb=btn("書く","ghost",()=>{ close(); ruleOpen(null); }), cb=btn("閉じる","ghost",close); nb.dataset.free=cb.dataset.free="1"; g.append(nb,cb); ov.append(g); }
 function rulesListOpen(){ rulesSync(true); const pos=S.pos&&Date.now()-S.pos.at<600000?S.pos:null;
   const ov=mk("div","position:fixed;inset:0;z-index:4050;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); const bx=mk("div","max-width:560px;margin:0 auto;font-size:18px"); ov.append(bx); document.body.append(ov);
   bx.append(mk("h2","font-size:22px;margin:4px 0","乗り場ルール"));
