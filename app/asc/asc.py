@@ -37,3 +37,29 @@ if not apps:
     print(f"::error::App Store Connect にアプリ（バンドル ID {BUNDLE}）がまだありません。「マイApp」で新規作成してから、もう一度動かしてください。")
     sys.exit(1)
 print("アプリ:", apps[0]["attributes"]["name"], apps[0]["id"])
+
+# TestFlight の内部テスト：グループ「内部」を作り（全部の版を配る）、このアカウントの人（パールさん）を入れる。
+# 内部テストは Apple の審査なしで、届いたらすぐ iPhone の TestFlight アプリに出る。
+app_id = apps[0]["id"]
+groups = [g for g in call("GET", f"/v1/apps/{app_id}/betaGroups?limit=50")["data"] if g["attributes"].get("isInternalGroup")]
+if groups:
+    gid = groups[0]["id"]
+    print("内部テストのグループあり:", groups[0]["attributes"]["name"])
+else:
+    gid = call("POST", "/v1/betaGroups", {"data": {"type": "betaGroups",
+        "attributes": {"name": "内部", "isInternalGroup": True, "hasAccessToAllBuilds": True},
+        "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]["id"]
+    print("内部テストのグループを作りました")
+have = {t["attributes"].get("email") for t in call("GET", f"/v1/betaGroups/{gid}/betaTesters?limit=200")["data"]}
+for u in call("GET", "/v1/users?limit=50")["data"]:
+    a = u["attributes"]
+    email = a.get("username")
+    if not email or email in have:
+        continue
+    try:
+        call("POST", "/v1/betaTesters", {"data": {"type": "betaTesters",
+            "attributes": {"email": email, "firstName": a.get("firstName") or "", "lastName": a.get("lastName") or ""},
+            "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": gid}]}}}})
+        print("内部テストに入れました:", email[:3] + "…")
+    except urllib.error.HTTPError:
+        print("内部テストに入れられませんでした（手で入れる）")

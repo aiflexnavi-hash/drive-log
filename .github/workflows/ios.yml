@@ -12,7 +12,7 @@ on:
 concurrency: { group: ios, cancel-in-progress: true }
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     defaults:
       run: { shell: "bash -eo pipefail {0}" }
@@ -24,6 +24,11 @@ jobs:
       BUNDLE: net.minnavi.driver
     steps:
       - uses: actions/checkout@v4
+      - name: いちばん新しい Xcode を使う（App Store は Xcode 26 以降の SDK でないと受け付けない）
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: 鍵を開いて、Apple にアプリの ID があるか確かめる
@@ -83,8 +88,9 @@ jobs:
           K="$ASC_KEY_PATH"
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$K" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           if [ -d App.xcworkspace ]; then PROJ=(-workspace App.xcworkspace); else PROJ=(-project App.xcodeproj); fi
+          # 開発用の署名は登録した iPhone が要るので、まとめる時は署名せず、送る時（export）に配布用の署名をクラウドで付ける
           xcodebuild "${PROJ[@]}" -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE "${AUTH[@]}" archive | tail -30
+            DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE CODE_SIGNING_ALLOWED=NO archive | tail -30
           cat > "$RUNNER_TEMP/export.plist" <<PL
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
