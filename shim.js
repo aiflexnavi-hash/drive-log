@@ -298,31 +298,51 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     if(head){ const s=document.createElement("span"); s.id="sync"; s.className="gps"; head.append(s); pill(); }
     const wrap=document.querySelector(".wrap");
     if(wrap){
-      // マイページ（12/3 パールさん：みんなび本体と同じ形。右上の丸から開く。設定・ID・引き継ぎ・ご意見・規約をここにまとめる）
+      // マイページ（12/3 パールさん：みんなび本体と同じ形。右上の丸から開く。本体の並び：上の札（ID）→ 塊1（記録と答え）→ 塊2（つながり・データ・ご意見）→ 下（テスト版・規約））
       const ov=document.createElement("div"); ov.id="myPg"; ov.hidden=true; ov.style.cssText="position:fixed;inset:0;z-index:4500;background:var(--bg);overflow:auto;padding:12px 16px 40px;padding-top:calc(12px + var(--sat,0px))";
       const top=document.createElement("div"); top.style.cssText="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px";
       const tt=document.createElement("div"); tt.textContent="マイページ"; tt.style.cssText="font-size:20px;font-weight:700";
-      const cx=document.createElement("button"); cx.type="button"; cx.className="ghost"; cx.textContent="✕ 閉じる"; cx.style.cssText="min-height:48px;font-size:17px;padding:0 14px"; cx.addEventListener("click",()=>{ ov.hidden=true; });
+      const cx=document.createElement("button"); cx.type="button"; cx.className="ghost"; cx.textContent="✕"; cx.setAttribute("aria-label","閉じる"); cx.style.cssText="width:48px;min-height:48px;font-size:22px;padding:0;border-radius:50%"; cx.addEventListener("click",()=>{ ov.hidden=true; });
       top.append(tt,cx);
-      const PGID=document.createElement("div");   // いちばん上：みんなびID
+      const blk=()=>{ const b=document.createElement("div"); b.style.cssText="background:var(--card,#1a2026);border:1px solid var(--line);border-radius:16px;padding:4px 14px;margin-top:12px"; return b; };
+      const av=(px)=>{ const a=document.createElement("div"); a.style.cssText="width:"+px+"px;height:"+px+"px;border-radius:50%;border:2px solid #1a73e8;background:#eaf2ff;color:#1a73e8;font-weight:800;font-size:"+Math.round(px*.4)+"px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;box-sizing:border-box"; return a; };
+      const avTxt=()=>{ const id=LS.get("mnId",null); return id?String(id.mid).slice(0,2).toUpperCase():"👤"; };
+      // 上の札
+      const card=blk(); card.style.padding="14px";
+      const cr=document.createElement("div"); cr.style.cssText="display:flex;align-items:center;gap:12px";
+      const bigAv=av(56); const ci=document.createElement("div");
+      const cid=document.createElement("div"); cid.style.cssText="font-size:18px;font-weight:700";
+      const cnt=document.createElement("div"); cnt.style.cssText="font-size:15px;color:var(--muted);margin-top:2px";
+      ci.append(cid,cnt); cr.append(bigAv,ci);
+      const PGID=document.createElement("div"); PGID.style.cssText="margin-top:6px";   // みんなびIDとつなぐ
+      card.append(cr,PGID);
+      const cardDraw=()=>{ const id=LS.get("mnId",null); bigAv.textContent=avTxt(); cid.textContent=id?"みんなびID "+String(id.mid).slice(0,6).toUpperCase():"みんなびID：まだつないでいません";
+        const sh=new Set(), rp=new Set(); Object.values(store).forEach(x=>{ if(!x||!x.d) return; if(x.c==="events"&&x.d.shift) sh.add(x.d.shift); if(x.c==="reports"&&x.i!=="settings"&&x.d.date) rp.add(x.d.shift||x.i); });
+        rp.forEach(v=>sh.add(v)); cnt.textContent="これまでの乗務 "+sh.size+"回（日報を含む）"; };
       const row=(label,sub,fn,href)=>{ const r=document.createElement(href?"a":"button"); if(href){ r.href=href; r.target="_blank"; r.rel="noopener"; } else r.type="button";
-        r.style.cssText="display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;box-sizing:border-box;min-height:60px;padding:8px 4px;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--fg);text-align:left;text-decoration:none;font-size:18px;cursor:pointer";
+        r.style.cssText="display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;box-sizing:border-box;min-height:60px;padding:8px 2px;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--fg);text-align:left;text-decoration:none;font-size:18px;cursor:pointer;border-radius:0";
         r.append(label); if(sub){ const s2=document.createElement("span"); s2.textContent=sub; s2.style.cssText="font-size:14px;color:var(--muted);margin-top:2px"; r.append(s2); }
         if(fn) r.addEventListener("click",()=>{ ov.hidden=true; setTimeout(fn,0); }); return r; };
-      const LIST=document.createElement("div"); LIST.style.cssText="margin-top:8px";
+      const LIST=blk();   // 塊1：記録と答え
       if(typeof window.setupOpen==="function") LIST.append(row("設定","会社・締め日・歩合・出番・目標",()=>window.setupOpen(false)));
       if(typeof window.rulesListOpen==="function") LIST.append(row("乗り場ルール・ライブカメラ","見る・書く",()=>window.rulesListOpen()));
-      if(typeof window.fbOpen==="function") LIST.append(row("ご意見・ダメ出し","気づいたことを送る",()=>window.fbOpen("マイページ")));
-      const PG=document.createElement("div"); PG.style.cssText="margin-top:8px";   // データ（引き継ぎ・バックアップ）
+      const B2=blk();   // 塊2：つながり・データ・ご意見
+      B2.append(row("接続済みのアプリ","みんなび（寄り道と、得な所だけ高速）を開く",null,"https://minnavi.net/app/?from=driverapp_my"));
+      const dh=document.createElement("div"); dh.textContent="データとプライバシー"; dh.style.cssText="font-size:18px;padding:14px 2px 2px";
+      const PG=document.createElement("div"); PG.style.cssText="border-bottom:1px solid var(--line);padding-bottom:8px";   // 引き継ぎ・バックアップ
+      B2.append(dh,PG);
+      if(typeof window.fbOpen==="function") B2.append(row("おかしい所・ご意見","気づいたことを送る",()=>window.fbOpen("マイページ")));
       const LEGAL=document.createElement("div"); LEGAL.style.cssText="margin-top:16px";
-      LEGAL.append(row("みんなびを開く","寄り道と、得な所だけ高速",null,"https://minnavi.net/app/?from=driverapp_my"),row("プライバシーポリシー","",null,"https://aiflexnavi-hash.github.io/drive-log/privacy.html"));
-      ov.append(top,PGID,LIST,PG,LEGAL); document.body.append(ov);
-      // 右上の丸
+      const tag=document.createElement("div"); tag.textContent="テスト版・特許出願中"; tag.style.cssText="display:inline-block;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted)";
+      const note=document.createElement("p"); note.className="note"; note.style.fontSize="14px"; note.textContent="運転中は操作しないでください。答えは記録からの目安で、売上を約束するものではありません。";
+      LEGAL.append(tag,note,row("プライバシーポリシー","",null,"https://aiflexnavi-hash.github.io/drive-log/privacy.html"));
+      ov.append(top,card,LIST,B2,LEGAL); document.body.append(ov);
+      // 右上の丸（本体と同じ：直径40px・青い枠）
       const me=document.createElement("button"); me.type="button"; me.id="myBtn"; me.setAttribute("aria-label","マイページ");
-      me.style.cssText="position:absolute;top:0;right:0;width:46px;height:46px;min-height:46px;max-height:46px;border-radius:50%;border:2px solid var(--line);background:#ffc21a;color:#0f1316;font-weight:800;font-size:16px;padding:0;display:flex;align-items:center;justify-content:center";
-      const meTxt=()=>{ const id=LS.get("mnId",null); me.textContent=id?String(id.mid).slice(0,2).toUpperCase():"👤"; };
-      meTxt(); mnUi.add(meTxt); me.addEventListener("click",()=>{ ov.hidden=false; ov.scrollTop=0; });
-      if(head){ head.style.position="relative"; head.style.paddingRight="56px"; head.append(me); }
+      me.style.cssText="position:absolute;top:2px;right:0;width:40px;height:40px;min-height:40px;max-height:40px;border-radius:50%;border:2px solid #1a73e8;background:#eaf2ff;color:#1a73e8;font-weight:800;font-size:15px;padding:0;display:flex;align-items:center;justify-content:center";
+      const meTxt=()=>{ me.textContent=avTxt(); cardDraw(); };
+      meTxt(); mnUi.add(meTxt); me.addEventListener("click",()=>{ cardDraw(); ov.hidden=false; ov.scrollTop=0; });
+      if(head){ head.style.position="relative"; head.style.paddingRight="52px"; head.append(me); }
       window.myPageOpen=()=>{ ov.hidden=false; };
       const box=document.createElement("details"); box.style.cssText="margin-top:8px;font-size:17px";
       const sm=document.createElement("summary"); sm.textContent="記録の取り込み"; sm.style.cssText="min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted)";
