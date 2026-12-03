@@ -82,6 +82,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       j.docs.forEach(s=>{ if(s.c==="ocrlog") return; const k=s.c+"/"+s.i; seen.add(k); if(queue.includes(k)) return; const cur=store[k]; if(!cur||cur.u<s.u){ store[k]={c:s.c,i:s.i,u:s.u,d:s.x?null:s.d}; diff=true; } });
       save(); changed(); failed=false; oldServer=false; lastOk=Date.now();
       if(diff){ mergeShifts(); refreshAfter(); }
+      try{ pastDedup(); }catch(e){}
     }catch(e){ failed=true; if(e&&e.code==="bad_op") oldServer=true; }
     pill();
   }
@@ -281,6 +282,12 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   }
 
   /* ---------- 画面に足すもの：保存の状態・取り込み ---------- */
+  // 過去の日報（past-YYYYMMDD）と、乗務につながった日報が同じ日に2つあるときは、乗務につながった方を残す（12/3 パールさん「同じ日が二件づつある」）
+  function repDates(){ const ds=new Set(); Object.values(store).forEach(s=>{ if(!s||!s.d||s.c!=="reports"||s.i==="settings"||String(s.i).startsWith("past-")) return;
+      let d=/^\d{4}-\d{2}-\d{2}$/.test(String(s.d.date||""))?s.d.date:null;
+      if(!d){ const sh=store["shifts/"+s.i]; if(sh&&sh.d&&sh.d.start){ const t=new Date(sh.d.start); d=t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0"); } }
+      if(d) ds.add(d); }); return ds; }
+  function pastDedup(){ const ds=repDates(); let n=0; Object.values(store).forEach(s=>{ if(s&&s.d&&s.c==="reports"&&String(s.i).startsWith("past-")&&ds.has(String(s.d.date))){ write("reports",s.i,null); n++; } }); if(n) refreshAfter(); return n; }
   function importFile(file){
     const rd=new FileReader();
     rd.onload=()=>{
@@ -288,7 +295,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       const docs=Array.isArray(j.docs)?j.docs:[];
       let n=0;
       docs.forEach(x=>{ if(!x||!x.c||!x.i) return;
-        const k=x.c+"/"+x.i; if(store[k]&&store[k].d) return; write(x.c,x.i,x.d); n++; });
+        const k=x.c+"/"+x.i; if(store[k]&&store[k].d) return; if(x.c==="reports"&&String(x.i).startsWith("past-")&&x.d&&repDates().has(String(x.d.date))) return; write(x.c,x.i,x.d); n++; });
       mergeShifts(); alert(n+"件 取り込みました"); refreshAfter();
     };
     rd.readAsText(file);
@@ -394,6 +401,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     if("serviceWorker" in navigator){ /* なし：常に最新を読む */ }
   });
   pull().then(sync);
+  if(!API) setTimeout(()=>{ try{ pastDedup(); }catch(e){} },3000);
   hit("open");
   setInterval(()=>{ pull().then(sync); },60000);
   window.addEventListener("online",()=>{ pull().then(sync); });
