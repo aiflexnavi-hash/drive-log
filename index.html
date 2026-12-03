@@ -1766,7 +1766,7 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
     { const tv0=Number(String(tot&&tot.value||o.total||"").replace(/[^0-9]/g,""))||0, aSum=app.reduce((a,e)=>a+(Number(e.amount)||0),0), rSum=o.rides.reduce((a,x)=>a+(Number(x.fare)||0),0);
       if(!o._appUsed&&app.length&&tv0&&aSum===tv0&&rSum!==tv0&&o.rides.length<app.length){ const old=o.rides; let on=null; const built=[];
         evA.forEach(e=>{ if(e.type==="pickup") on=e; if(e.type==="dropoff"){ const t=toMin(hhmm(e.at)); const m=old.find(x=>{ const a=toMin(x.off)??toMin(x.on); if(a==null) return false; let d=Math.abs(a-t); d=Math.min(d,1440-d); return d<=10; });
-          built.push({on:on?hhmm(on.at):"",off:hhmm(e.at),from:(m&&m.from)||(on&&on.place)||"",to:(m&&m.to)||e.place||"",fare:Number(e.amount)||0,pay:"",...(m&&m.app?{app:m.app}:{})}); on=null; } });
+          built.push({on:on?hhmm(on.at):"",off:hhmm(e.at),from:(m&&m.from)||(on&&on.place)||"",to:(m&&m.to)||e.place||"",fare:Number(e.amount)||0,pay:""}); on=null; } });
         o.rides=built; o._appUsed=old.length+1; if(cnt&&Number(cnt.value)!==built.length) cnt.value=built.length; } }
     if(!o.rides.length) return;
     if(o._appUsed) rideBox.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)","写真から乗車が "+(o._appUsed-1)+" 件しか読めませんでした。アプリの記録（"+o.rides.length+"件）の合計が日報の営収と合っているので、アプリの記録を入れています。金額が紙と同じか確かめてください。"));
