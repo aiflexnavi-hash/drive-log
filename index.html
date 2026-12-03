@@ -1758,10 +1758,18 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
   w.append(mk("div","font-size:19px;font-weight:700",got?"読み取った数字（違っていたら直してから保存）":"数字を読み取れませんでした。手で入れるか、明るい所で撮り直してください。"));
   // 乗車1回ずつ：アプリの記録と比べて印をつける（✓ 同じ／⚠ 金額が違う／＋ アプリに無い）。金額はここで直せる
   const rideBox=mk("div","display:flex;flex-direction:column;gap:6px"); const sumLine=mk("div","font-size:17px;font-weight:700"); const fareIn=[];
-  if(o.rides&&o.rides.length){ w.append(rideBox); }
-  const drawRides=async()=>{ if(!o.rides||!o.rides.length) return; rideBox.replaceChildren(); fareIn.length=0;
-    const d0=o.date||sd; let sh2=sh&&sd===d0?sh:N.shifts.find(z=>ymd(new Date(z.start))===d0)||null; let app=[];
-    if(sh2){ try{ app=(await S.db.collection("events").where("shift","==",sh2.id).orderBy("at").get()).docs.map(q=>({id:q.id,...q.data()})).filter(e=>e.type==="dropoff"); }catch(e){} }
+  if(!o.rides) o.rides=[]; w.append(rideBox);
+  const drawRides=async()=>{ rideBox.replaceChildren(); fareIn.length=0;
+    const d0=o.date||sd; let sh2=sh&&sd===d0?sh:N.shifts.find(z=>ymd(new Date(z.start))===d0)||null; let app=[], evA=[];
+    if(sh2){ try{ evA=(await S.db.collection("events").where("shift","==",sh2.id).orderBy("at").get()).docs.map(q=>({id:q.id,...q.data()})); app=evA.filter(e=>e.type==="dropoff"); }catch(e){} }
+    // 写真から乗車がうまく読めなかった（件数が足りない・合計が合わない）のに、アプリの記録の合計が日報の営収とぴったり合うときは、アプリの記録を使う（12/4 パールさん「全然記録できてない」）
+    { const tv0=Number(String(tot&&tot.value||o.total||"").replace(/[^0-9]/g,""))||0, aSum=app.reduce((a,e)=>a+(Number(e.amount)||0),0), rSum=o.rides.reduce((a,x)=>a+(Number(x.fare)||0),0);
+      if(!o._appUsed&&app.length&&tv0&&aSum===tv0&&rSum!==tv0&&o.rides.length<app.length){ const old=o.rides; let on=null; const built=[];
+        evA.forEach(e=>{ if(e.type==="pickup") on=e; if(e.type==="dropoff"){ const t=toMin(hhmm(e.at)); const m=old.find(x=>{ const a=toMin(x.off)??toMin(x.on); if(a==null) return false; let d=Math.abs(a-t); d=Math.min(d,1440-d); return d<=10; });
+          built.push({on:on?hhmm(on.at):"",off:hhmm(e.at),from:(m&&m.from)||(on&&on.place)||"",to:(m&&m.to)||e.place||"",fare:Number(e.amount)||0,pay:"",...(m&&m.app?{app:m.app}:{})}); on=null; } });
+        o.rides=built; o._appUsed=old.length+1; if(cnt&&Number(cnt.value)!==built.length) cnt.value=built.length; } }
+    if(!o.rides.length) return;
+    if(o._appUsed) rideBox.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)","写真から乗車が "+(o._appUsed-1)+" 件しか読めませんでした。アプリの記録（"+o.rides.length+"件）の合計が日報の営収と合っているので、アプリの記録を入れています。金額が紙と同じか確かめてください。"));
     const used=new Set();
     const hd=mk("div","font-size:18px;font-weight:700","乗車 "+o.rides.length+" 件"+(sh2?"（アプリの記録と比べています）":"（この日のアプリの記録はありません）")); rideBox.append(hd);
     const hits=o.rides.map(x=>{ const t=toMin(x.off)??toMin(x.on); let best=null,bd=1e9; app.forEach(e=>{ if(used.has(e.id)) return; const m=new Date(e.at); let a=m.getHours()*60+m.getMinutes(); let dd=Math.abs(a-(t??a)); dd=Math.min(dd,1440-dd); if(dd<bd){ bd=dd; best=e; } });
