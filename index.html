@@ -345,6 +345,12 @@ function hideErr(){ $("err").hidden=true; }
 
 /* ---------- 今日の目標と進み具合 ---------- */
 const G={ target:null, hours:null, edit:false, loaded:false };
+// 会社名の候補：ひらがな・カタカナ・空白・「株式会社」の違いを気にせず探す
+const CO_SEED=["日本交通","第一交通","国際興業大阪","エムケイ（MKタクシー）","大阪相互タクシー","近鉄タクシー","阪急タクシー","阪神タクシー","京阪タクシー","未来都","日本城タクシー","大和自動車交通","ヤサカ交通","彌榮自動車","都タクシー","帝都自動車交通","国際自動車（kmタクシー）","日の丸交通","名鉄タクシー","つばめタクシー"];
+const CO_YOMI={"日本交通":"にほんこうつう","第一交通":"だいいちこうつう","国際興業大阪":"こくさいこうぎょうおおさか","大阪相互タクシー":"おおさかそうごたくしー","近鉄タクシー":"きんてつたくしー","阪急タクシー":"はんきゅうたくしー","阪神タクシー":"はんしんたくしー","京阪タクシー":"けいはんたくしー","未来都":"みらいと","日本城タクシー":"にっぽんじょうたくしー","大和自動車交通":"だいわじどうしゃこうつう","ヤサカ交通":"やさかこうつう","彌榮自動車":"いやさかじどうしゃ","都タクシー":"みやこたくしー","帝都自動車交通":"ていとじどうしゃこうつう","国際自動車（kmタクシー）":"こくさいじどうしゃけーえむ","日の丸交通":"ひのまるこうつう","名鉄タクシー":"めいてつたくしー","つばめタクシー":"つばめたくしー"};
+let coSrv=null; try{ coSrv=JSON.parse(localStorage.getItem("coSrv")||"null"); }catch(e){}
+function coNorm(x){ return String(x||"").normalize("NFKC").replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).replace(/株式会社|\(株\)|（株）|有限会社|[\s・ー\-]/g,"").toLowerCase(); }
+function coCands(){ const m=new Map(); (coSrv||[]).slice().sort((a,b)=>b.n-a.n).forEach(x=>{ if(x&&x.co) m.set(x.co,{co:x.co,of:x.of||[]}); }); CO_SEED.forEach(c=>{ if(![...m.keys()].some(k=>coNorm(k)===coNorm(c))) m.set(c,{co:c,of:[]}); }); return [...m.values()]; }
 async function goalLoad(){ if(!S.db) return; let x=null; try{ const d=await S.db.collection("reports").doc("settings").get(); x=d.exists?d.data():{}; G.set=x; G.target=x.target||null; G.hours=x.planHours||null; if(x.cutoff) N.cutoff=x.cutoff; if(x.rate) N.rate=x.rate; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate; if(x.rest) N.rest=x.rest; }catch(e){} G.loaded=true; render(); viewRefresh();
   // 初めて使う人（設定がまだ何もない人）には、はじめの設定を出す
   if(x&&!x.setupDone&&!x.rate&&!x.cutoff&&!document.getElementById("setupOv")) setupOpen(false); }
@@ -505,8 +511,17 @@ function setupOpen(only){
         [["day","日勤・夜勤（1日ごと）"],["alt","隔日勤務（1回で2日分）"]].forEach(([k,l])=>{ const b=btn(l,"",()=>{ st.duty=st.duty===k?null:k; draw(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(st.duty===k)); c.append(b); }); bx.append(c); }
       if(!st.indiv) h("所属会社・営業所","営業区域の表示に使います。同じ会社の人の設定も、次からかんたんに出せます（ほかの人に名前は出しません）");
       if(!st.indiv){ const c=document.createElement("div"); c.className="chips";
-        const ask=(label,key,ph)=>{ const b=btn(st[key]?label+"："+st[key]:label+"を入れる","",()=>{ const v=String(prompt(label+"（"+ph+"）",st[key]||"")||"").trim().slice(0,40); st[key]=v; draw(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(!!st[key])); c.append(b); };
-        ask("会社","co","例：〇〇交通"); ask("営業所","of","例：本社営業所"); bx.append(c); }
+        // 打つと候補が出る（よく知られた会社＋ほかの運転手さんが入れた会社名。12/4 パールさん）
+        const field=(label,key,ph,cands)=>{ const w=mk("div","margin:6px 0 10px"); w.append(mk("div","font-size:16px;font-weight:700;margin-bottom:4px",label));
+          const inp=document.createElement("input"); inp.value=st[key]||""; inp.placeholder=ph; inp.autocomplete="off"; inp.style.cssText="width:100%;box-sizing:border-box;font-size:18px;min-height:48px";
+          const sg=mk("div","margin-top:6px",null,"chips");
+          const show=()=>{ const q=coNorm(inp.value); sg.replaceChildren(); const l=cands(); const hit=(q?l.filter(x=>{ const a=coNorm(x), y=coNorm(CO_YOMI[x]||""); return a.includes(q)||(y&&y.includes(q))||(q.length>=2&&(a.startsWith(q.slice(0,2))||(y&&y.startsWith(q.slice(0,2))))); }):l).filter(x=>x!==inp.value).slice(0,8);
+            hit.forEach(x=>{ const b=btn(x,"",()=>{ inp.value=x; st[key]=x; if(key==="co"){ st.of=""; } draw(); }); b.dataset.free="1"; sg.append(b); }); };
+          inp.addEventListener("input",()=>{ st[key]=inp.value.trim().slice(0,40); show(); }); inp.addEventListener("focus",show);
+          w.append(inp,sg); bx.append(w); if(!inp.value) show(); };
+        field("会社","co","例：〇〇交通（打つと候補が出ます）",()=>coCands().map(x=>x.co));
+        field("営業所","of","例：本社営業所",()=>{ const g=coCands().find(x=>x.co===st.co); return g?g.of:[]; });
+        if(!coSrv){ coSrv=[]; (async()=>{ try{ const api=window.claude&&window.claude.use?await window.claude.use("colist"):null; if(!api) return; const l=await api.get(); if(Array.isArray(l)&&l.length){ coSrv=l; try{ localStorage.setItem("coSrv",JSON.stringify(l)); }catch(e){} } }catch(e){} })(); } }
       h("締め日");
       { const v=[10,15,20,25,31]; const c=chips(v,st.cut,x=>x===31?"末日":x+"日",x=>st.cut=x); other(c,"締め日（日）",st.cut,v,x=>st.cut=Math.min(31,x)); }
       if(!st.indiv){ h("歩合率","税抜の営収に掛ける率");

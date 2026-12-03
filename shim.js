@@ -202,6 +202,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     // 駅の時刻表（みんなで足す）。保存先がないときは使えない
     if(name==="rules") return API?{ list:async()=>{ const j=await call({op:"rules"},20000); return j.rules||[]; }, put:async rule=>{ const j=await call({op:"rule_put",rule},20000); if(!j.ok) throw new Error(j.error||"ng"); return j; } }:null;
     if(name==="crowd") return API?{ get:async q=>call({op:"crowd",...q},25000) }:null;
+    if(name==="colist") return API?{ get:async()=>{ const j=await call({op:"colist"},20000); return j.cos||[]; } }:null;
     if(name==="feedback") return API?{ send:async fb=>{ const j=await call({op:"feedback",fb},20000); if(!j.ok) throw new Error(j.error||"ng"); return j; } }:null;
     if(name==="stations") return API?{ list:async()=>{ const j=await call({op:"stations"},20000); return j.stations||[]; }, put:async st=>{ const j=await call({op:"station_put",st},20000); if(!j.ok) throw new Error(j.error||"ng"); return j; } }:null;
     if(name==="db") return db;   // 保存先がなくても、スマホの中だけで使える
