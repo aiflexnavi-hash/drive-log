@@ -1,0 +1,100 @@
+# 乗務記録アプリ iPhone 版（テスト版）を組み立てて TestFlight へ送る。形はみんなび（minnavi-site）の ios.yml と同じ
+# App Store Connect の API キーは app/asc/AuthKey.p8.enc に暗号にして置き、合言葉だけを Secrets の ASC_PASS に置く。
+# ASC_PASS が無いときは、署名なしで組み立てられるかだけ確かめる。
+# 手で動かしたときと、このファイルを変えたときだけ動く（画面の変更は Android と同じ index.html / shim.js をそのまま使う）
+name: ios
+on:
+  workflow_dispatch:
+    inputs:
+      ocr: { description: "写真の文字読み取り（スマホの中で読む）を入れる", type: boolean, default: false }
+  push:
+    paths: [".github/workflows/ios.yml"]
+concurrency: { group: ios, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run: { shell: "bash -eo pipefail {0}" }
+    env:
+      HAS_KEY: ${{ secrets.ASC_PASS != '' }}
+      ASC_KEY_ID: MN324V69B5
+      ASC_ISSUER_ID: 430031a0-4f5d-4429-b412-5db079326bca
+      TEAM: 63XSBBRD4G
+      BUNDLE: net.minnavi.driver
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: 鍵を開いて、Apple にアプリの ID があるか確かめる
+        if: env.HAS_KEY == 'true'
+        env:
+          ASC_PASS: ${{ secrets.ASC_PASS }}
+        run: |
+          K="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in app/asc/AuthKey.p8.enc -out "$K" -pass env:ASC_PASS
+          echo "ASC_KEY_PATH=$K" >> "$GITHUB_ENV"
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography || python3 -m pip install --quiet pyjwt cryptography
+          python3 app/asc/asc.py "$K"
+      - name: iOS プロジェクトを作る
+        working-directory: app
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-audit --no-fund @capacitor/ios@8.4.3
+          # 裏での位置記録はいつも入れる（乗務中の記録のため）
+          node -e "const f='config.json',c=require('./'+f);c.bg=true;require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          npm install --no-audit --no-fund @capacitor-community/background-geolocation@1.3.1
+          if [ "${{ inputs.ocr }}" = "true" ]; then node -e "const f='config.json',c=require('./'+f);c.ocr=true;require('fs').writeFileSync(f,JSON.stringify(c,null,2))"; npm install --no-audit --no-fund @capacitor-mlkit/text-recognition@8.2.2; node ocr-trim.js; fi
+          node build-www.js
+          npx cap add ios
+          npx --yes @capacitor/assets@3.0.5 generate --ios --iconBackgroundColor '#0f1316' --splashBackgroundColor '#0f1316'
+          P=ios/App/App/Info.plist
+          pb() { /usr/libexec/PlistBuddy -c "$1" $P; }
+          pb "Set :CFBundleDisplayName 乗務記録"
+          pb "Add :NSLocationWhenInUseUsageDescription string 乗務の記録（乗った場所・降りた場所・走った道）と、近くの乗り場や駅の案内に今の場所を使います。"
+          pb "Add :NSLocationAlwaysAndWhenInUseUsageDescription string 乗務中は画面を消していても、乗った場所・降りた場所・走った道を記録します。乗務を終えると止まります。"
+          pb "Add :UIBackgroundModes array"
+          pb "Add :UIBackgroundModes:0 string location"
+          pb "Add :NSCameraUsageDescription string 日報の写真を撮って、数字を読み取るために使います。"
+          pb "Add :NSPhotoLibraryUsageDescription string 日報の写真を選んで、数字を読み取るために使います。"
+          pb "Add :NSPhotoLibraryAddUsageDescription string 記録の画像を写真に保存するときに使います。"
+          # みんなびID をつなぐとき、みんなびから戻ってくるための入口（Android の drivelog:// と同じ）
+          pb "Add :CFBundleURLTypes array"
+          pb "Add :CFBundleURLTypes:0 dict"
+          pb "Add :CFBundleURLTypes:0:CFBundleURLName string net.minnavi.driver"
+          pb "Add :CFBundleURLTypes:0:CFBundleURLSchemes array"
+          pb "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string drivelog"
+          pb "Add :ITSAppUsesNonExemptEncryption bool false"
+          pb "Set :CFBundleVersion ${{ github.run_number }}"
+          pb "Set :CFBundleShortVersionString 0.1.${{ github.run_number }}"
+          plutil -p $P
+          npx cap sync ios
+      - name: 署名なしで組み立てる（鍵がまだ無いとき）
+        if: env.HAS_KEY != 'true'
+        working-directory: app/ios/App
+        run: |
+          # CocoaPods の形なら workspace、Swift Package の形なら project
+          if [ -d App.xcworkspace ]; then PROJ=(-workspace App.xcworkspace); else PROJ=(-project App.xcodeproj); fi
+          xcodebuild "${PROJ[@]}" -scheme App -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | tail -30
+      - name: 組み立てて TestFlight へ送る
+        if: env.HAS_KEY == 'true'
+        working-directory: app/ios/App
+        run: |
+          K="$ASC_KEY_PATH"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$K" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          if [ -d App.xcworkspace ]; then PROJ=(-workspace App.xcworkspace); else PROJ=(-project App.xcodeproj); fi
+          xcodebuild "${PROJ[@]}" -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE "${AUTH[@]}" archive | tail -30
+          cat > "$RUNNER_TEMP/export.plist" <<PL
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PL
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${AUTH[@]}" | tail -30
+          rm -f "$K"
