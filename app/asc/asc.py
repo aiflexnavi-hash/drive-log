@@ -16,7 +16,8 @@ def call(method, path, body=None):
                                  headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
-            return json.load(r)
+            b = r.read()
+            return json.loads(b) if b.strip() else {}
     except urllib.error.HTTPError as e:
         print(f"{method} {path} -> {e.code}: {e.read().decode()[:800]}")
         raise
