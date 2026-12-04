@@ -2715,6 +2715,59 @@ function watchShift(){
   }catch(e){}
 })();
 </script>
+<script>
+// 新しい版の確認。アプリに1分以上離れて戻ったときと、開いている間30分ごと。
+// ブラウザ版: ページの ETag が変われば、何もしていないときだけ自動で読み直す（データはスマホに残るので消えない）。
+// 乗務中・入力中・画面を開いている間は勝手に読み直さず、上に帯を出して押したときだけ。
+// アプリ版（Android / iPhone）は中身を同梱しているので読み直しでは変わらない。最新版の番号と比べて帯で知らせる。
+(()=>{
+  const C=window.APP_CFG, plat=(()=>{ try{ return window.Capacitor&&window.Capacitor.getPlatform?window.Capacitor.getPlatform():"web"; }catch(e){ return "web"; } })();
+  const app=!!C&&plat!=="web";
+  let tag0=null, newer=null, lastChk=0, hidAt=0;
+  const num=v=>{ const m=String(v||"").match(/(\d+)\s*$/); return m?+m[1]:0; };
+  function busy(){
+    if(typeof S!=="undefined"&&S&&S.shift) return true;
+    const a=document.activeElement; if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+    return [...document.body.children].some(e=>e.id!=="verBar"&&getComputedStyle(e).position==="fixed"&&e.getBoundingClientRect().height>innerHeight*0.5&&getComputedStyle(e).display!=="none"&&getComputedStyle(e).visibility!=="hidden");
+  }
+  function bar(text,act){
+    let b=document.getElementById("verBar");
+    if(!b){ b=document.createElement("div"); b.id="verBar"; b.setAttribute("role","button");
+      b.style.cssText="position:fixed;left:8px;right:8px;top:calc(6px + var(--sat,0px));z-index:9000;background:#1f6feb;color:#fff;font-weight:700;font-size:15px;padding:10px 12px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.4);text-align:center;cursor:pointer";
+      document.body.append(b); }
+    b.textContent=text; b.onclick=act;
+    const x=document.createElement("span"); x.textContent="✕"; x.setAttribute("aria-label","閉じる"); x.style.cssText="position:absolute;right:0;top:0;bottom:0;width:44px;display:flex;align-items:center;justify-content:center;font-size:16px;opacity:.85";
+    x.onclick=ev=>{ ev.stopPropagation(); b.remove(); }; b.style.paddingRight="44px"; b.append(x);
+  }
+  async function chkWeb(){
+    const r=await fetch(location.pathname,{method:"HEAD",cache:"no-store"}); if(!r.ok) return;
+    const t=r.headers.get("etag")||r.headers.get("last-modified"); if(!t) return;
+    if(tag0==null){ tag0=t; return; }
+    if(t!==tag0) newer="web";
+  }
+  async function chkApp(){
+    const r=await fetch("https://api.github.com/repos/aiflexnavi-hash/drive-log/releases/tags/driver-latest",{cache:"no-store"}); if(!r.ok) return;
+    const j=await r.json(), m=String(j.body||"").match(new RegExp((plat==="ios"?"ios":"android")+":\\s*([\\d.]+)"));
+    if(m&&num(m[1])>num(C.ver)) newer=m[1];
+  }
+  function show(){
+    if(!newer) return;
+    if(!app){ if(!busy()){ location.reload(); return; } bar("新しい版があります　押して更新",()=>location.reload()); return; }
+    if(plat==="ios") bar("新しい版（"+newer+"）があります　押して TestFlight で更新",()=>{ location.href="itms-beta://"; });
+    else bar("新しい版（"+newer+"）があります　押して入れる",()=>{ window.open("https://github.com/aiflexnavi-hash/drive-log/releases/download/driver-latest/driver-latest.apk","_blank"); });
+  }
+  async function check(){
+    if(Date.now()-lastChk<(app?10:1)*60000&&lastChk) return show();
+    lastChk=Date.now();
+    try{ await (app?chkApp():chkWeb()); }catch(e){}
+    show();
+  }
+  window.verCheck=check;
+  setTimeout(check,app?20000:3000);
+  setInterval(check,30*60000);
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden){ hidAt=Date.now(); return; } if(hidAt&&Date.now()-hidAt>60000) check(); });
+})();
+</script>
 
 </body>
 </html>

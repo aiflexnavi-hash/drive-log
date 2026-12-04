@@ -10,6 +10,8 @@ on:
   push:
     paths: [".github/workflows/ios.yml"]
 concurrency: { group: ios, cancel-in-progress: true }
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-15  # macos-26 は混んでいて動かないことがある。15 にも Xcode 26 が入っている
@@ -44,6 +46,7 @@ jobs:
           python3 app/asc/asc.py "$K"
       - name: iOS プロジェクトを作る
         working-directory: app
+        env: { APP_VERSION: "0.1.${{ github.run_number }}" }
         run: |
           npm install --no-audit --no-fund
           npm install --no-audit --no-fund @capacitor/ios@8.4.3
@@ -105,3 +108,12 @@ jobs:
           PL
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${AUTH[@]}" | tail -30
           rm -f "$K"
+      - name: アプリの「新しい版があります」の帯のために、最新の版番号を driver-latest に書く
+        if: env.HAS_KEY == 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          R=${{ github.repository }}
+          gh release view driver-latest -R $R >/dev/null 2>&1 || gh release create driver-latest -R $R --prerelease --title "テスト版（いつも最新）" --notes "みんなびドライバーのテスト版。いつも最新の Android 版がここに置かれます。"
+          B=$(gh release view driver-latest -R $R --json body -q .body | grep -v '^ios:' || true)
+          gh release edit driver-latest -R $R --notes "$B
+          ios: ${{ github.run_number }}"

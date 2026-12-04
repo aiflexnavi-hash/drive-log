@@ -83,4 +83,8 @@ jobs:
             cp driver-$V-debug.apk driver-latest.apk
             gh release view driver-latest >/dev/null 2>&1 || gh release create driver-latest --prerelease --title "テスト版（いつも最新）" --notes "みんなびドライバーのテスト版。いつも最新の Android 版がここに置かれます。"
             gh release upload driver-latest driver-latest.apk --clobber
+            # アプリの「新しい版があります」の帯はこの番号と比べる
+            B=$(gh release view driver-latest --json body -q .body | grep -v '^android:' || true)
+            gh release edit driver-latest --notes "$B
+          android: 0.1.${{ github.run_number }}"
           fi
