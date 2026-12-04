@@ -63,3 +63,51 @@ for u in call("GET", "/v1/users?limit=50")["data"]:
         print("内部テストに入れました:", email[:3] + "…")
     except urllib.error.HTTPError:
         print("内部テストに入れられませんでした（手で入れる）")
+
+# TestFlight の公開リンク（外部テスト）：グループ「公開」を作り、最新の処理済みの版を入れて、Apple のベータ審査に出す。
+# 審査用の連絡先（電話・メール）は contact.json.enc に暗号にして置いてある（合言葉は ASC_PASS）。公開リンクはログに出す。
+import subprocess
+CONTACT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contact.json.enc")
+try:
+    if os.path.exists(CONTACT) and os.environ.get("ASC_PASS"):
+        ct = json.loads(subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-in", CONTACT, "-pass", "env:ASC_PASS"],
+                                       check=True, capture_output=True).stdout)
+        me = [u["attributes"] for u in call("GET", "/v1/users?limit=50")["data"] if "ACCOUNT_HOLDER" in (u["attributes"].get("roles") or [])]
+        me = me[0] if me else {}
+        # テストの説明・意見の送り先・プライバシーポリシー（日本語）
+        loc = {"locale": "ja", "description": "タクシー運転手のための乗務記録アプリ（テスト版）。乗車・降車をワンタップで記録し、日報の写真読み取り、目標までの残り、近くの乗り場やライブカメラ、みんなの記録からの答えを出します。",
+               "feedbackEmail": ct["email"], "privacyPolicyUrl": "https://aiflexnavi-hash.github.io/drive-log/privacy.html", "marketingUrl": "https://minnavi.net/driver/"}
+        have = [x for x in call("GET", f"/v1/apps/{app_id}/betaAppLocalizations?limit=50")["data"] if x["attributes"]["locale"] == "ja"]
+        if have:
+            call("PATCH", f"/v1/betaAppLocalizations/{have[0]['id']}", {"data": {"type": "betaAppLocalizations", "id": have[0]["id"], "attributes": {k: v for k, v in loc.items() if k != "locale"}}})
+        else:
+            call("POST", "/v1/betaAppLocalizations", {"data": {"type": "betaAppLocalizations", "attributes": loc, "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})
+        rd = call("GET", f"/v1/apps/{app_id}/betaAppReviewDetail")["data"]
+        call("PATCH", f"/v1/betaAppReviewDetails/{rd['id']}", {"data": {"type": "betaAppReviewDetails", "id": rd["id"], "attributes": {
+            "contactFirstName": me.get("firstName") or "yoshimasa", "contactLastName": me.get("lastName") or "sakamoto", "contactPhone": ct["phone"], "contactEmail": ct["email"],
+            "demoAccountRequired": False, "notes": "ログインは不要です。開くとすぐ使えます。乗務を始めると位置を記録します（乗務の記録のため。乗務を終えると止まります）。"}}})
+        print("ベータ審査の情報を入れました")
+        ext = [g for g in call("GET", f"/v1/apps/{app_id}/betaGroups?limit=50")["data"] if not g["attributes"].get("isInternalGroup")]
+        if ext:
+            eg = ext[0]
+        else:
+            eg = call("POST", "/v1/betaGroups", {"data": {"type": "betaGroups", "attributes": {"name": "公開", "publicLinkEnabled": True, "publicLinkLimitEnabled": False, "feedbackEnabled": True},
+                                                           "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]
+            print("外部テストのグループ「公開」を作りました")
+        if not eg["attributes"].get("publicLinkEnabled"):
+            eg = call("PATCH", f"/v1/betaGroups/{eg['id']}", {"data": {"type": "betaGroups", "id": eg["id"], "attributes": {"publicLinkEnabled": True, "publicLinkLimitEnabled": False}}})["data"]
+        builds = [b for b in call("GET", f"/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit=5")["data"] if b["attributes"].get("processingState") == "VALID" and not b["attributes"].get("expired")]
+        if builds:
+            b = builds[0]
+            try:
+                call("POST", f"/v1/betaGroups/{eg['id']}/relationships/builds", {"data": [{"type": "builds", "id": b["id"]}]})
+            except urllib.error.HTTPError:
+                pass
+            try:
+                call("POST", "/v1/betaAppReviewSubmissions", {"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": b["id"]}}}}})
+                print("ベータ審査に出しました: ビルド", b["attributes"].get("version"))
+            except urllib.error.HTTPError:
+                print("ベータ審査は出し済みか、出せませんでした: ビルド", b["attributes"].get("version"))
+        print("PUBLIC_LINK:", eg["attributes"].get("publicLink"))
+except Exception as e:
+    print("::warning::公開リンクの準備で止まりました:", str(e)[:300])
