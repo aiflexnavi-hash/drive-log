@@ -1149,6 +1149,13 @@ async function dayData(){
     const odo=(sh.odoStart!=null&&sh.odoEnd!=null&&sh.odoEnd>sh.odoStart)?sh.odoEnd-sh.odoStart:null;
     if(sh.end&&sh.kmApp==null) kmLater.push(sh.id);
     add(ymd(new Date(sh.start)),{id:sh.id,km:odo!=null?odo:(Number(sh.kmApp)||0),hk:Number(sh.kmHiredApp)||0,hkBase:sh.kmHiredApp!=null?Number(sh.kmApp)||0:0,inc:t,fee,ex:Math.round(t/1.1),rides:rd.length,hours:sh.end?(sh.end-sh.start)/3600000:null,start:hhmm(sh.start),end:sh.end?hhmm(sh.end):null,live:!sh.end,rep:false}); });
+  // 同じ乗務の「日報」と「アプリの記録」は1回だけ数える（12/6 パールさん「二重計上？」）。日報の id が乗務と違うとき（写真から読んだ日報など）も、
+  // 同じ日で出庫の時刻が90分以内、または営収が同じなら同じ乗務とみなし、アプリの記録は合計から外して、その日の中身にだけ並べる
+  V.dups={}; const hm2m=t=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return m?Number(m[1])*60+Number(m[2]):null; };
+  Object.keys(days).forEach(k=>{ const R=days[k].filter(x=>x.rep); if(!R.length) return;
+    days[k]=days[k].filter(x=>{ if(x.rep||x.live) return true; const a=hm2m(x.start);
+      const same=R.some(r=>{ const b=hm2m(r.start); const near=a!=null&&b!=null&&Math.min(Math.abs(a-b),1440-Math.abs(a-b))<=90; return near||(x.inc>0&&r.inc===x.inc); });
+      if(same) (V.dups[k]=V.dups[k]||[]).push(x); return !same; }); });
   V.data=days; V.dataAt=Date.now();
   // 走行距離：メーターが入っていればメーター、なければアプリの位置から出した目安を乗務に1回だけ保存しておく
   if(kmLater.length&&!V.kmBusy){ V.kmBusy=true; (async()=>{ let any=false; for(const id of kmLater.slice(0,5)){ try{ const k=await trackKm(id); await S.db.collection("shifts").doc(id).update({kmApp:Math.round(k.km*10)/10,kmHiredApp:Math.round(k.hk*10)/10}); any=true; }catch(e){} } V.kmBusy=false; if(any){ V.dataAt=0; viewRefresh(); } })(); }
@@ -1443,7 +1450,8 @@ async function calRender(){
   { const k=V.calDay, ds=days[k]||[], c=mk("div",null,null,"card");
     c.append(mk("h3",null,mdk(k)+(jpHol(k)?"　"+jpHol(k):"")+(wd.has(k)?"　出番":"")));
     if(!ds.length) c.append(mk("div","font-size:17px","この日の記録はありません。","note"));
-    ds.forEach(x=>{ const t=mk("div","margin-top:6px");
+    ds.concat((V.dups&&V.dups[k]||[]).map(x=>({...x,dup:true}))).forEach(x=>{ const t=mk("div","margin-top:6px");
+      if(x.dup) t.append(mk("div","font-size:14px;margin-top:6px","アプリの記録（日報と同じ乗務なので、合計には日報の分だけを入れています）","note"));
       kv(t,x.rep?"日報":"アプリの記録",(x.start||"")+(x.end?"〜"+x.end:x.live?"〜乗務中":""));
       kv(t,"営収",fmtYen(x.inc)+"円",true); kv(t,"乗車",x.rides+"回");
       if(x.hours>0.2) kv(t,"営収/h",fmtYen(Math.round(x.inc/x.hours))+"円",true);
