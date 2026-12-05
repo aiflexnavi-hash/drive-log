@@ -44,7 +44,13 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   const FROM=(()=>{ let q=null; try{ q=new URLSearchParams(location.search).get("from"); }catch(e){} if(q) LS.set("from",String(q).replace(/[^\w.-]/g,"").slice(0,40)); return LS.get("from",""); })();
   function hit(ev){ try{ if(!API||!TESTER) return; const day=new Date().toISOString().slice(0,10), key="hit_"+ev;
       if(ev!=="open"&&LS.get(key,"")===day) return; LS.set(key,day);
-      const ua=navigator.userAgent||""; call({op:"hit",ev,from:FROM,dv:/iPhone|iPad|Android|Mobile/i.test(ua)?"sp":"pc",kind:TESTER.web?"web":"app"}).catch(()=>{}); }catch(e){} }
+      const ua=navigator.userAgent||""; call({op:"hit",ev,from:FROM,dv:/iPhone|iPad|Android|Mobile/i.test(ua)?"sp":"pc",kind:TESTER.web?"web":"app"}).catch(()=>{}); 
+      // みんなびの解析（minnavi.net/stats と週1の振り返り）にも同じ出来事を送る。Cookie なし・端末の番号なし
+      try{ const pl=TESTER.web?"web":((window.Capacitor&&window.Capacitor.getPlatform&&window.Capacitor.getPlatform())||"app");
+        const b=JSON.stringify({p:"/driver-app",e:ev==="open"?"view":ev,l:pl,f:FROM||""});
+        if(navigator.sendBeacon) navigator.sendBeacon("https://minnavi.net/api/hit",new Blob([b],{type:"text/plain"}));
+        else fetch("https://minnavi.net/api/hit",{method:"POST",mode:"no-cors",body:b,keepalive:true}); }catch(e){}
+    }catch(e){} }
   window.APP_HIT=hit;
   function write(c,i,d){
     try{ if(d&&c==="events"&&d.type==="shift_start") hit("shift"); else if(d&&c==="reports"&&d.total) hit("nippo"); else if(d&&c==="consent") hit("consent"); }catch(e){}
