@@ -2161,6 +2161,9 @@ function stnCheck(){ try{
   // 終電・最終バスが着いたあと10分以内に1回：ここからタクシーの出番
   stnNear(S.pos,1.5).forEach(({s})=>{ const t=stnNow(Date.now()), L=stnList(s,t), last=L[L.length-1]-1; if(!(t.min>=last&&t.min<=last+10)) return; const key="end"+s.name+t.base; if(STN_SEEN[key]) return; STN_SEEN[key]=1;
     const m=s.name+(s.bus?"の最終バス":"の終電")+"（"+minHm(last)+"ごろ着）が終わりました。ここからはタクシーの出番です"; toast(m,true); try{ ssSpeak(m); }catch(e){} appNotify(s.bus?"最終バス":"終電",m); });
+  termAll().filter(r=>kmBetween(S.pos.lat,S.pos.lng,r.lat,r.lng)<=3).forEach(r=>{ const tt=termTime(r,Date.now()); if(!tt) return; const t=stnNow(Date.now()); if(!(t.min>=tt.m-15&&t.min<=tt.m-5)) return;
+    const key="term"+r.name+t.base; if(STN_SEEN[key]) return; STN_SEEN[key]=1;
+    const m=r.name.replace(/駅$/,"")+"は終電の終着駅です。"+minHm(tt.m)+"ごろ"+(tt.own?"この駅止まりの最終":"終電")+"が着きます。帰れなかった客が出やすい時間です"; toast(m,true); try{ ssSpeak(m); }catch(e){} appNotify("終着駅",m); });
   stnNear(S.pos,0.6).forEach(({s})=>{ const n=stnNext(s,Date.now()+60000); if(n.done||n.mins<3||n.mins>6) return; n.at-=60000; const key=s.name+n.at; if(STN_SEEN[key]) return; STN_SEEN[key]=1;
     const t="近くの"+s.name+(s.bus?"バス停に、":"駅に、")+n.mins+"分後（"+hhmm(n.at)+"）に"+(s.bus?"バス":"電車")+"が着きます"+(s.line?"（"+s.line+"）":"")+(n.isLast?"。これが"+(s.bus?"最終バス":"終電")+"です":"");
     toast(t,true); try{ navigator.vibrate&&navigator.vibrate([80,60,80]); }catch(e){} try{ ssSpeak(t); }catch(e){} appNotify("駅の着",t); });
@@ -2248,7 +2251,8 @@ function stnAddOpen(){
     const merged=k=>{ let t=st[k]?[...st[k]]:[]; if(st.mark) st.prev.filter(p=>p.kind===k||(k==="we"&&p.kind==="we")).forEach(p=>p.trains.forEach(x=>{ if(x.mark===st.mark) t.push(x.t+st.run+1); })); t=[...new Set(t)].sort((a,b)=>a-b); return t.length?t:null; };
     const ok=!!(merged("wd")&&merged("we")&&st.name&&st.pos);
     const save=btn("保存して、みんなの知らせに入れる","vacant wide",async()=>{ if(!ok) return; save.disabled=true;
-      const one={name:st.name,line:st.line||"",lat:+st.pos.lat.toFixed(6),lng:+st.pos.lng.toFixed(6),wd:ttStr(merged("wd")),we:ttStr(merged("we")),sa:merged("sa")?ttStr(merged("sa")):"",src:(st.kind==="バス停"?"バス停・":"")+"利用者が公式の時刻表から（"+ymd(new Date())+"）"};
+      const term=k=>{ if(!st.mark) return ""; const t=[]; st.prev.filter(p=>p.kind===k).forEach(p=>p.trains.forEach(x=>{ if(x.mark===st.mark) t.push(x.t+st.run+1); })); return t.length?ttStr([...new Set(t)].sort((a,b)=>a-b)):""; };
+      const one={name:st.name,line:st.line||"",lat:+st.pos.lat.toFixed(6),lng:+st.pos.lng.toFixed(6),wd:ttStr(merged("wd")),we:ttStr(merged("we")),sa:merged("sa")?ttStr(merged("sa")):"",tw:term("wd"),te:term("we"),ts:term("sa"),src:(st.kind==="バス停"?"バス停・":"")+"利用者が公式の時刻表から（"+ymd(new Date())+"）"};
       let shared=false; try{ const api=await window.claude.use("stations"); if(api){ await api.put(one); shared=true; } }catch(e){}
       stnLocalAdd(one); toast(shared?"✓ "+one.name+" を足しました（みんなの知らせに入りました）":"✓ "+one.name+" をこの端末に足しました（みんなへの共有はできませんでした）",shared); close(); answersRender(true); });
     save.disabled=!ok; save.style.marginTop="12px"; bx.append(save);
@@ -2268,8 +2272,8 @@ function stnAddOpen(){
 
 // 足した駅（自分の分は端末にも残す。みんなの分は保存先から取る）
 function stnLoad(list){ (list||[]).forEach(o=>{ if(!o||!o.name||!o.wd||!o.we||!(Math.abs(o.lat)>0)) return;
-    const x={name:String(o.name).slice(0,30),line:String(o.line||"").slice(0,40),lat:+o.lat,lng:+o.lng,src:String(o.src||"").slice(0,60),wd:String(o.wd),we:String(o.we),sa:String(o.sa||"")};
-    try{ x.WD=stnTimes(x.wd); x.WE=stnTimes(x.we); x.SA=x.sa?stnTimes(x.sa):null; }catch(e){ return; } if(!x.WD.length||!x.WE.length) return;
+    const x={name:String(o.name).slice(0,30),line:String(o.line||"").slice(0,40),lat:+o.lat,lng:+o.lng,src:String(o.src||"").slice(0,60),wd:String(o.wd),we:String(o.we),sa:String(o.sa||""),tw:String(o.tw||""),te:String(o.te||""),ts:String(o.ts||"")};
+    try{ x.WD=stnTimes(x.wd); x.WE=stnTimes(x.we); x.SA=x.sa?stnTimes(x.sa):null; x.TW=x.tw?stnTimes(x.tw):null; x.TE=x.te?stnTimes(x.te):null; x.TS=x.ts?stnTimes(x.ts):null; }catch(e){ return; } if(!x.WD.length||!x.WE.length) return;
     x.bus=/^バス停・/.test(x.src); x.day=(x.src.match(/(\d{4}-\d{2}-\d{2})/)||[])[1]||"";
     const i=STN.findIndex(s=>s.name===x.name&&kmBetween(s.lat,s.lng,x.lat,x.lng)<0.5&&(s.line===x.line||!s.user));
     if(i>=0){ if(STN[i].user&&STN[i].day&&x.day&&STN[i].day>x.day) return; STN.splice(i,1); }   // 新しい日付のほうを使う
@@ -2281,7 +2285,7 @@ let RULES_T=0;
 async function rulesSync(force){ if(!force&&Date.now()-RULES_T<1800000) return; RULES_T=Date.now();
   try{ const api=window.claude&&window.claude.use?await window.claude.use("rules"):null; if(!api) return; const l=await api.list(); if(Array.isArray(l)){ RULES=l; try{ localStorage.setItem("rulesCache",JSON.stringify(l)); }catch(e){} } }catch(e){} }
 function rulesNear(pos,km){ if(!pos) return RULES.map(r=>({r,km:null})); return RULES.map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=km).sort((a,b)=>a.km-b.km); }
-const RULE_TAGS=["前に待機場あり","入構証・登録が要る","会社・車種の指定あり","時間帯で変わる","アプリ・無線の客は別の場所","並び方が独特"];
+const RULE_TAGS=["終電の終着駅","前に待機場あり","入構証・登録が要る","会社・車種の指定あり","時間帯で変わる","アプリ・無線の客は別の場所","並び方が独特"];
 // 最初から入れておくカメラ（公開されている YouTube のライブ。まだ誰も書いていないうちの足がかり。12/1）。みんなが書いたものと同じ名前があればそちらを使う
 const LIVE0=[{name:"心斎橋・長堀通（ライブカメラ）",lat:34.6746,lng:135.5011,text:"",tags:"",at:0,ver:1,links:"長堀通の交差点（YouTube）|https://www.youtube.com/watch?v=aVAO2wSUsPo",seed:1},
   {name:"新大阪駅 タクシー乗場・待機場（大阪タクシーセンター公式カメラ）",lat:34.7335,lng:135.5003,text:"",tags:"",at:0,ver:1,links:"乗場①|https://www.youtube.com/watch?v=YRuBQ3136D0\n乗場②|https://www.youtube.com/watch?v=vxRaY0mXBbU\n待機場|https://www.youtube.com/watch?v=l_KhuN2nooY\n待機場（もう1本）|https://www.youtube.com/watch?v=n5DgxJ4fX5c\n映らないとき（公式のライブ一覧）|https://www.youtube.com/results?search_query=%E5%A4%A7%E9%98%AA%E3%82%BF%E3%82%AF%E3%82%B7%E3%83%BC%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC%E5%85%AC%E5%BC%8F+LIVE",seed:1},
@@ -2290,13 +2294,24 @@ const LIVE0=[{name:"心斎橋・長堀通（ライブカメラ）",lat:34.6746,l
   {name:"道頓堀・戎橋（ライブカメラ）",lat:34.6688,lng:135.5013,text:"",tags:"",at:0,ver:1,links:"道頓堀 ①|https://www.youtube.com/watch?v=N-PlxK-dIfc\n道頓堀 ②|https://www.youtube.com/watch?v=Nbs_WkWTD7M\n宗右衛門町の9台（商店街の公式ページ）|https://soemon-cho.com/active/camera/\n映らないとき（配信元のライブ）|https://www.youtube.com/user/RVJplanet/live",seed:1},
   {name:"関西空港 ターミナル（カンテレの公開ライブ）",lat:34.4347,lng:135.244,text:"",tags:"",at:0,ver:1,links:"第1ターミナル|https://www.youtube.com/watch?v=tusny7uGPS8\n第1ターミナル（別の回）|https://www.youtube.com/watch?v=rzPbACCa3dA\n第2ターミナル|https://www.youtube.com/watch?v=P71pDiZkn1g\n本日の到着便（関空公式）|https://www.kansai-airport.or.jp/flight/search\n映らないとき（ライブを探す）|https://www.youtube.com/results?search_query=%E9%96%A2%E8%A5%BF%E5%9B%BD%E9%9A%9B%E7%A9%BA%E6%B8%AF+%E3%83%A9%E3%82%A4%E3%83%96%E3%82%AB%E3%83%A1%E3%83%A9&sp=EgJAAQ%253D%253D",seed:1},
   {name:"新大阪駅 新幹線の運行状況（JR東海公式）",lat:34.7336,lng:135.5004,text:"",tags:"",at:0,ver:1,links:"東海道・山陽新幹線の運行状況|https://traininfo.jr-central.co.jp/shinkansen/pc/ja/ti98.html",seed:1}];
+// 終電の終着駅（終電で「この駅止まり」になる便がある駅）。帰れなかった客が出るので、終電間際は乗り場が狙い目（12/6 パールさん）
+// 乗り場ルールの印「終電の終着駅」で、運転手さんどうしで足す・直す（新しいものが勝つ）。最初の2駅はパールさんの現場の判断
+const TERM0=[{name:"西九条駅",lat:34.6827,lng:135.4659,text:"終電で終着になる便が多い駅。終電間際は乗り場が狙い目（パールさんの現場の判断）",tags:"終電の終着駅",at:0,ver:1,links:"",seed:2},
+  {name:"東花園駅",lat:34.6678,lng:135.6164,text:"近鉄奈良線の最終の終着駅。奈良方面へ帰れなかった客がいる（パールさんの現場の判断）",tags:"終電の終着駅",at:0,ver:1,links:"",seed:2}];
+function termAll(){ const own=RULES.filter(r=>String(r.tags||"").split(",").includes("終電の終着駅"));
+  return own.concat(TERM0.filter(x=>!RULES.some(r=>r.name===x.name||kmBetween(r.lat,r.lng,x.lat,x.lng)<0.3&&String(r.tags||"").includes("終電の終着駅")))); }
+// その駅の「この駅止まり」の最後の着（足した時刻表にあれば）。なければ、その駅の終電の着
+function termTime(r,now){ const st=STN.map(s=>({s,km:kmBetween(r.lat,r.lng,s.lat,s.lng)})).filter(x=>x.km<0.5&&!x.s.bus).map(x=>x.s); if(!st.length) return null;
+  const t=stnNow(now); let best=null;
+  st.forEach(s=>{ const T=t.sat&&s.TS&&s.TS.length?s.TS:t.holi?s.TE:s.TW; const L=T&&T.length?T:stnList(s,t); const m=L[L.length-1]-1; if(best==null||m>best.m) best={m,own:!!(T&&T.length),day:stnDayName(s,t),line:s.line,base:t.base}; });
+  return best; }
 function ruleLinks(r){ return String(r.links||"").split("\n").map(l=>l.split("|")).filter(a=>a.length===2&&/^https:\/\//.test(a[1])); }
 function ruleCard(r,km){ const c=mk("div","padding:10px 0;border-top:1px solid var(--line)");
   c.append(mk("div","font-size:19px;font-weight:700",r.name+(r.text?"の乗り場ルール":"")+(km!=null?kmTxt(km):"")));
   if(r.tags) c.append(mk("div","font-size:15px;color:var(--cruise);margin-top:2px",r.tags.split(",").filter(Boolean).join("・")));
   if(r.text) c.append(mk("div","font-size:17px;line-height:1.6;white-space:pre-wrap;margin-top:4px",r.text));
   ruleLinks(r).forEach(([l,u])=>{ const a=document.createElement("a"); a.href=u; a.target="_blank"; a.rel="noopener"; a.textContent="▶ "+l; a.style.cssText="display:block;margin-top:6px;font-size:18px;font-weight:700"; a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("live_link"); }catch(e){} }); c.append(a); });
-  const d=new Date(r.at); c.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px",(isNaN(d)?"":(r.seed?"最初から入れてあるカメラ（配信が止まっていたら直してください）":d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate()+" 更新"))+(r.ver>1?"・"+r.ver+"回 直されています":"")+"。運転手さんどうしで書いています。違っていたら直してください"));
+  const d=new Date(r.at); c.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px",(isNaN(d)?"":(r.seed===2?"最初から入れてある終着駅（違っていたら直してください）":r.seed?"最初から入れてあるカメラ（配信が止まっていたら直してください）":d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate()+" 更新"))+(r.ver>1?"・"+r.ver+"回 直されています":"")+"。運転手さんどうしで書いています。違っていたら直してください"));
   const b=btn("直す・書き足す","ghost",()=>ruleOpen(r)); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:6px;min-height:44px;font-size:16px"; c.append(b); return c; }
 function ruleOpen(base){ const here=S.pos&&Date.now()-S.pos.at<120000&&S.pos.acc<=150?S.pos:null;
   const ov=mk("div","position:fixed;inset:0;z-index:4100;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); const bx=mk("div","max-width:560px;margin:0 auto;font-size:18px"); ov.append(bx); document.body.append(ov);
@@ -2385,7 +2400,7 @@ function rulesListOpen(){ rulesSync(true); const pos=S.pos&&Date.now()-S.pos.at<
   const ov=mk("div","position:fixed;inset:0;z-index:4050;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); const bx=mk("div","max-width:560px;margin:0 auto;font-size:18px"); ov.append(bx); document.body.append(ov);
   bx.append(mk("h2","font-size:22px;margin:4px 0","乗り場ルール"));
   const nb=btn("新しく書く","vacant wide",()=>{ ov.remove(); ruleOpen(null); }); nb.dataset.free="1"; nb.style.cssText="width:100%;margin:8px 0"; bx.append(nb);
-  const l=RULES.map(r=>({r,km:pos?kmBetween(pos.lat,pos.lng,r.lat,r.lng):null})).sort((a,b)=>(a.km??0)-(b.km??0));
+  const l=RULES.concat(TERM0.filter(x=>!termAll().includes(x)?false:!RULES.includes(x))).map(r=>({r,km:pos?kmBetween(pos.lat,pos.lng,r.lat,r.lng):null})).sort((a,b)=>(a.km??0)-(b.km??0));
   if(!l.length) bx.append(mk("div","font-size:17px;line-height:1.5","まだ誰も書いていません。知っている乗り場があれば、最初の1件を書いてください。","note"));
   l.forEach(x=>bx.append(ruleCard(x.r,x.km)));
   const cb=btn("閉じる","ghost wide",()=>ov.remove()); cb.dataset.free="1"; cb.style.cssText="width:100%;margin-top:12px"; bx.append(cb); }
@@ -2431,6 +2446,9 @@ async function answersRender(force,tgt){
   if(pos){ const ns=stnNear(pos,2); ns.slice(0,2).forEach(({s,km})=>{ const n=stnNext(s,Date.now()+60000); if(!n.done){ n.at-=60000; if(n.next2) n.next2-=60000; }
     if(n.done) sec(s.bus?"最終バスは？":"終電は？",s.name+"：今日の"+(s.bus?"最終バス":"終電")+"は終わりました。タクシーの出番です","最後は "+minHm(n.last)+" 発（"+n.day+"ダイヤ）。"+s.line+"・"+s.src);
     else sec(s.bus?"近くのバス停の着は？":"近くの駅の着は？",s.name+"：次は "+hhmm(n.at)+" ごろ着（あと"+(n.mins>=60?Math.floor(n.mins/60)+"時間"+(n.mins%60)+"分":n.mins+"分")+"）"+(n.isLast?"・これが"+(s.bus?"最終バス":"終電"):""),(n.next2?"その次 "+hhmm(n.next2)+"ごろ・":"")+(s.bus?"最終 ":"終電 ")+minHm(n.last)+" 発（"+n.day+"）・約"+km.toFixed(1)+"km。"+s.line+"・"+s.src+"の発車時刻の約1分前を着としています。駅の600m以内に入ると、着く5分前に知らせます"); }); }
+  if(pos){ termAll().map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=3).sort((a,b)=>a.km-b.km).slice(0,1).forEach(({r,km})=>{ const tt=termTime(r,Date.now());
+    const when=tt?(tt.own?"この駅止まりの最終は "+minHm(tt.m)+" ごろ着":"終電は "+minHm(tt.m)+" ごろ着")+"（"+tt.day+"ダイヤ）。その前後が狙い目":"この駅止まりの時刻はまだ入っていません（下の「駅・バス停の時刻表を足す」で、ひとつ前の駅の時刻表も入れると出ます）";
+    sec("終着駅は？",r.name.replace(/駅$/,"")+"：終電で終着になる駅"+kmTxt(km),when+"。"+(r.text||"帰れなかった客が出やすい駅です")); }); }
   if(A.n<3){ sec("粘る？　どこ行く？　乗り場は？","記録が3乗務分たまると、ここに答えが出ます","日報を写真で読み込むと、過去の分もすぐ使えます。"); crowdSec(box,pos,dayKind(date)); answersAddBtn(box); return; }
   const s=A.stay, yen=v=>fmtYen(v)+"円";
   const ex="いつもの自分なら、残り"+hm(s.remain)+"で 約"+yen(s.expect);
