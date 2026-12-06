@@ -357,13 +357,16 @@ const CO_NEAR=["大阪","京都","兵庫","奈良","和歌山","滋賀"];
 let coSrv=null; try{ coSrv=JSON.parse(localStorage.getItem("coSrv")||"null"); }catch(e){}
 function coNorm(x){ return String(x||"").normalize("NFKC").replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).replace(/株式会社|\(株\)|（株）|有限会社|[\s・ー\-]/g,"").toLowerCase(); }
 function coCands(){ const m=new Map(); (coSrv||[]).slice().sort((a,b)=>b.n-a.n).forEach(x=>{ if(x&&x.co) m.set(x.co,{co:x.co,of:[...new Set([...(x.of||[]),...(CO_OF[x.co]||[])])],srv:1}); }); CO_JP.c.forEach(x=>{ if(!m.has(x[0])) m.set(x[0],{co:x[0],of:x[3]||[]}); }); return [...m.values()]; }
-async function goalLoad(){ if(!S.db) return; let x=null; try{ const d=await S.db.collection("reports").doc("settings").get(); x=d.exists?d.data():{}; G.set=x; G.target=x.target||null; G.hours=x.planHours||null; G.end=/^\d{1,2}:\d\d$/.test(x.planEnd||"")?x.planEnd:null; if(x.cutoff) N.cutoff=x.cutoff; if(x.rate) N.rate=x.rate; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate; if(x.rest) N.rest=x.rest; }catch(e){} G.loaded=true; render(); viewRefresh();
+async function goalLoad(){ if(!S.db) return; let x=null; try{ const d=await S.db.collection("reports").doc("settings").get(); x=d.exists?d.data():{}; G.set=x; G.target=x.target||null; G.hours=x.planHours||null; G.end=/^(\d{1,2}:\d\d|\+\d{2,4})$/.test(x.planEnd||"")?x.planEnd:null; if(x.cutoff) N.cutoff=x.cutoff; if(x.rate) N.rate=x.rate; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate; if(x.rest) N.rest=x.rest; }catch(e){} G.loaded=true; render(); viewRefresh();
   // 初めて使う人（設定がまだ何もない人）には、はじめの設定を出す
   if(x&&!x.setupDone&&!x.rate&&!x.cutoff&&!document.getElementById("setupOv")) setupOpen(false); }
 // 入庫の時刻（12/7 パールさん：時間数より「何時に入庫」）。出庫から30分より後で、いちばん近いその時刻。未設定なら前の「乗務の長さ」
-function endAt(start){ if(G.end){ const [h,m]=G.end.split(":").map(Number), d=new Date(start); d.setHours(h,m,0,0); let t=d.getTime(); while(t<=start+1800000) t+=86400000; return t; }
+// 「+355」のような入庫は「出庫から何分」（休憩の区切り：6時間未満・8時間未満＋休憩45分。12/7 パールさん）
+const END_TIER=[["+355","6時間未満（休憩なし）"],["+520","8時間未満（休憩45分）"]];
+function endLabel(v){ const t=END_TIER.find(x=>x[0]===v); return t?t[1]:v; }
+function endAt(start){ if(G.end&&G.end[0]==="+") return start+Number(G.end.slice(1))*60000; if(G.end){ const [h,m]=G.end.split(":").map(Number), d=new Date(start); d.setHours(h,m,0,0); let t=d.getTime(); while(t<=start+1800000) t+=86400000; return t; }
   return start+(G.hours||12)*3600000; }
-async function goalEndSave(v){ G.end=v; render(); try{ await settingsPatch({planEnd:v}); toast("✓ 入庫 "+v+" にしました"); }catch(e){} }
+async function goalEndSave(v){ G.end=v; render(); try{ await settingsPatch({planEnd:v}); toast("✓ 入庫 "+endLabel(v)+" にしました"); }catch(e){} }
 // 営業所の場所＝出庫を押した所（今の乗務の出庫。なければ前に覚えた所）
 function depotPos(){ const e=S.events.find(x=>x.type==="shift_start"&&x.lat!=null); if(e){ try{ localStorage.setItem("depot",JSON.stringify({lat:e.lat,lng:e.lng})); }catch(_){} return {lat:e.lat,lng:e.lng}; }
   try{ const d=JSON.parse(localStorage.getItem("depot")||"null"); if(d&&d.lat!=null) return d; }catch(_){} return null; }
@@ -399,7 +402,7 @@ function goalRender(sales){
   // 出庫したら毎回聞く。毎日変える人も同じ人もいるので「いつも通り」で1回押すだけ（12/7 パールさん）
   let okId=null; try{ okId=localStorage.getItem("goalOk"); }catch(e){}
   if(G.target&&!G.edit&&okId!==S.shift.id){ const t=mk("div","font-weight:700","今日の目標と入庫は？"); box.append(t);
-    box.append(mk("div","font-size:17px;margin:4px 0","いつも：目標 "+fmtYen(G.target)+"円"+(G.end?"・入庫 "+G.end:"")));
+    box.append(mk("div","font-size:17px;margin:4px 0","いつも：目標 "+fmtYen(G.target)+"円"+(G.end?"・入庫 "+endLabel(G.end):"")));
     const c=mk("div",null,null,"chips"); const ok=btn("いつも通り","vacant",()=>{ try{ localStorage.setItem("goalOk",S.shift.id); }catch(e){} render(); }); ok.dataset.free="1";
     const ch=btn("今日は変える","",()=>{ try{ localStorage.setItem("goalOk",S.shift.id); }catch(e){} G.edit=true; render(); }); ch.dataset.free="1"; c.append(ok,ch); box.append(c); return; }
   if(!G.target||G.edit){
@@ -410,12 +413,13 @@ function goalRender(sales){
     const o=btn("その他","",()=>{ const v=Number(String(prompt("目標営収（円）","")||"").replace(/[^0-9]/g,"")); if(v>0) goalSave(v,null,true); }); o.dataset.free="1"; c.append(o);
     const hl=document.createElement("div"); hl.className="sub"; hl.style.cssText="width:100%;margin-top:6px"; hl.textContent="何時に入庫する？（必要な営収/h と、帰る時間の知らせに使う）"; c.append(hl);
     { const s0=new Date(S.shift.start), cur=G.end||null, TV=[]; for(let i=8;i<=15;i++){ const d=new Date(s0.getTime()+i*3600000); TV.push(d.getHours()+":00"); }
+      END_TIER.forEach(([v,l])=>{ const e=new Date(s0.getTime()+Number(v.slice(1))*60000), b=btn(l+" "+e.getHours()+":"+String(e.getMinutes()).padStart(2,"0")+"まで","",()=>goalEndSave(v)); b.dataset.free="1"; b.style.cssText="font-size:16px"; b.setAttribute("aria-pressed",String(cur===v)); c.append(b); });
       TV.forEach(v=>{ const b=btn(v,"",()=>goalEndSave(v)); b.dataset.free="1"; b.setAttribute("aria-pressed",String(cur===v)); c.append(b); });
-      const o3=btn(cur&&!TV.includes(cur)?cur:"その他","",()=>{ const v=String(prompt("入庫の時刻（例 5:30）",cur||"")||"").replace(/[：時]/g,":").replace(/分/,"").trim(); const m=v.match(/^(\d{1,2})(?::(\d{1,2}))?$/); if(m&&+m[1]<24&&+(m[2]||0)<60) goalEndSave((+m[1])+":"+String(+(m[2]||0)).padStart(2,"0")); }); o3.dataset.free="1"; o3.setAttribute("aria-pressed",String(!!cur&&!TV.includes(cur))); c.append(o3); }
+      const o3=btn(cur&&cur[0]!=="+"&&!TV.includes(cur)?cur:"その他","",()=>{ const v=String(prompt("入庫の時刻（例 5:30）",cur||"")||"").replace(/[：時]/g,":").replace(/分/,"").trim(); const m=v.match(/^(\d{1,2})(?::(\d{1,2}))?$/); if(m&&+m[1]<24&&+(m[2]||0)<60) goalEndSave((+m[1])+":"+String(+(m[2]||0)).padStart(2,"0")); }); o3.dataset.free="1"; o3.setAttribute("aria-pressed",String(!!cur&&cur[0]!=="+"&&!TV.includes(cur))); c.append(o3); }
     if(false){
     [4,5,6,8,10,12,14,16].forEach(h=>{ const b=btn(h+"時間","",()=>{ G.hours=h; if(G.target) goalSave(G.target,h); else render(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String((G.hours||12)===h)); c.append(b); }); { const HV=[4,5,6,8,10,12,14,16], cur=G.hours||12, o2=btn(!HV.includes(cur)?cur+"時間":"その他","",()=>{ const v=Number(String(prompt("乗務の長さ（時間）",cur)||"").replace(/[^0-9.]/g,"")); if(v>0&&v<=24){ G.hours=v; if(G.target) goalSave(G.target,v); else render(); } }); o2.dataset.free="1"; o2.setAttribute("aria-pressed",String(!HV.includes(cur))); c.append(o2); } }
     box.append(c);
-    if(G.target){ const ok=btn("決定（目標 "+fmtYen(G.target)+"円"+(G.end?"・入庫 "+G.end:"")+"）","",()=>{ G.edit=false; render(); }); ok.dataset.free="1"; ok.style.cssText="width:100%;margin-top:8px"; box.append(ok); }
+    if(G.target){ const ok=btn("決定（目標 "+fmtYen(G.target)+"円"+(G.end?"・入庫 "+endLabel(G.end):"")+"）","",()=>{ G.edit=false; render(); }); ok.dataset.free="1"; ok.style.cssText="width:100%;margin-top:8px"; box.append(ok); }
     return; }
   const pct=Math.min(100,Math.round(sales/G.target*100)), left=Math.max(0,G.target-sales);
   const r1=document.createElement("div"); r1.className="row";
