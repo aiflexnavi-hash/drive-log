@@ -375,7 +375,7 @@ function backCheck(){ try{ if(!S.shift||!S.pos||Date.now()-S.pos.at>120000||!(G.
   const eh=new Date(end), et=eh.getHours()+":"+String(eh.getMinutes()).padStart(2,"0");
   const m=tag==="soon"?"入庫 "+et+" まであと"+Math.max(0,Math.round(remain))+"分。ここから営業所まで約"+b.km.toFixed(0)+"km・約"+b.min+"分です。そろそろ営業所の方へ向かいながら流すと間に合います":"入庫 "+et+" に間に合うには、もう帰る時間です（営業所まで約"+b.min+"分）";
   toast(m,true); try{ ssSpeak(m); }catch(e){} appNotify("入庫の時間",m); }catch(e){} }
-async function goalSave(t,h,keep){ G.target=t; if(h) G.hours=h; G.edit=!!keep; render();
+async function goalSave(t,h,keep){ try{ if(S.shift) localStorage.setItem("goalOk",S.shift.id); }catch(e){} G.target=t; if(h) G.hours=h; G.edit=!!keep; render();
   try{ const ref=S.db.collection("reports").doc("settings"); const d=await ref.get(); const x=d.exists?d.data():{}; await ref.set({...x,target:t,planHours:G.hours||x.planHours||null}); G.set={...x,target:t,planHours:G.hours||x.planHours||null}; toast("✓ 目標："+fmtYen(t)+"円"); }catch(e){ toast("保存できませんでした",false); } }
 async function goalMonth(id){ G.monthFor=id; if(!S.db) return;
   try{ const st=await S.db.collection("reports").doc("settings").get(); const x=st.exists?st.data():{}; if(x.cutoff) N.cutoff=x.cutoff; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate;
@@ -396,6 +396,12 @@ function goalRender(sales){
   const box=$("goal"); if(!box) return;
   if(!S.shift||!G.loaded){ box.hidden=true; return; }
   box.hidden=false; box.replaceChildren();
+  // 出庫したら毎回聞く。毎日変える人も同じ人もいるので「いつも通り」で1回押すだけ（12/7 パールさん）
+  let okId=null; try{ okId=localStorage.getItem("goalOk"); }catch(e){}
+  if(G.target&&!G.edit&&okId!==S.shift.id){ const t=mk("div","font-weight:700","今日の目標と入庫は？"); box.append(t);
+    box.append(mk("div","font-size:17px;margin:4px 0","いつも：目標 "+fmtYen(G.target)+"円"+(G.end?"・入庫 "+G.end:"")));
+    const c=mk("div",null,null,"chips"); const ok=btn("いつも通り","vacant",()=>{ try{ localStorage.setItem("goalOk",S.shift.id); }catch(e){} render(); }); ok.dataset.free="1";
+    const ch=btn("今日は変える","",()=>{ try{ localStorage.setItem("goalOk",S.shift.id); }catch(e){} G.edit=true; render(); }); ch.dataset.free="1"; c.append(ok,ch); box.append(c); return; }
   if(!G.target||G.edit){
     const t=document.createElement("div"); t.style.fontWeight="700"; t.textContent="今日の目標営収は？"; box.append(t);
     const c=document.createElement("div"); c.className="chips";
@@ -478,6 +484,24 @@ function paceRow(box,sales){
   if(c.next!=null){ const b=document.createElement("div"); b.className="yen"; b.textContent="この先1時間の自分の平均 "+fmtYen(c.next)+"円（過去"+c.nextN+"回）"; r.append(b); }
   box.append(r);
 }
+// 月の目標は月度ごと（12/7 パールさん：締め日の翌日に、その月度の数字を入れる。去年の同じ月度か前の月度の ±10% ボタン）
+function mtOf(p,set){ set=set||G.set||{}; const m=set.mts||{}; return Object.prototype.hasOwnProperty.call(m,p.from)?m[p.from]:(set.monthTarget||null); }
+function mtHas(p,set){ set=set||G.set||{}; return !!(set.mts&&Object.prototype.hasOwnProperty.call(set.mts,p.from)); }
+async function mtSave(p,v){ const x=G.set||{}; await settingsPatch({mts:{...(x.mts||{}),[p.from]:v}}); V.mtEdit=false; toast(v?"✓ "+p.label+"の目標を "+fmtYen(v)+"円にしました":"✓ "+p.label+"は目標なしにしました"); render(); viewRefresh(); }
+function mtAsk(c,p,days){ const shift=(k)=>{ const d=new Date(p.from+"T12:00:00"); d.setFullYear(d.getFullYear()-k); return period(ymd(d)); };
+  const yrs=[1,2,3].map(k=>{ const q=shift(k); const s=q?monthSum(q,days):null; return s&&s.n>=5?{k,q,inc:s.inc}:null; }).filter(Boolean);
+  const pd=new Date(p.from+"T12:00:00"); pd.setDate(pd.getDate()-1); const pp=period(ymd(pd)), ps=pp?monthSum(pp,days):null, pt=pp?mtOf(pp):null;
+  const bases=[]; if(yrs.length) bases.push({lb:"去年の"+yrs[0].q.label.replace(/（.*$/,"")+"の実績",v:yrs[0].inc});
+  if(yrs.length>=2) bases.push({lb:"例年（"+yrs.length+"年の平均）",v:Math.round(yrs.reduce((a,b)=>a+b.inc,0)/yrs.length)});
+  if(ps&&ps.n>=5) bases.push({lb:"先月度（"+pp.label.replace(/（.*$/,"")+"）の実績",v:ps.inc}); if(pt) bases.push({lb:"先月度の目標",v:pt});
+  const bx=mk("div","border:2px solid var(--cruise);border-radius:12px;padding:10px;margin:6px 0"); bx.append(mk("div","font-size:19px;font-weight:700",p.label+"の目標営収は？"));
+  bx.append(mk("div","font-size:15px;color:var(--muted);margin-bottom:4px","月に1回、締め日の次の日に入れるだけ。月によって差が大きいので、去年の同じ月度があればそれを元にします"));
+  const r1000=v=>Math.round(v/10000)*10000;
+  bases.slice(0,2).forEach(b=>{ bx.append(mk("div","font-size:16px;margin-top:6px",b.lb+"："+fmtYen(b.v)+"円")); const ch=mk("div","display:flex;flex-wrap:wrap;gap:6px",null,"chips");
+    [["10%減",0.9],["同じ",1],["10%増し",1.1]].forEach(([l,f])=>{ const v=r1000(b.v*f), x=btn(l+" "+(v/10000)+"万","",()=>mtSave(p,v)); x.dataset.free="1"; x.style.cssText="min-height:44px;font-size:16px;padding:0 10px"; ch.append(x); }); bx.append(ch); });
+  if(!bases.length) bx.append(mk("div","font-size:15px;margin-top:4px","まだ前の月度の記録がありません。数字で入れてください（日報を読み込むと、次からボタンが出ます）"));
+  const ch=mk("div",null,null,"chips"); const nb=btn("数字で入れる","",()=>{ const v=Number(String(prompt(p.label+"の目標営収（円・税込）",mtOf(p)||"")||"").replace(/[^0-9]/g,"")); if(v>0) mtSave(p,v); }); nb.dataset.free="1";
+  const no=btn("今月度はなし","ghost",()=>mtSave(p,null)); no.dataset.free="1"; ch.append(nb,no); bx.append(ch); c.append(bx); }
 function goalMonthRow(box,sales){
   if(G.monthFor!==S.shift.id){ goalMonth(S.shift.id); return; }
   const m=G.month; if(!m) return;
@@ -488,7 +512,7 @@ function goalMonthRow(box,sales){
   else { const b=document.createElement("div"); b.textContent="足切り額は「ホーム」→「設定を変える」で入れると、ここに残りが出ます。"; r.append(b); }
   // 出番の予定と月の目標から、1回あたりの目安を出す
   const p=period(ymd(new Date(S.shift.start)));
-  if(p){ const w=workLeft(p), mt=G.set&&G.set.monthTarget;
+  if(p){ const w=workLeft(p), mt=mtOf(p);
     if(w.has){ const c=document.createElement("div"); c.textContent="出番 残り"+w.left+"回（今日を含む・全"+w.all+"回）"; r.append(c);
       if(mt&&w.left>0){ const need=Math.max(0,mt-m.inc), per=Math.round(need/w.left/1000)*1000;
         const c2=document.createElement("div"); c2.className="yen"; c2.textContent=need>0?"月の目標まで あと "+fmtYen(need)+"円 → 1回あたり 約"+fmtYen(per)+"円":"月の目標 達成！";
@@ -1269,7 +1293,7 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
     g.fillStyle="#7fd4ff"; g.font="600 38px "+F; g.fillText("今月度の成績",80,130);
     g.fillStyle="#ffffff"; g.font="700 64px "+F; g.fillText(p.label.replace(/（.*$/,""),80,220);
     if(set.duty){ g.font="500 34px "+F; g.fillStyle="#9fb3c8"; g.fillText(set.duty==="alt"?"隔日勤務":"日勤・夜勤",W-80-g.measureText(set.duty==="alt"?"隔日勤務":"日勤・夜勤").width,130); }
-    const big=st.yen?"¥"+fmtYen(m.inc):(set.monthTarget?"目標の "+Math.round(m.inc/set.monthTarget*100)+"%":(m.n+" 乗務"));
+    const big=st.yen?"¥"+fmtYen(m.inc):(mtOf(p,set)?"目標の "+Math.round(m.inc/mtOf(p,set)*100)+"%":(m.n+" 乗務"));
     g.fillStyle="#ffffff"; g.font="800 120px "+F; g.fillText(big,80,390);
     const box=(x,lab,val)=>{ g.fillStyle="rgba(255,255,255,.06)"; g.beginPath(); g.roundRect(x,450,290,170,24); g.fill(); g.fillStyle="#9fb3c8"; g.font="500 32px "+F; g.fillText(lab,x+28,505); g.fillStyle="#ffffff"; g.font="700 50px "+F; g.fillText(val,x+28,580); };
     const per=m.n?m.inc/m.n:0, ppr=pm&&pm.n?pm.inc/pm.n:0, diff=ppr?Math.round((per/ppr-1)*1000)/10:null;
@@ -1355,8 +1379,9 @@ async function homeRender(){
   if(!S.shift){ const ab=mk("div","padding:10px 12px;margin:8px 0",null,"sheet"); box.append(ab); answersRender(true,ab); }
   // 今月度
   const p=period(today);
-  if(p){ const m=monthSum(p,days), w=workLeft(p), mt=set.monthTarget, c=mk("div",null,null,"card");
+  if(p){ const m=monthSum(p,days), w=workLeft(p), mt=mtOf(p,set), c=mk("div",null,null,"card");
     c.append(mk("h3",null,p.label));
+    if(!mtHas(p,set)||V.mtEdit) mtAsk(c,p,days);
     kv(c,"営収（税込）・"+m.n+"乗務",fmtYen(m.inc)+"円",true);
     if(m.hrs>0.5) kv(c,"営収/h",fmtYen(Math.round(m.inc/m.hrs))+"円",true);
     if(!set.indiv&&set.duty&&DUTY[set.duty]&&m.hrs>0.5){ const lim=DUTY[set.duty].month; kv(c,"拘束時間（国の基準は月"+lim+"時間まで）","約"+Math.round(m.hrs)+"時間",false,m.hrs>lim?"var(--wait)":null); }
@@ -1373,6 +1398,7 @@ async function homeRender(){
     if(m.fee>0) kv(c,"キャンセル代等（営収とは別・個人に入る）",fmtYen(m.fee)+"円",true);
     if(w.has){ kv(c,"出番","残り "+w.left+"回（全"+w.all+"回）");
       if(mt){ const need=Math.max(0,mt-m.inc); kv(c,"月の目標 "+fmtYen(mt)+"円まで",need>0?"あと "+fmtYen(need)+"円":"達成！",true,need>0?null:"var(--vacant)");
+        if(!V.mtEdit){ const eb2=btn("月の目標を変える","ghost",()=>{ V.mtEdit=true; render(); viewRefresh(); }); eb2.dataset.free="1"; eb2.style.cssText="min-height:40px;font-size:15px;padding:0 10px;margin-top:4px"; c.append(eb2); }
         if(need>0&&w.left>0) kv(c,"1回あたりの目安","約 "+fmtYen(Math.round(need/w.left/1000)*1000)+"円",true); } }
     else { const u=btn("出番の予定を入れる（残り回数と1回の目安が出ます）","ghost",()=>setupOpen(true)); u.dataset.free="1"; u.style.cssText="width:100%;margin-top:8px"; c.append(u); }
     c.append(mk("div","font-size:15px;margin-top:6px","日報がない乗務は、アプリで入れた降車の金額だけで数えています。","note"));
