@@ -144,6 +144,7 @@ body:not([data-v="rec"]) .yentip{display:none}
     <p class="note" style="font-size:17px">自分の記録と日報だけから出しています。乗務や日報が増えるほど正確になります。</p>
     <details id="myStats" style="margin:6px 0 12px"><summary style="font-size:19px;min-height:44px;display:flex;align-items:center;cursor:pointer">自分の稼げる時間帯・曜日・乗車地</summary><div id="myStatsBody"></div></details>
     <details id="myMap" style="margin:6px 0 12px"><summary style="font-size:19px;min-height:44px;display:flex;align-items:center;cursor:pointer">自分の乗車地の地図</summary><div id="myMapBody"></div></details>
+    <details id="rankBox" style="margin:6px 0 12px"><summary style="font-size:19px;min-height:44px;display:flex;align-items:center;cursor:pointer">ランキング（参加は自由）</summary><div id="rankIn"></div></details>
     <button class="ghost" type="button" data-free="1" style="width:100%;margin-top:16px" onclick="fbOpen('分析')">ご意見・ダメ出しを送る</button>
   </div>
 
@@ -1122,7 +1123,7 @@ function setTab(after){ setView(after?"after":"rec"); }
 const V={cur:null, calP:null, calDay:null, data:null, dataAt:0, first:true};
 function setView(v){ V.cur=v; document.body.dataset.v=v; document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   window.scrollTo(0,0);
-  if(v==="ana") $("myStats").open=true;
+  if(v==="ana"){ $("myStats").open=true; rankRender(); }
   if((v==="after"||v==="ana")&&S.db) nipLoad();
   if(v==="home"||v==="cal"){ V.dataAt=0; viewRefresh(); } }
 function viewRefresh(){ if(V.cur==="home") homeRender(); else if(V.cur==="cal") calRender(); }
@@ -2302,6 +2303,34 @@ function stnLoad(list){ (list||[]).forEach(o=>{ if(!o||!o.name||!o.wd||!o.we||!(
     if(i>=0){ if(STN[i].user&&STN[i].day&&x.day&&STN[i].day>x.day) return; STN.splice(i,1); }   // 新しい日付のほうを使う
     x.user=true; STN.push(x); }); }
 function stnLocalAdd(o){ let a=[]; try{ a=JSON.parse(localStorage.getItem("myStations")||"[]"); }catch(e){} a=a.filter(x=>!(x.name===o.name&&x.line===o.line)); a.push(o); try{ localStorage.setItem("myStations",JSON.stringify(a.slice(-30))); }catch(e){} stnLoad([o]); }
+/* ---------- ランキング（11/28 パールさん決定：参加は自由・ニックネーム。上位の人の時間帯・地域も見られる。全体／同じ会社） ---------- */
+// 並べるのは直近30日の営収/時（3乗務以上）。参加した人だけが載り、参加していない人の記録は使わない。場所は乗せた所の名前（番地なし）の上位2つだけ
+const RK={scope:"all",data:null,at:0,busy:false};
+async function rankRender(fresh){ const box=$("rankIn"); if(!box) return; box.replaceChildren(); const set=G.set||{};
+  const on=!!set.rankOn, nick=set.nick||"";
+  const top=mk("div","font-size:15px;line-height:1.5;margin:4px 0 8px","参加した人だけを、直近30日の「営収/時」で並べます（3乗務以上）。名前はニックネームだけ。上位の人の稼いでいる時間帯と、よく乗せている所も見られます。","note"); box.append(top);
+  const row=mk("div","display:flex;gap:8px;align-items:center;flex-wrap:wrap");
+  const ni=document.createElement("input"); ni.value=nick; ni.placeholder="ニックネーム（12文字まで）"; ni.maxLength=12; ni.style.cssText="flex:1;min-width:160px;font-size:18px;min-height:48px;box-sizing:border-box";
+  const jb=btn(on?"参加中（押すとやめる）":"参加する",on?"ghost":"vacant",async()=>{ const nv=ni.value.trim().replace(/[<>"']/g,"").slice(0,12);
+    if(!on&&!nv){ toast("ニックネームを入れてください",false); ni.focus(); return; }
+    try{ await settingsPatch(on?{rankOn:false}:{rankOn:true,nick:nv}); G.set=Object.assign({},G.set||{},on?{rankOn:false}:{rankOn:true,nick:nv}); toast(on?"✓ ランキングからはずれました":"✓ 参加しました（反映まで数分かかることがあります）"); RK.at=0; rankRender(true); }catch(e){ toast("保存できませんでした",false); } });
+  jb.dataset.free="1"; jb.style.minHeight="48px"; row.append(ni,jb); box.append(row);
+  if(on&&nick){ const sv=btn("ニックネームを変える","ghost",async()=>{ const nv=ni.value.trim().replace(/[<>"']/g,"").slice(0,12); if(!nv||nv===nick) return; try{ await settingsPatch({nick:nv}); G.set=Object.assign({},G.set||{},{nick:nv}); RK.at=0; rankRender(true); }catch(e){} }); sv.dataset.free="1"; sv.style.cssText="margin-top:6px"; box.append(sv); }
+  const co=set.indiv?"":(set.company||""), ch=mk("div","margin:10px 0 4px",null,"chips");
+  [["all","全体"],["co","同じ会社"+(co?"（"+co+"）":"")]].forEach(([k,l])=>{ const b=btn(l,"",()=>{ if(k==="co"&&!co){ toast("設定で会社を入れると選べます",false); return; } RK.scope=k; RK.at=0; rankRender(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(RK.scope===k)); ch.append(b); }); box.append(ch);
+  const list=mk("div","margin-top:6px"); box.append(list);
+  const draw=r=>{ list.replaceChildren(); if(!r||!r.ok){ list.append(mk("div","font-size:16px","読み込めませんでした。電波のあるところで開き直してください","note")); return; }
+    if(r.mine) list.append(mk("div","font-size:19px;font-weight:700;margin:4px 0 8px","あなたは "+r.total+"人中 "+r.mine.r+"位（営収/時 "+fmtYen(r.mine.perH)+"円）"));
+    else if(on) list.append(mk("div","font-size:16px;margin:4px 0 8px","参加中です。直近30日で3乗務分の記録がたまると載ります","note"));
+    if(!r.top.length){ list.append(mk("div","font-size:17px","まだ参加した人がいません。最初の1人になってください","note")); return; }
+    r.top.forEach(x=>{ const d=mk("div","padding:8px 0;border-top:1px solid var(--line)"+(x.me?";background:rgba(46,139,255,.12)":""));
+      d.append(mk("div","font-size:18px;font-weight:700",x.r+"位　"+x.nick+(x.me?"（あなた）":"")+"　"+fmtYen(x.perH)+"円/時"));
+      d.append(mk("div","font-size:15px;line-height:1.5",[x.band?"よく乗せる時間 "+x.band:"",x.area?"よく乗せる所 "+x.area:"",x.n+"乗務・30日で "+man(x.inc)+"円"].filter(Boolean).join("　"),"note")); list.append(d); });
+    list.append(mk("div","font-size:14px;margin-top:6px","1時間ごとに数え直します。同じ人の別の端末は1人にまとめ、同じ日の日報とアプリの記録は1つだけ数えます。","note")); };
+  if(RK.data&&Date.now()-RK.at<300000&&!fresh){ draw(RK.data); return; }
+  list.append(mk("div","font-size:16px","読み込み中…","note"));
+  try{ const api=window.claude&&window.claude.use?await window.claude.use("rank"):null; if(!api){ list.replaceChildren(mk("div","font-size:16px","ランキングは保存先につないだときに使えます","note")); return; }
+    const r=await api.get({scope:RK.scope,co,fresh:!!fresh}); RK.data=r; RK.at=Date.now(); draw(r); }catch(e){ draw(null); } }
 /* ---------- 紹介（12/6 パールさん「乗員アプリに紹介機能を」） ---------- */
 // 紹介コードは人ごと（設定に入る＝引き継いだ端末でも同じ）。紹介した人に見えるのは「何人」「そのうち記録を始めた人数」だけ（名前は出さない）
 // お金や特典の約束はしない。数は、同じ人の別の端末（同じ日報・みんなびIDでつながる）を除き、記録（乗務か日報）がある人だけを「記録を始めた」に数える
