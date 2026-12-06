@@ -234,7 +234,7 @@ function startGps(){
   try{
     navigator.geolocation.watchPosition(p=>{
       S.pos={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy),spd:p.coords.speed,at:Date.now()};
-      el.textContent="位置：OK（±"+S.pos.acc+"m）"; el.className="gps ok"; trackAdd(S.pos); autoLeave(S.pos); arriveCheck(S.pos); ruleCheck(S.pos); gpsRender(); stnCheck();
+      el.textContent="位置：OK（±"+S.pos.acc+"m）"; el.className="gps ok"; trackAdd(S.pos); autoLeave(S.pos); arriveCheck(S.pos); ruleCheck(S.pos); gpsRender(); stnCheck(); backCheck();
     },e=>{ el.textContent= e.code===1 ? "位置：許可されていません" : "位置：取れません"; el.className="gps bad"; },
     {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
   }catch(e){ el.textContent="位置：使えません"; el.className="gps bad"; }
@@ -357,9 +357,24 @@ const CO_NEAR=["大阪","京都","兵庫","奈良","和歌山","滋賀"];
 let coSrv=null; try{ coSrv=JSON.parse(localStorage.getItem("coSrv")||"null"); }catch(e){}
 function coNorm(x){ return String(x||"").normalize("NFKC").replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).replace(/株式会社|\(株\)|（株）|有限会社|[\s・ー\-]/g,"").toLowerCase(); }
 function coCands(){ const m=new Map(); (coSrv||[]).slice().sort((a,b)=>b.n-a.n).forEach(x=>{ if(x&&x.co) m.set(x.co,{co:x.co,of:[...new Set([...(x.of||[]),...(CO_OF[x.co]||[])])],srv:1}); }); CO_JP.c.forEach(x=>{ if(!m.has(x[0])) m.set(x[0],{co:x[0],of:x[3]||[]}); }); return [...m.values()]; }
-async function goalLoad(){ if(!S.db) return; let x=null; try{ const d=await S.db.collection("reports").doc("settings").get(); x=d.exists?d.data():{}; G.set=x; G.target=x.target||null; G.hours=x.planHours||null; if(x.cutoff) N.cutoff=x.cutoff; if(x.rate) N.rate=x.rate; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate; if(x.rest) N.rest=x.rest; }catch(e){} G.loaded=true; render(); viewRefresh();
+async function goalLoad(){ if(!S.db) return; let x=null; try{ const d=await S.db.collection("reports").doc("settings").get(); x=d.exists?d.data():{}; G.set=x; G.target=x.target||null; G.hours=x.planHours||null; G.end=/^\d{1,2}:\d\d$/.test(x.planEnd||"")?x.planEnd:null; if(x.cutoff) N.cutoff=x.cutoff; if(x.rate) N.rate=x.rate; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate; if(x.rest) N.rest=x.rest; }catch(e){} G.loaded=true; render(); viewRefresh();
   // 初めて使う人（設定がまだ何もない人）には、はじめの設定を出す
   if(x&&!x.setupDone&&!x.rate&&!x.cutoff&&!document.getElementById("setupOv")) setupOpen(false); }
+// 入庫の時刻（12/7 パールさん：時間数より「何時に入庫」）。出庫から30分より後で、いちばん近いその時刻。未設定なら前の「乗務の長さ」
+function endAt(start){ if(G.end){ const [h,m]=G.end.split(":").map(Number), d=new Date(start); d.setHours(h,m,0,0); let t=d.getTime(); while(t<=start+1800000) t+=86400000; return t; }
+  return start+(G.hours||12)*3600000; }
+async function goalEndSave(v){ G.end=v; render(); try{ await settingsPatch({planEnd:v}); toast("✓ 入庫 "+v+" にしました"); }catch(e){} }
+// 営業所の場所＝出庫を押した所（今の乗務の出庫。なければ前に覚えた所）
+function depotPos(){ const e=S.events.find(x=>x.type==="shift_start"&&x.lat!=null); if(e){ try{ localStorage.setItem("depot",JSON.stringify({lat:e.lat,lng:e.lng})); }catch(_){} return {lat:e.lat,lng:e.lng}; }
+  try{ const d=JSON.parse(localStorage.getItem("depot")||"null"); if(d&&d.lat!=null) return d; }catch(_){} return null; }
+// 帰りにかかる時間の目安：まっすぐの距離×1.3 を時速25kmで、＋5分
+function backMin(pos,dp){ const km=kmBetween(pos.lat,pos.lng,dp.lat,dp.lng)*1.3; return {km,min:Math.round(km/25*60+5)}; }
+function backCheck(){ try{ if(!S.shift||!S.pos||Date.now()-S.pos.at>120000||!(G.end||G.hours)) return; const st=currentState(); if(st==="hired"||st==="dispatch"||st==="arrived"||st==="off") return;
+  const dp=depotPos(); if(!dp) return; const b=backMin(S.pos,dp), end=endAt(S.shift.start), remain=(end-Date.now())/60000; if(b.km<1.5) return;
+  const tag=remain<=b.min?"late":remain<=b.min+20?"soon":null; if(!tag) return; const key="back"+tag+S.shift.id; if(STN_SEEN[key]) return; STN_SEEN[key]=1; if(tag==="soon") STN_SEEN["backlate"+S.shift.id]=STN_SEEN["backlate"+S.shift.id]||0;
+  const eh=new Date(end), et=eh.getHours()+":"+String(eh.getMinutes()).padStart(2,"0");
+  const m=tag==="soon"?"入庫 "+et+" まであと"+Math.max(0,Math.round(remain))+"分。ここから営業所まで約"+b.km.toFixed(0)+"km・約"+b.min+"分です。そろそろ営業所の方へ向かいながら流すと間に合います":"入庫 "+et+" に間に合うには、もう帰る時間です（営業所まで約"+b.min+"分）";
+  toast(m,true); try{ ssSpeak(m); }catch(e){} appNotify("入庫の時間",m); }catch(e){} }
 async function goalSave(t,h,keep){ G.target=t; if(h) G.hours=h; G.edit=!!keep; render();
   try{ const ref=S.db.collection("reports").doc("settings"); const d=await ref.get(); const x=d.exists?d.data():{}; await ref.set({...x,target:t,planHours:G.hours||x.planHours||null}); G.set={...x,target:t,planHours:G.hours||x.planHours||null}; toast("✓ 目標："+fmtYen(t)+"円"); }catch(e){ toast("保存できませんでした",false); } }
 async function goalMonth(id){ G.monthFor=id; if(!S.db) return;
@@ -387,10 +402,14 @@ function goalRender(sales){
     // 金額を選んでも閉じない（続けて乗務の長さを選べるように）。長さを押すか「決定」で閉じる
     [30000,35000,40000,45000,50000,60000,70000,80000,100000].forEach(v=>{ const b=btn(fmtYen(v),"",()=>goalSave(v,null,true)); b.dataset.free="1"; if(G.target===v) b.setAttribute("aria-pressed","true"); c.append(b); });
     const o=btn("その他","",()=>{ const v=Number(String(prompt("目標営収（円）","")||"").replace(/[^0-9]/g,"")); if(v>0) goalSave(v,null,true); }); o.dataset.free="1"; c.append(o);
-    const hl=document.createElement("div"); hl.className="sub"; hl.style.cssText="width:100%;margin-top:6px"; hl.textContent="乗務の長さ（必要な営収/h の計算に使う）"; c.append(hl);
-    [4,5,6,8,10,12,14,16].forEach(h=>{ const b=btn(h+"時間","",()=>{ G.hours=h; if(G.target) goalSave(G.target,h); else render(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String((G.hours||12)===h)); c.append(b); }); { const HV=[4,5,6,8,10,12,14,16], cur=G.hours||12, o2=btn(!HV.includes(cur)?cur+"時間":"その他","",()=>{ const v=Number(String(prompt("乗務の長さ（時間）",cur)||"").replace(/[^0-9.]/g,"")); if(v>0&&v<=24){ G.hours=v; if(G.target) goalSave(G.target,v); else render(); } }); o2.dataset.free="1"; o2.setAttribute("aria-pressed",String(!HV.includes(cur))); c.append(o2); }
+    const hl=document.createElement("div"); hl.className="sub"; hl.style.cssText="width:100%;margin-top:6px"; hl.textContent="何時に入庫する？（必要な営収/h と、帰る時間の知らせに使う）"; c.append(hl);
+    { const s0=new Date(S.shift.start), cur=G.end||null, TV=[]; for(let i=8;i<=15;i++){ const d=new Date(s0.getTime()+i*3600000); TV.push(d.getHours()+":00"); }
+      TV.forEach(v=>{ const b=btn(v,"",()=>goalEndSave(v)); b.dataset.free="1"; b.setAttribute("aria-pressed",String(cur===v)); c.append(b); });
+      const o3=btn(cur&&!TV.includes(cur)?cur:"その他","",()=>{ const v=String(prompt("入庫の時刻（例 5:30）",cur||"")||"").replace(/[：時]/g,":").replace(/分/,"").trim(); const m=v.match(/^(\d{1,2})(?::(\d{1,2}))?$/); if(m&&+m[1]<24&&+(m[2]||0)<60) goalEndSave((+m[1])+":"+String(+(m[2]||0)).padStart(2,"0")); }); o3.dataset.free="1"; o3.setAttribute("aria-pressed",String(!!cur&&!TV.includes(cur))); c.append(o3); }
+    if(false){
+    [4,5,6,8,10,12,14,16].forEach(h=>{ const b=btn(h+"時間","",()=>{ G.hours=h; if(G.target) goalSave(G.target,h); else render(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String((G.hours||12)===h)); c.append(b); }); { const HV=[4,5,6,8,10,12,14,16], cur=G.hours||12, o2=btn(!HV.includes(cur)?cur+"時間":"その他","",()=>{ const v=Number(String(prompt("乗務の長さ（時間）",cur)||"").replace(/[^0-9.]/g,"")); if(v>0&&v<=24){ G.hours=v; if(G.target) goalSave(G.target,v); else render(); } }); o2.dataset.free="1"; o2.setAttribute("aria-pressed",String(!HV.includes(cur))); c.append(o2); } }
     box.append(c);
-    if(G.target){ const ok=btn("決定（目標 "+fmtYen(G.target)+"円・"+(G.hours||12)+"時間）","",()=>{ G.edit=false; render(); }); ok.dataset.free="1"; ok.style.cssText="width:100%;margin-top:8px"; box.append(ok); }
+    if(G.target){ const ok=btn("決定（目標 "+fmtYen(G.target)+"円"+(G.end?"・入庫 "+G.end:"")+"）","",()=>{ G.edit=false; render(); }); ok.dataset.free="1"; ok.style.cssText="width:100%;margin-top:8px"; box.append(ok); }
     return; }
   const pct=Math.min(100,Math.round(sales/G.target*100)), left=Math.max(0,G.target-sales);
   const r1=document.createElement("div"); r1.className="row";
@@ -400,10 +419,15 @@ function goalRender(sales){
   const r2=document.createElement("div"); r2.className="row"; r2.style.fontSize="16px"; r2.style.color="var(--muted)";
   const l=document.createElement("span"); l.className="yen";
   if(left<=0){ l.textContent="達成！ +"+fmtYen(sales-G.target)+"円"; l.style.color="var(--vacant)"; }
-  else { const h=G.hours||12, remain=S.shift.start+h*3600000-Date.now(); l.textContent="あと "+fmtYen(left)+"円"+(remain>600000?"（残り"+hm(remain)+"・必要な営収/h "+fmtYen(Math.round(left/(remain/3600000)))+"円）":""); }
+  else { const remain=endAt(S.shift.start)-Date.now(); l.textContent="あと "+fmtYen(left)+"円"+(remain>600000?"（残り"+hm(remain)+"・必要な営収/h "+fmtYen(Math.round(left/(remain/3600000)))+"円）":""); }
   const ch=btn("変える","ghost",()=>{ G.edit=true; render(); }); ch.dataset.free="1"; ch.style.cssText="min-height:40px;font-size:15px;padding:0 10px";
   r2.append(l,ch);
   box.append(r1,bar,r2);
+  { const end=endAt(S.shift.start), eh=new Date(end), dp=depotPos(), pos=S.pos&&Date.now()-S.pos.at<600000?S.pos:null, bk=dp&&pos?backMin(pos,dp):null;
+    const r3=document.createElement("div"); r3.style.cssText="font-size:16px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center";
+    r3.append(document.createTextNode((G.end?"入庫 ":"入庫の目安 ")+eh.getHours()+":"+String(eh.getMinutes()).padStart(2,"0")+(bk&&bk.km>=1.5?"・営業所まで約"+bk.min+"分（"+bk.km.toFixed(0)+"km）":"")));
+    if(bk&&bk.km>=1.5){ const g=goLink("営業所",dp.lat,dp.lng); g.textContent="🏠 営業所へ帰る"; g.style.cssText="font-size:16px;font-weight:700"; r3.append(g); }
+    box.append(r3); }
   const miss=S.events.filter(e=>e.type==="dropoff"&&!e.amount).length;
   if(miss){ const n=document.createElement("div"); n.style.cssText="font-size:15px;color:var(--muted)"; n.textContent="金額を入れていない降車 "+miss+"回は、ここに入っていません（日報を読み込むと月の累計に入ります）。"; box.append(n); }
   goalMonthRow(box,sales);
@@ -2775,7 +2799,7 @@ async function answersRender(force,tgt){
   if(!tgt){ if(!force&&Date.now()-ANS_T<60000&&!box.hidden) return; ANS_T=Date.now(); }
   const data=await myData();
   const sd=S.shift?new Date(S.shift.start):new Date(), date=ymd(sd), sales=S.shift?S.events.filter(e=>e.type==="dropoff").reduce((a,e)=>a+(e.amount||0),0):0;
-  const end=S.shift?S.shift.start+(G.hours||12)*3600000:Date.now()+4*3600000, left=S.shift&&G.target?Math.max(0,G.target-sales):null;
+  const end=S.shift?endAt(S.shift.start):Date.now()+4*3600000, left=S.shift&&G.target?Math.max(0,G.target-sales):null;
   const pos=S.pos&&Date.now()-S.pos.at<600000&&S.pos.acc<=300?S.pos:null;
   const A=answersCalc(data,{now:Date.now(),end,left,dayKind:dayKind(date),pos});
   box.replaceChildren(); box.hidden=false;
