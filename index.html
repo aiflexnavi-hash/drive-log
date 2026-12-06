@@ -3182,6 +3182,18 @@ function watchShift(){
   setInterval(check,30*60000);
   document.addEventListener("visibilitychange",()=>{ if(document.hidden){ hidAt=Date.now(); return; } if(hidAt&&Date.now()-hidAt>60000) check(); });
 })();
+// 全画面の画面（上に重なる画面）は、スマホの「戻る」・横スワイプ（左の端から右へ）で閉じる（12/7 パールさん）
+(function(){ const st=[]; let ignore=0;
+  const isOv=n=>{ if(n.nodeType!==1||n.parentNode!==document.body||n.id==="verBar") return false; const c=getComputedStyle(n); return c.position==="fixed"&&n.offsetHeight>=innerHeight*0.8&&n.offsetWidth>=innerWidth*0.8; };
+  const closeBtn=ov=>[...ov.querySelectorAll("button")].reverse().find(x=>x.offsetParent!==null&&/^(閉じる|戻る|やめる|キャンセル|✕|×|あとで)/.test(x.textContent.trim()));
+  new MutationObserver(ms=>ms.forEach(m=>{ m.addedNodes.forEach(n=>{ if(isOv(n)){ st.push(n); try{ history.pushState({ov:st.length},""); }catch(e){} } });
+    m.removedNodes.forEach(n=>{ const i=st.indexOf(n); if(i>=0){ st.splice(i,1); ignore++; try{ history.back(); }catch(e){ ignore--; } } }); })).observe(document.body,{childList:true});
+  addEventListener("popstate",()=>{ if(ignore>0){ ignore--; return; } const ov=st[st.length-1]; if(!ov) return;
+    if(!ov.isConnected){ st.pop(); return; } const b=closeBtn(ov);
+    if(b){ st.pop(); b.click(); if(ov.isConnected){ st.push(ov); try{ history.pushState({ov:st.length},""); }catch(e){} } } else { try{ history.pushState({ov:st.length},""); }catch(e){} } });
+  let sx=null, sy=0; addEventListener("touchstart",e=>{ const t=e.touches[0]; sx=st.length&&t.clientX<40?t.clientX:null; sy=t.clientY; },{passive:true});
+  addEventListener("touchend",e=>{ if(sx==null) return; const t=e.changedTouches[0], dx=t.clientX-sx, dy=Math.abs(t.clientY-sy); sx=null; if(dx>80&&dy<70) history.back(); },{passive:true});
+})();
 </script>
 
 </body>
