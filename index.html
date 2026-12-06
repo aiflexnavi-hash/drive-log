@@ -1574,6 +1574,12 @@ function camRender(){ const box=$("camState"); box.replaceChildren(); if(!N.cam.
   g.append(go,rs); box.append(g); }
 function hhmm(t){ const d=new Date(t); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
 function md(t){ const d=new Date(t); return (d.getMonth()+1)+"/"+d.getDate(); }
+async function shiftDelete(x,lb){ const rep=N.have&&N.have.has(x.id);
+  if(!confirm(lb+" の乗務を消しますか？\n押した記録と走った跡も消えます"+(rep?"。読み込んだ日報も消えます":"")+"。元に戻せません")) return;
+  try{ const db=S.db; for(const c of ["events","tracks"]){ const q=await db.collection(c).where("shift","==",x.id).get(); for(const d of q.docs) await db.collection(c).doc(d.id).delete(); }
+    if(rep) await db.collection("reports").doc(x.id).delete(); await db.collection("shifts").doc(x.id).delete();
+    if(N.pick===x.id) N.pick=null; toast("✓ "+lb+" の乗務を消しました"); await nipLoad(); nipRender(); try{ viewRefresh(); }catch(e){} }
+  catch(e){ showErr("消せませんでした。電波のよい所でもう一度押してください"); } }
 async function nipLoad(){
   try{
     const snap=await S.db.collection("shifts").orderBy("start","desc").limit(20).get();
@@ -1635,6 +1641,9 @@ function nipRender(){
   const lab=document.createElement("div"); lab.className="sub"; lab.style.width="100%"; lab.textContent="どの乗務の日報？"; if(N.shifts.length) box.append(lab);
   N.shifts.forEach(x=>{ const b=btn((N.have&&N.have.has(x.id)?"✓ ":"")+md(x.start)+" "+hhmm(x.start)+"〜"+(x.end?hhmm(x.end):"乗務中"),x.id===N.pick?"on":"",()=>{ N.pick=x.id; nipRender(); nipShowSaved(x.id); if($("myRoute").open) routeRender(); }); b.dataset.free="1"; box.append(b); });
   const hint=document.createElement("div"); hint.className="note"; hint.style.width="100%"; hint.style.fontSize="16px"; hint.textContent="✓ は日報を読み込み済み。押すと前の結果が見られます。"; box.append(hint);
+  // 結局休んだ日・間違えて押した出庫は消せる（12/7 パールさん）。乗務中の分は消さない
+  { const x=N.shifts.find(y=>y.id===N.pick); if(x&&!(S.shift&&S.shift.id===x.id)){ const lb=md(x.start)+" "+hhmm(x.start)+"〜"+(x.end?hhmm(x.end):"");
+    const del=btn("この乗務（"+lb+"）を消す（休んだ日・間違えて押した日）","ghost wide",()=>shiftDelete(x,lb)); del.dataset.free="1"; del.style.cssText="width:100%;margin-top:8px;min-height:48px;font-size:16px;color:var(--wait)"; box.append(del); } }
   if(N.past&&N.past.length){ const det=document.createElement("details"); det.style.width="100%"; det.style.marginTop="10px"; if(N.pastOpen) det.open=true; det.addEventListener("toggle",()=>{ N.pastOpen=det.open; });
     const sm=document.createElement("summary"); sm.style.cssText="font-size:20px;font-weight:700;min-height:48px;display:flex;align-items:center;cursor:pointer"; sm.textContent="アプリを使う前の日報（"+N.past.length+"乗務）"; det.append(sm);
     const groups={}; N.past.forEach(r=>{ const p=period(r.date); const k=p?p.label:"?"; (groups[k]=groups[k]||[]).push(r); });
