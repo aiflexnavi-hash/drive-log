@@ -399,6 +399,9 @@ function goalRender(sales){
   const box=$("goal"); if(!box) return;
   if(!S.shift||!G.loaded){ box.hidden=true; return; }
   box.hidden=false; box.replaceChildren();
+  // 目標を聞いている間は、乗車などのボタンの下に置く（乗務の画面を開いてすぐ押せるように。12/7 使い勝手チェック）
+  { const asking=!G.target||G.edit||(()=>{ try{ return localStorage.getItem("goalOk")!==S.shift.id; }catch(e){ return false; } })(), mn=$("main");
+    if(mn&&mn.parentNode===box.parentNode){ if(asking&&box.previousElementSibling!==mn) mn.after(box); else if(!asking&&box.nextElementSibling!==$("lock")&&box.nextElementSibling!==mn) mn.parentNode.insertBefore(box,$("lock")||mn); } }
   // 出庫したら毎回聞く。毎日変える人も同じ人もいるので「いつも通り」で1回押すだけ（12/7 パールさん）
   let okId=null; try{ okId=localStorage.getItem("goalOk"); }catch(e){}
   if(G.target&&!G.edit&&okId!==S.shift.id){ const t=mk("div","font-weight:700","今日の目標と入庫は？"); box.append(t);
@@ -670,7 +673,7 @@ function render(){
       if(miss.length&&!moving()&&st!=="hired"){ const e0=miss[0]; const r=btn("金額が入っていない降車 "+miss.length+"件（"+hhmm(e0.at)+"〜）→ 入れる","wait wide",()=>{ S.editId=e0.id; S.amount=""; S.pay=e0.pay||null; S.tkt=e0.tkt||null; S.tip=e0.tip||0; S.toll=e0.toll||0; S.pax=e0.pax||null; S.sheet="dropoff"; render(); window.scrollTo({top:0,behavior:"smooth"}); });
         r.dataset.free="1"; r.style.cssText="min-height:64px;font-size:20px"; g.append(r); } }
     if(st==="off") g.append(btn("出庫","vacant wide",()=>record("shift_start")));
-    if(st!=="off" && S.shift && (!S.shift.car||S.carEdit)){ const ch=document.createElement("div"); ch.className="chips"; ch.style.gridColumn="1/-1";
+    if(st!=="off" && S.shift && (!S.shift.car||S.carEdit)){ const ch=document.createElement("div"); ch.className="chips"; ch.style.gridColumn="1/-1"; if(!S.carEdit) ch.style.order="99"; // 乗車ボタンを先に（12/7 使い勝手チェック）
       const lb=document.createElement("div"); lb.className="sub"; lb.style.width="100%"; lb.textContent=S.carEdit?"車種を選び直す（今："+S.shift.car+"）":"今日の車種は？"; ch.append(lb);
       let cars=["JPN TAXI","クラウン","シエンタ等","プリウス等","セダン等","ミニバン等（6名以上）","その他"]; try{ const c=JSON.parse(localStorage.getItem("cars")||"null"); if(Array.isArray(c)&&c.length) cars=c; }catch(e){}
       cars.forEach(c=>{ const b=btn(c,"",async()=>{ let v=c; if(c==="その他"){ const w=String(prompt("車種を入力","")||"").trim().slice(0,20); if(!w) return; v=w; try{ const l=cars.filter(x=>x!=="その他"); if(!l.includes(w)) l.push(w); l.push("その他"); localStorage.setItem("cars",JSON.stringify(l)); }catch(e){} }
