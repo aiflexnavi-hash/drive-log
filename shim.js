@@ -12,6 +12,16 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   /* テスター版（Android アプリ）：保存先はアプリに入っている（window.APP_CFG）。記録は端末ごとに分けて送る */
   let TESTER=window.APP_CFG&&window.APP_CFG.tester?window.APP_CFG:null;
   const h=new URLSearchParams(location.hash.slice(1));
+  // みんなびへの一本化（12/7）：前のドライバーアプリの「みんなびへ移る」→ minnavi://taxi?m=… → ここに #move=… で来る。
+  // 記録の番号（dev）と、合言葉のリンクで使っていた人はその設定を引き継ぐ。この端末に別の記録があれば、そちらにもまとめて送る
+  let MOVED=false;
+  if(h.get("move")){ try{ const m=JSON.parse(decodeURIComponent(escape(atob(h.get("move").replace(/-/g,"+").replace(/_/g,"/")))));
+      if(m&&m.cfg&&m.cfg.u&&m.cfg.k) LS.set("cfg",{u:String(m.cfg.u),k:String(m.cfg.k)});
+      if(m&&/^[a-z0-9]{8,32}$/.test(m.dev||"")){ const cur=LS.get("dev",null); if(cur&&cur!==m.dev){ LS.set("devPrev",cur); MOVED=true; } LS.set("dev",m.dev); }
+      LS.set("movedAt",Date.now()); }catch(e){}
+    history.replaceState(null,"",location.pathname); }
+  // 移す側（前のアプリ）で使う：この端末の記録の番号と設定を、みんなびに渡す文字にする
+  window.APP_MOVE_CODE=()=>{ const o={dev:LS.get("dev",null)}; const c=LS.get("cfg",null); if(c&&c.u&&c.k) o.cfg=c; return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); };
   if(!TESTER&&h.get("u")&&h.get("k")){ LS.set("cfg",{u:h.get("u"),k:h.get("k")}); history.replaceState(null,"",location.pathname); }
   // ブラウザ版（iPhone など）も、合言葉のリンクで開いた人（開発者本人）以外は Android のテスト版と同じ扱いにする：
   // 同意をもらってから、記録を端末ごとに保存先（テスター用のシート）へ送る（パールさん 11/26「入力データも全部みんなびの学習データに」）
@@ -33,6 +43,10 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   /* ---------- 保存（スマホ内 + 送信待ち） ---------- */
   const store=LS.get("docs2",{});      // "col/id" -> {c,i,u,d}
   let queue=LS.get("queue2",[]);       // 送信待ち "col/id"
+  // 移ってきたとき：この端末で付けた乗務の記録だけを移った先へ送る。設定や、まだ何も記録していない端末の中身は捨てて、移った先の記録を使う
+  if(MOVED){ const real=Object.keys(store).filter(k=>/^(events|shifts|tracks|extras)\//.test(k)||(/^reports\//.test(k)&&k!=="reports/settings"));
+    if(real.length){ queue=real; } else { Object.keys(store).forEach(k=>delete store[k]); queue=[]; }
+    LS.set("docs2",store); LS.set("queue2",queue); }
   // 走った道は量が多いので、送り終えた45日より前の分はスマホから消す（Google 側には残る）
   { const old=Date.now()/1000-45*86400; let n=0; Object.keys(store).forEach(k=>{ const s=store[k]; if((s.c==="tracks"&&s.d&&s.d.to<old||s.c==="ocrlog")&&!queue.includes(k)){ delete store[k]; n++; } }); if(n) LS.set("docs2",store); }
   const listeners=new Set();

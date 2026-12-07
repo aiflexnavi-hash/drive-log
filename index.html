@@ -121,6 +121,7 @@ body:not([data-v="rec"]) .yentip{display:none}
 #mapEl{height:380px;border-radius:10px;border:1px solid var(--line);margin:8px 0;background:#1c252c}
 #mapEl .leaflet-popup-content{font-size:16px;color:#111}
 #mapEl.pop .leaflet-control-zoom{display:none}
+#moveCard{display:none}body[data-v="home"] #moveCard:not([hidden]){display:block}
 .mapnum{background:transparent;border:0;box-shadow:none;color:#fff;font-weight:800;font-size:16px;text-shadow:0 0 3px #000}
 </style>
 
@@ -139,6 +140,7 @@ body:not([data-v="rec"]) .yentip{display:none}
   </nav>
 
   <p class="err" id="err" hidden></p>
+  <div id="moveCard" hidden></div>
   <div class="view" id="vHome"></div>
   <div class="view" id="vCal"></div>
   <div class="view" id="vAna">
@@ -3752,6 +3754,23 @@ function watchShift(){
 })();
 </script>
 <script>
+// みんなびへの一本化（12/7 パールさん「アプリは一本化するほうが良い」）：前のドライバーアプリのホームに「みんなびへ移る」。
+// 押すと みんなびアプリが開いて、同じ記録の続きからタクシーの画面になる（minnavi://taxi?m=記録の番号）。入っていなければ入れ方
+function moveRender(){ const el=$("moveCard"); if(!el) return; let on=false; try{ on=localStorage.getItem("moveOn")==="1"; }catch(e){}
+  const C=window.Capacitor, nat=!!(C&&C.isNativePlatform&&C.isNativePlatform()&&window.APP_CFG), plat=nat&&C.getPlatform?C.getPlatform():"web";
+  if(!on||!nat||!window.APP_MOVE_CODE){ el.hidden=true; return; }
+  if(el.dataset.done) { el.hidden=false; return; } el.dataset.done="1"; el.hidden=false;
+  el.style.cssText="margin:8px 0 12px;padding:14px;border:2px solid #f5a623;border-radius:14px;background:var(--panel)";
+  el.append(mk("div","font-size:20px;font-weight:800;line-height:1.4","みんなびドライバーは、みんなびアプリに一本化しました"));
+  el.append(mk("p","margin:6px 0 10px;font-size:17px;line-height:1.6","これからの新しい機能は、みんなびアプリの「🚕 タクシー」に入ります。下のボタンで移ると、今までの記録・日報・設定はそのまま続きます。地図・道案内とも1つのアプリで行き来できます。"));
+  const go=btn("みんなびへ移る（記録はそのまま）","vacant",()=>{ const t0=Date.now(); location.href="minnavi://taxi?m="+window.APP_MOVE_CODE();
+      setTimeout(()=>{ if(!document.hidden&&Date.now()-t0<4000) msg.textContent="みんなびアプリがまだ入っていないようです。先に下の「みんなびを入れる」から入れて、もう一度押してください。"; },1800); });
+  go.dataset.free="1"; go.style.cssText="width:100%;min-height:56px;font-size:19px"; el.append(go);
+  const msg=mk("div","font-size:16px;line-height:1.5;color:var(--warn,#ffb74d);margin:6px 0"); el.append(msg);
+  const ins=document.createElement("a"); ins.href=plat==="ios"?"https://testflight.apple.com/join/BPXwQgQW":"https://minnavi.net/dl/minnavi-android.apk"; ins.target="_blank"; ins.rel="noopener";
+  ins.textContent=plat==="ios"?"みんなびを入れる（TestFlight）":"みんなびを入れる（Android）"; ins.style.cssText="display:block;text-align:center;min-height:44px;line-height:44px;font-size:17px;font-weight:700"; el.append(ins);
+  el.append(mk("p","margin:4px 0 0;font-size:15px;color:var(--muted)","このアプリも、移り終わるまではこのまま使えます。")); }
+setTimeout(()=>{ try{ moveRender(); }catch(e){} },1500);
 // 新しい版の確認。アプリに1分以上離れて戻ったときと、開いている間30分ごと。
 // ブラウザ版: ページの ETag が変われば、何もしていないときだけ自動で読み直す（データはスマホに残るので消えない）。
 // 乗務中・入力中・画面を開いている間は勝手に読み直さず、上に帯を出して押したときだけ。
@@ -3785,6 +3804,8 @@ function watchShift(){
     const r=await fetch("https://api.github.com/repos/aiflexnavi-hash/drive-log/releases/tags/driver-latest",{cache:"no-store"}); if(!r.ok) return;
     const j=await r.json(), m=String(j.body||"").match(new RegExp((plat==="ios"?"ios":"android")+":\\s*([\\d.]+)"));
     if(m&&num(m[1])>num(C.ver)) newer=m[1];
+    // みんなびアプリにタクシーの画面が入ったら（最新版のお知らせに「minnavi: on」を書く）、ホームに「みんなびへ移る」を出す
+    try{ localStorage.setItem("moveOn",/minnavi:\s*on/.test(String(j.body||""))?"1":""); }catch(e){} moveRender();
   }
   function show(){
     if(!newer) return;
