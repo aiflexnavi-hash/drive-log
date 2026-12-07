@@ -18,7 +18,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   if(h.get("move")){ try{ const m=JSON.parse(decodeURIComponent(escape(atob(h.get("move").replace(/-/g,"+").replace(/_/g,"/")))));
       if(m&&m.cfg&&m.cfg.u&&m.cfg.k) LS.set("cfg",{u:String(m.cfg.u),k:String(m.cfg.k)});
       if(m&&/^[a-z0-9]{8,32}$/.test(m.dev||"")){ const cur=LS.get("dev",null); if(cur&&cur!==m.dev){ LS.set("devPrev",cur); MOVED=true; } LS.set("dev",m.dev); }
-      LS.set("movedAt",Date.now()); }catch(e){}
+      LS.set("movedAt",Date.now()); try{ if(/(^|\.)minnavi\.net$/.test(location.hostname)){ localStorage.setItem("minnavi.app.taxi","1"); localStorage.setItem("minnavi.app.lastMode","taxi"); } }catch(x){} }catch(e){}
     history.replaceState(null,"",location.pathname); }
   // 移す側（前のアプリ）で使う：この端末の記録の番号と設定を、みんなびに渡す文字にする
   window.APP_MOVE_CODE=()=>{ const o={dev:LS.get("dev",null)}; const c=LS.get("cfg",null); if(c&&c.u&&c.k) o.cfg=c; return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); };
