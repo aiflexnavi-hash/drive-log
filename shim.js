@@ -224,6 +224,12 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     if(name==="crowd") return API?{ get:async q=>call({op:"crowd",...q},25000) }:null;
     if(name==="rank") return API?{ get:async q=>call(Object.assign({op:"rank"},q||{}),25000) }:null;
     if(name==="ref") return API?{ get:async q=>{ const j=await call(Object.assign({op:"ref"},q||{}),20000); return j; } }:null;
+    // タクシー乗務員かどうかの確かめ（12/7）。乗務員証の写真は縮めて送り、運営が見て決めたら消える
+    if(name==="taxi") return API?{ get:async q=>call(Object.assign({op:"taxi_ok"},q||{}),25000),
+      card:async file=>{ let src; try{ src=await createImageBitmap(file,{imageOrientation:"from-image"}); }
+        catch(e){ src=await new Promise((ok,ng)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=ng; im.src=URL.createObjectURL(file); }); }
+        const k=Math.min(1,1600/Math.max(src.width,src.height)), c=document.createElement("canvas"); c.width=Math.round(src.width*k); c.height=Math.round(src.height*k);
+        c.getContext("2d").drawImage(src,0,0,c.width,c.height); return call({op:"taxi_card",image:{t:"image/jpeg",b:c.toDataURL("image/jpeg",0.82).split(",")[1]}},60000); } }:null;
     if(name==="colist") return API?{ get:async()=>{ const j=await call({op:"colist"},20000); return j.cos||[]; } }:null;
     if(name==="feedback") return API?{ send:async fb=>{ const j=await call({op:"feedback",fb},20000); if(!j.ok) throw new Error(j.error||"ng"); return j; } }:null;
     if(name==="stations") return API?{ list:async()=>{ const j=await call({op:"stations"},20000); return j.stations||[]; }, put:async st=>{ const j=await call({op:"station_put",st},20000); if(!j.ok) throw new Error(j.error||"ng"); return j; } }:null;
