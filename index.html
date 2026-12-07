@@ -953,7 +953,7 @@ function editSheet(){
     if(e.n!=null) p.n=d.n;
     if(d.lat!=null){ p.lat=d.lat; p.lng=d.lng; p.acc=null; p.loc="手入力"; p.place=d.place||null;
       if(!p.place){ try{ p.place=await plName(d.lat,d.lng)||null; }catch(x){} } }
-    try{ await S.db.collection("events").doc(e.id).update(p); toast("✓ 直しました"); close(); }catch(x){ showErr("直せませんでした（"+(x&&x.code||"不明")+"）。"); }
+    try{ await S.db.collection("events").doc(e.id).update(p); if(e.type==="shift_end"&&e.shift&&p.at){ try{ await S.db.collection("shifts").doc(e.shift).update({end:p.at}); }catch(x){} } toast("✓ 直しました"); close(); }catch(x){ showErr("直せませんでした（"+(x&&x.code||"不明")+"）。"); }
   }); ok.dataset.free="1";
   row.append(cancel,ok);
   const armed=d.arm&&Date.now()-d.arm<5000;
@@ -1683,6 +1683,14 @@ async function shiftDelete(x,lb){ const rep=N.have&&N.have.has(x.id);
     if(rep) await db.collection("reports").doc(x.id).delete(); await db.collection("shifts").doc(x.id).delete();
     if(N.pick===x.id) N.pick=null; toast("✓ "+lb+" の乗務を消しました"); await nipLoad(); nipRender(); try{ viewRefresh(); }catch(e){} }
   catch(e){ showErr("消せませんでした。電波のよい所でもう一度押してください"); } }
+async function shiftEndFix(x){ const v=String(prompt("入庫した時刻（例 4:30）",x.end?hhmm(x.end):"")||"").replace(/[：]/g,":").trim(); if(!v) return;
+  const m=/^(\d{1,2}):?(\d{2})$/.exec(v); if(!m||Number(m[1])>23||Number(m[2])>59){ showErr("時刻は「4:30」のように入れてください"); return; }
+  const d=new Date(x.start); d.setHours(Number(m[1]),Number(m[2]),0,0); let t=d.getTime(); while(t<=x.start+10*60000) t+=86400000;   // 出庫より後の、いちばん近いその時刻
+  if(t-x.start>24*3600000||t>Date.now()+60000){ showErr("出庫から24時間以内で、今より前の時刻にしてください"); return; }
+  try{ await S.db.collection("shifts").doc(x.id).update({end:t});
+    const ev=(await S.db.collection("events").where("shift","==",x.id).get()).docs.find(q=>q.data().type==="shift_end"); if(ev) await S.db.collection("events").doc(ev.id).update({at:t,fixed:"end"});
+    toast("✓ 入庫を "+hhmm(t)+" に直しました"); await nipLoad(); nipRender(); try{ viewRefresh(); }catch(e){} }
+  catch(e){ showErr("直せませんでした。電波のよい所でもう一度押してください"); } }
 async function nipLoad(){
   try{
     const snap=await S.db.collection("shifts").orderBy("start","desc").limit(20).get();
@@ -1751,7 +1759,10 @@ function nipRender(){
   const hint=document.createElement("div"); hint.className="note"; hint.style.width="100%"; hint.style.fontSize="16px"; hint.textContent="✓ は日報を読み込み済み。押すと前の結果が見られます。"; box.append(hint);
   // 結局休んだ日・間違えて押した出庫は消せる（12/7 パールさん）。乗務中の分は消さない
   { const x=N.shifts.find(y=>y.id===N.pick); if(x&&!(S.shift&&S.shift.id===x.id)){ const lb=md(x.start)+" "+hhmm(x.start)+"〜"+(x.end?hhmm(x.end):"");
-    const del=btn("この乗務（"+lb+"）を消す（休んだ日・間違えて押した日）","ghost wide",()=>shiftDelete(x,lb)); del.dataset.free="1"; del.style.cssText="width:100%;margin-top:8px;min-height:48px;font-size:16px;color:var(--wait)"; box.append(del); } }
+    const del=btn("この乗務（"+lb+"）を消す（休んだ日・間違えて押した日）","ghost wide",()=>shiftDelete(x,lb)); del.dataset.free="1"; del.style.cssText="width:100%;margin-top:8px;min-height:48px;font-size:16px;color:var(--wait)";
+    // 入庫を押し忘れて次の日に押したときなど、入庫の時刻をあとから直す（12/8 パールさん：11/28 23:21〜23:04）
+    const fe=btn("入庫の時刻を直す（いま "+(x.end?hhmm(x.end):"なし")+"）","ghost wide",()=>shiftEndFix(x)); fe.dataset.free="1"; fe.style.cssText="width:100%;margin-top:8px;min-height:48px;font-size:16px";
+    box.append(fe,del); } }
   if(N.past&&N.past.length){ const det=document.createElement("details"); det.style.width="100%"; det.style.marginTop="10px"; if(N.pastOpen) det.open=true; det.addEventListener("toggle",()=>{ N.pastOpen=det.open; });
     const sm=document.createElement("summary"); sm.style.cssText="font-size:20px;font-weight:700;min-height:48px;display:flex;align-items:center;cursor:pointer"; sm.textContent="アプリを使う前の日報（"+N.past.length+"乗務）"; det.append(sm);
     const groups={}; N.past.forEach(r=>{ const p=period(r.date); const k=p?p.label:"?"; (groups[k]=groups[k]||[]).push(r); });
