@@ -3885,7 +3885,7 @@ function moveRender(){ const el=$("moveCard"); if(el) el.hidden=true;
   if(S.shift||document.getElementById("moveOv")) return;
   let snz=""; try{ snz=localStorage.getItem("moveSnooze")||""; }catch(e){} if(!m.forced&&snz===ymd(new Date())) return;
   const C=window.Capacitor, nat=!!(C&&C.isNativePlatform&&C.isNativePlatform()), plat=nat&&C.getPlatform?C.getPlatform():(/iPhone|iPad/.test(navigator.userAgent)?"ios":"android");
-  const ov=mk("div","position:fixed;inset:0;z-index:4200;background:var(--bg);overflow:auto;padding:calc(20px + env(safe-area-inset-top,0px)) 18px calc(20px + env(safe-area-inset-bottom,0px))"); ov.id="moveOv";
+  const ov=mk("div","position:fixed;inset:0;z-index:4600;background:var(--bg);overflow:auto;padding:calc(20px + env(safe-area-inset-top,0px)) 18px calc(20px + env(safe-area-inset-bottom,0px))"); ov.id="moveOv";
   const box=mk("div","max-width:560px;margin:0 auto");
   const left=m.at?Math.max(0,Math.ceil((m.at+MOVE_GRACE-Date.now())/86400000)):7;
   box.append(mk("div","font-size:44px;text-align:center","🚕"),
@@ -3902,7 +3902,7 @@ function moveRender(){ const el=$("moveCard"); if(el) el.hidden=true;
   if(!nat) box.append(big("アプリを入れずにブラウザで使う","ghost",()=>{ location.href="https://minnavi.net/driver/app/#move="+window.APP_MOVE_CODE(); }));
   if(!m.forced){ const later=big("あとで（あと"+left+"日はこのまま使えます）","ghost",()=>{ try{ localStorage.setItem("moveSnooze",ymd(new Date())); }catch(e){} ov.remove(); }); box.append(later); }
   else box.append(mk("p","font-size:16px;line-height:1.6;margin-top:12px;color:var(--muted)","このアプリでの記録は終わりました。記録は消えていません。みんなびで開くと、そのまま続きから使えます。"));
-  ov.append(box); document.body.append(ov); }
+  ov.append(box); { const g=document.getElementById("geoOv"); if(g) g.remove(); } document.body.append(ov); }
 setTimeout(()=>{ try{ moveRender(); }catch(e){} },1500);
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) try{ moveRender(); }catch(e){} });
 // 新しい版の確認。アプリに1分以上離れて戻ったときと、開いている間30分ごと。
