@@ -1825,8 +1825,9 @@ async function nipAskLayout(L,o){ const ask=S.layout; if(!ask||!L.length||!L.eve
     if(v!=null&&v!==""){ v=(k==="start"||k==="end")?nipTime(String(v)):NIP_GET[k](String(v)); if(v!=null){ o[k]=v; n++; } }
     if(l&&NIP_GET[k](l.t)!=null) f[k]=[l.x+l.w/2,l.y+l.h/2]; });
   if(r.date&&r.date.v&&/^\d{4}-\d{2}-\d{2}$/.test(String(r.date.v))) o.date=String(r.date.v);
-  let fareX=null; if(Array.isArray(r.rides)&&r.rides.length){ const rs=r.rides.slice(0,80).map(x=>({on:nipTime(String(x.on||""))||"",off:nipTime(String(x.off||""))||"",from:String(x.from||"").slice(0,40),to:String(x.to||"").slice(0,40),fare:Math.round(Number(String(x.fare||"").replace(/[^0-9.]/g,"")))||0,pay:""})).filter(x=>x.on||x.fare);
-    if(rs.length&&rs.length>=(o.rides||[]).length){ o.rides=rs; if(o.count==null) o.count=rs.length; } const xs=r.rides.map(x=>P[Number(x.i_fare)]).filter(Boolean).map(l=>l.x+l.w/2); if(xs.length) fareX=xs.sort((a,b)=>a-b)[xs.length>>1]; }
+  ["disc","discN"].forEach(k=>{ const e=r[k], v=e&&typeof e==="object"?Number(String(e.v||"").replace(/[^0-9]/g,"")):NaN; if(v>0&&o[k]==null) o[k]=v; });
+  let fareX=null; if(Array.isArray(r.rides)&&r.rides.length){ const rs=r.rides.slice(0,80).map(x=>({on:nipTime(String(x.on||""))||"",off:nipTime(String(x.off||""))||"",from:String(x.from||"").slice(0,40),to:String(x.to||"").slice(0,40),fare:Math.round(Number(String(x.fare||"").replace(/[^0-9.]/g,"")))||0,pay:"",...(x.disc?{disc:1}:{})})).filter(x=>(x.on||x.fare)&&!NIP_REST.test(x.from+" "+x.to));
+    if(rs.length&&rs.length>=(o.rides||[]).length){ o.rides=rs; nipDropRest(o); if(o.count==null) o.count=rs.length; } const xs=r.rides.map(x=>P[Number(x.i_fare)]).filter(Boolean).map(l=>l.x+l.w/2); if(xs.length) fareX=xs.sort((a,b)=>a-b)[xs.length>>1]; }
   nipTplSave(L,f,fareX); o.aiUsed=true; return n>0; }
 // 明細の1行ずつ（No. 乗車 降車 乗車地 降車地 金額）。休・出・入の行は飛ばす
 // 明細の1行ずつ（No. 乗車 降車 乗車地 降車地 金額）。休・出・入の行は飛ばす。
@@ -1856,17 +1857,24 @@ function nipRides(L,fareX){ const PL=/[一-龠ぁ-んァ-ヶ]{2,}/, TMg=/(\d{2})
       const bandOf=(g,arr)=>arr.filter(o=>{ const y=yAt(o)-sh, d=Math.abs(y-g.y); return d<pitch*0.45&&!grp.some(h=>h!==g&&Math.abs(y-h.y)<d); });
       grp.forEach(g=>{ g.ls.sort((p,q)=>p.x-q.x); const txt=g.ls.map(l=>l.t).join(" "); const tm=times(txt); if(!tm.length) return; const pre=txt.slice(0,txt.search(/\d{1,2}\s*[:：]\s*\d{2}/)); if(rest(pre)) return;
         const own=others.filter(o=>Math.abs(yAt(o)-g.y)<Math.max(g.h,12)*0.7&&!grp.some(h=>h!==g&&Math.abs(yAt(o)-h.y)<Math.abs(yAt(o)-g.y))).sort((p,q)=>p.x-q.x);
+        if(NIP_REST.test(own.map(o=>o.t).join(" "))||own.some(o=>/^\s*[休]\s*$/.test(o.t))) return;   // 「休憩」などが場所の欄に書かれた行も乗車ではない（12/8 テスターさん）
         const ys=(Math.abs(sh)>pitch*0.15?bandOf(g,yen):own).map(o=>({v:nipYenIn(o.t),x:o.x+o.w/2})).filter(o=>o.v!=null); if(!ys.length) return;
         if(fareX!=null) ys.sort((p,q)=>Math.abs(p.x-fareX)-Math.abs(q.x-fareX)); else ys.sort((p,q)=>p.x-q.x);
         const pl=own.filter(o=>PL.test(o.t)&&!/\d{3,}/.test(o.t)&&o.x<ys[0].x).map(o=>String(o.t).replace(/[|!】\[\]\sTＴ]/g,"").replace(/^[^一-龠ぁ-んァ-ヶ]+/,"").replace(/^ハ(?=[一-龠])/,"八").replace(/(?<=[一-龠])ハ(?=[一-龠])/g,"八"));
         const rgt=Math.abs(sh)>pitch*0.15?bandOf(g,others.filter(o=>o.x>leftMax)):own; const rm=rgt.filter(o=>o.x>ys[0].x+40&&!nipYenIn(o.t)).map(o=>String(o.t)).join(" ")+" "+rgt.filter(o=>o.x>ys[0].x+40&&nipYenIn(o.t)).map(o=>String(o.t).replace(/[\d,.\s]/g,"")).join(" ");
-        rows.push({y:g.y,on:tm[0],off:tm[1]||"",from:pl[0]||"",to:pl[1]||"",fare:ys[0].v,app:nipAppMark(rm)}); });
+        rows.push({y:g.y,on:tm[0],off:tm[1]||"",from:pl[0]||"",to:pl[1]||"",fare:ys[0].v,app:nipAppMark(rm),disc:NIP_DISC.test(own.map(o=>o.t).join(" ")+" "+rm)}); });
       rows.sort((p,q)=>p.y-q.y); } }
-  else L.forEach(l=>{ const c=clean(l.t); const tm=times(c); if(!tm.length) return; const pre=c.slice(0,c.search(/\d{1,2}\s*[:：]\s*\d{2}/)); if(rest(pre)||!/\d/.test(pre)) return;
+  else L.forEach(l=>{ const c=clean(l.t); const tm=times(c); if(!tm.length) return; const pre=c.slice(0,c.search(/\d{1,2}\s*[:：]\s*\d{2}/)); if(rest(pre)||!/\d/.test(pre)||NIP_REST.test(c)) return;
     const after=c.replace(/^.*?\d{2}\s*[:：]\s*\d{2}(\s+\d{2}\s*[:：]\s*\d{2})?/,"").trim().split(/\s+/); const pl=after.filter(t=>PL.test(t)); const ys=after.map(nipYenIn).filter(v=>v!=null); if(!ys.length) return;
-    rows.push({on:tm[0],off:tm[1]||"",from:pl[0]||"",to:pl[1]||"",fare:ys[0],app:nipAppMark(after.filter(t=>!nipYenIn(t)&&!PL.test(t)).join(" "))}); });
+    rows.push({on:tm[0],off:tm[1]||"",from:pl[0]||"",to:pl[1]||"",fare:ys[0],app:nipAppMark(after.filter(t=>!nipYenIn(t)&&!PL.test(t)).join(" ")),disc:NIP_DISC.test(c)}); });
   // 合計金額には配車アプリの手配料（お客様負担・営収に入らない）が入っている：GO 200円、Uber 100円（パールさん 11/26）
-  return rows.map(r=>{ const o={on:r.on,off:r.off,from:r.from,to:r.to,fare:r.fare,pay:""}; if(r.app){ o.app=r.app; } return o; }); }
+  return rows.map(r=>{ const o={on:r.on,off:r.off,from:r.from,to:r.to,fare:r.fare,pay:""}; if(r.app){ o.app=r.app; } if(r.disc) o.disc=1; return o; }); }
+// 乗車ではない行の印（休憩・待機・回送など）と、障害者割引の印
+const NIP_REST=/休\s*憩|休\s*息|仮\s*眠|食\s*事|待\s*機|回\s*送|休\s*み/;
+const NIP_DISC=/障\s*[害割]|身\s*障|身\s*割|療\s*育|精\s*神\s*割/;
+// 合計が営収より多いとき、その差とぴったり同じ金額で、場所が入っていない行は「休」などの読み違いとして外す（12/8 テスターさん：休憩が1,200円の乗車になった）
+function nipDropRest(o){ const rs=o.rides||[]; if(!(o.total>0)||rs.length<2) return; const diff=rs.reduce((a,x)=>a+(Number(x.fare)||0),0)-o.total; if(diff<=0) return;
+  const c=rs.filter(x=>Number(x.fare)===diff&&!x.from&&!x.to); if(c.length!==1) return; o.rides=rs.filter(x=>x!==c[0]); o.restDropped=(c[0].on||"")+(c[0].off?"〜"+c[0].off:""); }
 // 手配料は車内決済のときだけ明細の金額に入る（アプリ決済では入らない。パールさん 11/26）。日報からは決済方法が分からないので、
 // 明細の合計が総営収より多いとき、その差に合う配車アプリの乗車だけ手配料を引く
 function nipFeeGet(){ try{ return {...NIP_APPFEE,...JSON.parse(localStorage.getItem("nipFee")||"{}")}; }catch(e){ return {...NIP_APPFEE}; } }
@@ -1904,7 +1912,11 @@ function nippoParse(rs){ const L=nipLines(rs), all=L.map(l=>l.t).join("\n"), o={
   o.hired_rate=nipFind(L,/実\s*車\s*率|実\s*乗\s*車(?!\s*[地時])/,t=>{ const v=nipNum(t); return v!=null&&v>0&&v<=100?v:null; });
   let dm=o.date?null:all.match(/(20\d\d)\s*[年\/.-]\s*(\d{1,2})\s*[月\/.-]\s*(\d{1,2})/); if(dm) o.date=dm[1]+"-"+p2(dm[2])+"-"+p2(dm[3]);
   else if(!o.date&&(dm=all.match(/(?:令和|R)\s*(\d{1,2})\s*[年\/.-]\s*(\d{1,2})\s*[月\/.-]\s*(\d{1,2})/))) o.date=(2018+Number(dm[1]))+"-"+p2(dm[2])+"-"+p2(dm[3]);
-  nipTplApply(L,o); o.rides=nipRides(L,o.fareX);
+  nipTplApply(L,o); o.rides=nipRides(L,o.fareX); nipDropRest(o);
+  // 障害者割引（日報に欄があれば、その金額と回数）
+  o.disc=nipFind(L,/(障\s*害\s*者?|身\s*障|障)\s*割\s*引?(\s*(額|金額|計))?/,t=>{ const v=nipNum(nipYenFix(t)); return v!=null&&v>=10&&v<200000?Math.round(v):null; },/回\s*数|件\s*数|[市区町村]|\d{1,2}\s*[:：]\s*\d{2}/);
+  o.discN=nipFind(L,/(障\s*害\s*者?|身\s*障|障)\s*割\s*引?\s*(回\s*数|件\s*数|回)/,t=>{ const v=nipNum(t); return v!=null&&v>=1&&v<=99&&Number.isInteger(v)?v:null; },/[市区町村]|\d{1,2}\s*[:：]\s*\d{2}/);
+  if(o.discN==null){ const n=(o.rides||[]).filter(x=>x.disc).length; if(n) o.discN=n; }
   // 総営収が読めず、明細が乗車回数どおり全部読めたときは、明細の合計を営収にする（確認画面で知らせる）
   if(o.total==null&&o.rides.length>=2&&o.count===o.rides.length&&o.rides.every(x=>x.fare>0)){ o.total=o.rides.reduce((a,x)=>a+x.fare,0); o.totalFromRides=true; }
   nipFeeFix(o); if(o.rides.length>=2&&(o.count==null||o.rides.length>o.count)) o.count=o.rides.length;
@@ -1971,7 +1983,7 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
     nipFareFix(o,hits);
     o.rides.forEach((x,i)=>{ const hit=hits[i];
       const r=mk("div","display:grid;grid-template-columns:2.2em 1fr 6.5em;gap:6px;align-items:center;font-size:16px;border-bottom:1px solid var(--line);padding:4px 0");
-      const mark=mk("div","font-size:20px;font-weight:700;text-align:center"); const info=mk("div",null,(i+1)+". "+x.on+(x.off?"〜"+x.off:"")+" "+(x.from||"")+(x.to?"→"+x.to:"")+(x.feeIn?"（"+x.app+"・車内決済の手配料 "+x.appFee+"円を引いた額）":x.app?"（"+x.app+"）":""));
+      const mark=mk("div","font-size:20px;font-weight:700;text-align:center"); const info=mk("div",null,(i+1)+". "+x.on+(x.off?"〜"+x.off:"")+" "+(x.from||"")+(x.to?"→"+x.to:"")+(x.feeIn?"（"+x.app+"・車内決済の手配料 "+x.appFee+"円を引いた額）":x.app?"（"+x.app+"）":"")+(x.disc?"（障害者割引）":""));
       const inp=document.createElement("input"); inp.type="number"; inp.inputMode="numeric"; inp.value=x.fare||""; inp.style.cssText="font-size:18px;padding:6px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;min-width:0;width:100%;box-sizing:border-box";
       const note=mk("div","grid-column:2 / 4;font-size:15px"); const fixN=x.ocrFare!=null?mk("div","grid-column:2 / 4;font-size:15px;color:var(--warn,#ffb74d)","読み取りは "+fmtYen(x.ocrFare)+"円でしたが、"+(x.fixWhy==="app"?"アプリの記録と":"")+"合計が日報の営収と合うように "+fmtYen(x.fare)+"円に直しました。紙と同じか確かめてください"):null;
       const upd=()=>{ const v=Number(inp.value)||0; x.fare=v; if(!sh2){ mark.textContent=""; note.textContent=""; } else if(!hit){ mark.textContent="＋"; mark.style.color="var(--warn,#ffb74d)"; note.textContent="アプリに無い乗車（保存すると足します）"; }
@@ -1992,6 +2004,8 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
   const tot=row("営収（税込）","number",o.total,"例 52000"), cnt=row("乗車回数","number",o.count,"例 25");
   const st=row("出庫","time",o.start), en=row("入庫","time",o.end), km=row("走行km","number",o.km), hr=row("実車率（%）","number",o.hired_rate);
   const err=mk("div","font-size:16px",null,"err");
+  if(o.restDropped) w.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)","「休」などの行（"+o.restDropped+"）は乗車ではないので外しました。乗車だった場合は撮り直すか、営収と回数を直してください。"));
+  const dsA=row("障害者割引の額","number",o.disc,"なければ空のまま"), dsN=row("障害者割引の回数","number",o.discN,"なければ空のまま"); [dsA,dsN].forEach(i=>{ if(o.disc==null&&o.discN==null) i.style.borderColor="var(--line)"; });
   if(o.totalFromRides) w.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)","営収の欄が読めなかったので、乗車の合計を入れました。日報の総営収と同じか確かめてください。"));
   tot.addEventListener("input",sumUpd); dt.addEventListener("change",()=>{ o.date=dt.value; drawRides(); }); drawRides();
   const ok=btn("この内容で保存する","vacant",async()=>{
@@ -1999,7 +2013,7 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
     const t=num(tot); if(!t){ err.textContent="営収を入れてください"; return; } const d=dt.value; if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ err.textContent="日付を入れてください"; return; }
     let hours=null; const a=toMin(st.value), b=toMin(en.value); if(a!=null&&b!=null){ let x=b-a; if(x<=0) x+=1440; hours=Math.round(x/6)/10; }
     const shD=sh&&d===sd?sh:N.shifts.find(z=>ymd(new Date(z.start))===d); const mine=!!shD; const id=mine?shD.id:"past-"+d.replace(/-/g,"");
-    const doc={ shift:mine?shD.id:null, at:Date.now(), date:d, total:Math.round(t), total_ex:Math.round(t/1.1), count:num(cnt), rides:(o.rides||[]).slice(0,80), rests:[], start:st.value||"", end:en.value||"", hours, km:num(km), hired_rate:num(hr), nums:o.nums||[], src:mine?"ocr":"past", verified:"photo-device" };
+    const doc={ shift:mine?shD.id:null, at:Date.now(), date:d, total:Math.round(t), total_ex:Math.round(t/1.1), count:num(cnt), rides:(o.rides||[]).slice(0,80), rests:[], start:st.value||"", end:en.value||"", hours, km:num(km), hired_rate:num(hr), disc:num(dsA), discN:num(dsN), nums:o.nums||[], src:mine?"ocr":"past", verified:"photo-device" };
     try{ const ref=S.db.collection("reports").doc(id); const old=await ref.get(); const x=old.exists?old.data():{}; await ref.set({...x,...doc,rides:doc.rides.length?doc.rides:(x.rides||[]),rests:x.rests||[]});
       N.pick=id; if(N.have) N.have.add(id); try{ const rs=await S.db.collection("reports").get(); N.past=rs.docs.filter(q=>q.id.startsWith("past-")).map(q=>({id:q.id,...q.data()})).sort((p,q)=>p.date<q.date?1:-1); }catch(e){}
       const lrn=nipTplLearn(o._L,{total:doc.total,count:doc.count,start:doc.start,end:doc.end,km:doc.km,hired_rate:doc.hired_rate});
@@ -2086,13 +2100,14 @@ function nipShow(doc,evs){ if(TX.gate&&txRepOk(doc)) setTimeout(()=>txPass("nipp
     { const nR=doc.rides.length||doc.count||0; kv("乗車回数・客単価",nR+"回・"+(nR?fmtYen(Math.round(tot/nR))+"円":"–")); }
     kv("実車率",doc.hired_rate!=null?doc.hired_rate+"%":null);
     kv("「休」の合計",doc.restTotal||null);
+    { const dn=doc.discN||(doc.rides||[]).filter(x=>x.disc).length||0; kv("障害者割引",doc.disc||dn?(dn?dn+"回":"")+(dn&&doc.disc?"・":"")+(doc.disc?fmtYen(doc.disc)+"円":""):null); }
     kv("走行・km単価",doc.km?doc.km+"km・"+fmtYen(Math.round(tot/doc.km))+"円/km":null);
     kv("安全運転の点数",doc.safety!=null?doc.safety+"点":null);
     kv("最高速度（実車/空車）",doc.vmax_hired||doc.vmax_empty?(doc.vmax_hired||"?")+" / "+(doc.vmax_empty||"?")+"km/h":null);
     const mon=document.createElement("div"); mon.id="nipMonth"; w.append(mon); nipMonth(doc,mon);
     if(doc.src==="past"){
       const nt=document.createElement("p"); nt.className="note"; nt.style.fontSize="16px"; nt.textContent="アプリを使う前の日報です（"+(doc.verified==="photo"?"写真から確認済み":doc.verified==="gemini"?"毎日の報告から。写真では未確認":"写真の読み取り")+"）。"+(doc.rides.length?"":"乗車ごとの明細はありません。")+(doc.partial?"明細は一部だけです。":""); w.append(nt);
-      if(doc.rides.length){ const h=document.createElement("h4"); h.textContent="乗車の明細（"+doc.rides.length+"件）"; const ul=document.createElement("ul"); doc.rides.forEach(x=>{ const li=document.createElement("li"); li.textContent=x.on+(x.off?"〜"+x.off:"")+"　"+(x.kind?x.kind+"　":"")+x.from+"→"+x.to+"　"+fmtYen(x.fare)+"円"; ul.append(li); }); w.append(h,ul); }
+      if(doc.rides.length){ const h=document.createElement("h4"); h.textContent="乗車の明細（"+doc.rides.length+"件）"; const ul=document.createElement("ul"); doc.rides.forEach(x=>{ const li=document.createElement("li"); li.textContent=x.on+(x.off?"〜"+x.off:"")+"　"+(x.kind?x.kind+"　":"")+x.from+"→"+x.to+"　"+fmtYen(x.fare)+"円"+(x.disc?"（障害者割引）":""); ul.append(li); }); w.append(h,ul); }
       if(doc.rests.length){ const h=document.createElement("h4"); h.textContent="付け待ち・休憩の記録（"+doc.rests.length+"件）"; const ul=document.createElement("ul"); doc.rests.forEach(x=>{ const li=document.createElement("li"); li.textContent=x.from+"〜"+x.to+"　"+x.place+(x.kind?"　"+x.kind:""); ul.append(li); }); w.append(h,ul); }
       out.append(w); return; }
     const h5=document.createElement("h4"); h5.textContent="アプリの記録との突き合わせ"; w.append(h5); }
