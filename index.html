@@ -1742,7 +1742,12 @@ async function nipShowSaved(id){
 function nipRender(){
   const box=$("nipShift"); box.replaceChildren();
   const lab=document.createElement("div"); lab.className="sub"; lab.style.width="100%"; lab.textContent="どの乗務の日報？"; if(N.shifts.length) box.append(lab);
-  N.shifts.forEach(x=>{ const b=btn((N.have&&N.have.has(x.id)?"✓ ":"")+md(x.start)+" "+hhmm(x.start)+"〜"+(x.end?hhmm(x.end):"乗務中"),x.id===N.pick?"on":"",()=>{ N.pick=x.id; nipRender(); nipShowSaved(x.id); if($("myRoute").open) routeRender(); }); b.dataset.free="1"; box.append(b); });
+  // 今の月度（締め日の次の日から）の乗務だけを出す。前の月度は押すと出る（12/8 パールさん「締め日が15だから…からのはず」）
+  const pr=period(ymd(new Date())), inMo=x=>!pr||ymd(new Date(x.start))>=pr.from||x.id===N.pick||(S.shift&&S.shift.id===x.id);
+  const shown=N.oldMo?N.shifts:N.shifts.filter(inMo), hid=N.shifts.length-shown.length;
+  if(pr&&N.shifts.length){ const ml=mk("div","font-size:16px;width:100%;font-weight:700",pr.label+"："+N.shifts.filter(x=>ymd(new Date(x.start))>=pr.from).length+"乗務"); box.append(ml); }
+  shown.forEach(x=>{ const b=btn((N.have&&N.have.has(x.id)?"✓ ":"")+md(x.start)+" "+hhmm(x.start)+"〜"+(x.end?hhmm(x.end):"乗務中"),x.id===N.pick?"on":"",()=>{ N.pick=x.id; nipRender(); nipShowSaved(x.id); if($("myRoute").open) routeRender(); }); b.dataset.free="1"; box.append(b); });
+  if(hid>0||N.oldMo){ const ob=btn(N.oldMo?"前の月度をしまう":"前の月度の乗務も見る（"+hid+"）","ghost",()=>{ N.oldMo=!N.oldMo; nipRender(); }); ob.dataset.free="1"; box.append(ob); }
   const hint=document.createElement("div"); hint.className="note"; hint.style.width="100%"; hint.style.fontSize="16px"; hint.textContent="✓ は日報を読み込み済み。押すと前の結果が見られます。"; box.append(hint);
   // 結局休んだ日・間違えて押した出庫は消せる（12/7 パールさん）。乗務中の分は消さない
   { const x=N.shifts.find(y=>y.id===N.pick); if(x&&!(S.shift&&S.shift.id===x.id)){ const lb=md(x.start)+" "+hhmm(x.start)+"〜"+(x.end?hhmm(x.end):"");
