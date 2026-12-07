@@ -3876,21 +3876,32 @@ function watchShift(){
 // みんなびへの一本化（12/7 パールさん「アプリは一本化するほうが良い」）：前のドライバーアプリのホームに「みんなびへ移る」。
 // 押すと みんなびアプリが開いて、同じ記録の続きからタクシーの画面になる（minnavi://taxi?m=記録の番号）。入っていなければ入れ方
 // みんなびへの一本化の知らせ（12/7 パールさんと決めた形）：前のアプリ・ブラウザ版（github.io）で、最新版のお知らせに「minnavi: on 日付」が出たら、
-// 入庫している時（乗務中は出さない）に全画面で出す。7日間は「あとで」で閉じられる（その日は出さない）。8日目からは移る画面しか出さない。記録は消えない
+// 入庫している時（乗務中は出さない）に全画面で出す。いつでも「あとで」で閉じて、このまま使い続けられる（12/7 パールさん「辞めてしまうよりデータ集めたほうがいい」→強制しない）。
+// 最初の7日は1日1回、そのあとは7日に1回だけ出す。記録はこのアプリでも今まで通り集まる
 const MOVE_GRACE=7*86400000;
 function moveState(){ let on=false, at=0; try{ on=localStorage.getItem("moveOn")==="1"; at=+localStorage.getItem("moveAt")||0; }catch(e){} return {on,at,forced:on&&at>0&&Date.now()>=at+MOVE_GRACE}; }
-function moveRender(){ const el=$("moveCard"); if(el) el.hidden=true;
-  if(txIn()||!window.APP_MOVE_CODE) return; const m=moveState(); if(!m.on) return;
+function moveCardShow(m){ const el=$("moveCard"); if(!el) return; el.hidden=!m.on; if(!m.on||el.dataset.done) return; el.dataset.done="1";
+  // ホームにいつも出す小さい案内（押すと移る画面）。しつこく出さず、移った方が得だと分かる中身にする
+  el.innerHTML=""; el.style.cssText="margin:10px 0;padding:12px 14px;border-radius:14px;background:var(--card);border:2px solid var(--vacant,#2f7);cursor:pointer";
+  el.append(mk("div","font-size:17px;font-weight:800","🚕 みんなびだと、ここから先が便利になります"),
+    mk("div","font-size:15px;line-height:1.5;margin-top:4px","乗せたら道案内まで1つのアプリ。新しい機能はみんなびにだけ入ります。記録はそのまま →"));
+  el.onclick=()=>moveRender(true); }
+function moveRender(open){ const m0=window.APP_MOVE_CODE&&!txIn()?moveState():{on:false}; moveCardShow(m0);
+  if(txIn()||!window.APP_MOVE_CODE) return; const m=m0; if(!m.on) return;
   if(!S.db||V.first!==false){ clearTimeout(moveRender.t); moveRender.t=setTimeout(moveRender,1500); return; }   // 乗務中かどうかが分かるまで待つ
-  if(S.shift||document.getElementById("moveOv")) return;
-  let snz=""; try{ snz=localStorage.getItem("moveSnooze")||""; }catch(e){} if(!m.forced&&snz===ymd(new Date())) return;
+  if(document.getElementById("moveOv")||(S.shift&&!open)) return;
+  let snz=""; try{ snz=localStorage.getItem("moveSnooze")||""; }catch(e){} if(snz&&!open){ const d=(Date.now()-new Date(snz+"T00:00:00").getTime())/86400000; if(d<(m.forced?7:1)) return; }
   const C=window.Capacitor, nat=!!(C&&C.isNativePlatform&&C.isNativePlatform()), plat=nat&&C.getPlatform?C.getPlatform():(/iPhone|iPad/.test(navigator.userAgent)?"ios":"android");
   const ov=mk("div","position:fixed;inset:0;z-index:4600;background:var(--bg);overflow:auto;padding:calc(20px + env(safe-area-inset-top,0px)) 18px calc(20px + env(safe-area-inset-bottom,0px))"); ov.id="moveOv";
   const box=mk("div","max-width:560px;margin:0 auto");
-  const left=m.at?Math.max(0,Math.ceil((m.at+MOVE_GRACE-Date.now())/86400000)):7;
-  box.append(mk("div","font-size:44px;text-align:center","🚕"),
+    box.append(mk("div","font-size:44px;text-align:center","🚕"),
     mk("div","font-size:24px;font-weight:800;line-height:1.4;text-align:center","みんなびドライバーは、みんなびの「タクシー」になりました"),
-    mk("p","font-size:17px;line-height:1.7;margin:12px 0","これからは、みんなびアプリの🚕で同じように使えます。今までの記録・日報・設定・ランキング・紹介はそのまま続きます。道案内とも1つのアプリで行き来できます。"));
+    mk("p","font-size:17px;line-height:1.7;margin:12px 0 6px","移ると、こうなります。今までの記録・日報・設定・ランキング・紹介はそのまま続きます。"));
+  // 移った方が得だと分かること（本当にみんなびでしかできないことだけ書く）
+  const ul=mk("div","font-size:16px;line-height:1.6;margin:0 0 8px");
+  [["🧭","乗せたら行き先を入れてそのまま道案内。案内の画面に「降車」ボタン"],["🛣️","仕事帰りや休みの日は、同じアプリで「高速は得な区間だけ」と寄り道"],["✨","これからの新しい機能は、みんなびにだけ入ります"],["📱","アプリが1つで済むので、スマホの容量も切り替えの手間も減ります"]]
+    .forEach(([i,t])=>ul.append(mk("div","padding:6px 0;border-bottom:1px solid var(--line,#8883)",i+"　"+t)));
+  box.append(ul);
   const msg=mk("div","font-size:16px;line-height:1.5;margin:8px 0;min-height:22px;font-weight:700");
   const big=(t,cls,fn)=>{ const b=btn(t,cls,fn); b.dataset.free="1"; b.style.cssText="width:100%;min-height:60px;font-size:20px;margin-top:10px"; return b; };
   // アプリが入っていれば、みんなびアプリが開いて記録ごと移る。入っていなければ、入れるボタンへ
@@ -3900,8 +3911,7 @@ function moveRender(){ const el=$("moveCard"); if(el) el.hidden=true;
   ins.textContent=plat==="ios"?"みんなびを入れる（iPhone・TestFlight）":"みんなびを入れる（Android）"; ins.style.cssText="display:block;text-align:center;min-height:52px;line-height:52px;font-size:18px;font-weight:700;margin-top:8px";
   box.append(ins, msg);
   if(!nat) box.append(big("アプリを入れずにブラウザで使う","ghost",()=>{ location.href="https://minnavi.net/driver/app/#move="+window.APP_MOVE_CODE(); }));
-  if(!m.forced){ const later=big("あとで（あと"+left+"日はこのまま使えます）","ghost",()=>{ try{ localStorage.setItem("moveSnooze",ymd(new Date())); }catch(e){} ov.remove(); }); box.append(later); }
-  else box.append(mk("p","font-size:16px;line-height:1.6;margin-top:12px;color:var(--muted)","このアプリでの記録は終わりました。記録は消えていません。みんなびで開くと、そのまま続きから使えます。"));
+  box.append(big("あとで（このまま使えます）","ghost",()=>{ try{ localStorage.setItem("moveSnooze",ymd(new Date())); }catch(e){} ov.remove(); }));
   ov.append(box); { const g=document.getElementById("geoOv"); if(g) g.remove(); } document.body.append(ov); }
 setTimeout(()=>{ try{ moveRender(); }catch(e){} },1500);
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) try{ moveRender(); }catch(e){} });
