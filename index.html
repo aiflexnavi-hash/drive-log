@@ -679,6 +679,8 @@ function btn(label, cls, fn){ const b=document.createElement("button"); b.type="
 function render(){
   if(PTR.down){ PTR.pending=true; return; }
   const st=currentState(), lock=moving();
+  // みんなびの道案内が乗務の状態を見て、出すボタン（乗車／着いた／降車）と寄り道の有無を変える（同じ minnavi.net の中だけ）
+  try{ if(txIn()){ const d=JSON.stringify({st,at:Date.now()}); if(String(localStorage.getItem("minnavi.taxi.duty")).indexOf("\"st\":\""+st+"\"")<0||!S.dutyAt||Date.now()-S.dutyAt>600000){ localStorage.setItem("minnavi.taxi.duty",d); S.dutyAt=Date.now(); } } }catch(e){}
   const names={off:"未出庫",rest:"休憩中",vacant:"空車",cruise:"流し",dispatch:"迎車",arrived:"迎車先で待ち",wait:"付け待ち",stand:"乗り場",hired:"実車"};
   $("state").className="state s-"+st; $("stateText").textContent=(st==="vacant"&&moving()?"空車（走行中）":names[st])+(st!=="off"&&S.shift&&S.shift.car?"・"+S.shift.car+" ▾":"");
   // 出庫したら前回の車種を自動で入れる（毎回選ばなくてよい。変えるときは上の車種を押す）
@@ -749,7 +751,7 @@ function render(){
       g.append(btn("お客さん乗車","hired",()=>record("pickup",{kind:"アプリ・迎車",app:acc&&acc.app||null,...(acc&&acc.reserve?{reserve:true,booked:acc.at}:{})})), btn("迎車キャンセル","",()=>{ S.sheet="cancel"; S.amount=""; S.reason=null; render(); }));
       if(st==="arrived"){ const arr=[...S.events].reverse().find(x=>x.type==="dispatch_arrive"); const tm=document.createElement("div"); tm.id="waitTimer"; tm.className="lock"; tm.style.gridColumn="1/-1"; tm.style.background="var(--panel)"; tm.style.color="var(--fg)"; tm.dataset.since=arr?arr.at:Date.now(); g.prepend(tm); setTimeout(waitTick,0); }
     }
-    if(st==="hired"){ const d=btn("降車","vacant wide",()=>{ S.sheet="dropoff"; S.editId=null; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; render(); }); d.dataset.free="1"; g.append(d); }
+    if(st==="hired"){ const d=btn("降車","vacant wide",()=>{ S.sheet="dropoff"; S.editId=null; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; render(); }); d.dataset.free="1"; g.append(d);  if(txIn()){ const nv=btn("🧭 行き先を入れて案内","ghost wide",()=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi&go=dest"; }); nv.dataset.free="1"; g.append(nv); } }
     if(st!=="off"){
       g.append(btn("手上げ客を見た","small",()=>record("seen_hail")), btn("乗り場に客待ち","small",()=>record("seen_rank")));
       g.append(btn("空車 多い","small",()=>record("taxi_many")), btn("空車 少ない","small",()=>record("taxi_few")),
@@ -2564,7 +2566,15 @@ function txShow(){ if(TX.gate){ txHide(false); return; } if(!txIn()||txOk()) ret
     TX.msg=mk("div","font-size:16px;line-height:1.5;margin-top:14px;min-height:24px;font-weight:700;padding-right:56px"),
     fi);
   g.append(box); TX.gate=g; const w=document.querySelector(".wrap"), top=document.getElementById("mnTop"); if(top) top.after(g); else if(w) w.prepend(g); else document.body.append(g); txHide(false); scrollTo(0,0); }
-function txStart(){ if(!txIn()||txOk()) return; txShow(); let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); txCheck(true); } },500);
+// みんなびの道案内の下のボタンから来たとき（/driver/app/?act=pickup|arrive|dropoff）：その場で同じボタンを押したのと同じにする
+function txAct(){ const m=/[?&]act=(pickup|arrive|dropoff)/.exec(location.search); if(!m) return; try{ history.replaceState(null,"",location.pathname); }catch(e){}
+  let k=0; const go=()=>{ if(!S.db||V.first!==false||(S.shift&&!S.events.length&&k<12)){ if(++k<40) setTimeout(go,300); return; } const st=currentState(), a=m[1];
+    if(a==="pickup"&&["vacant","cruise","wait","stand"].includes(st)) record("pickup",{kind:st==="stand"?"乗り場":st==="wait"?"付け待ち":"手上げ"});
+    else if(a==="arrive"&&st==="dispatch") record("dispatch_arrive",{});
+    else if(a==="dropoff"&&st==="hired"){ S.sheet="dropoff"; S.editId=null; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; render(); }
+    else toast("いまの状態（"+st+"）では記録しませんでした。下のボタンから記録してください",false); };
+  setTimeout(go,300); }
+function txStart(){ txAct(); if(!txIn()||txOk()) return; txShow(); let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); txCheck(true); } },500);
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&TX.gate) txCheck(true); }); }
 function refLink(c){ return "https://minnavi.net/driver/?from=r-"+c; }
 function refQr(text,px){ const q=qrcode(0,"M"); q.addData(text); q.make(); const n=q.getModuleCount(), cell=Math.max(2,Math.floor(px/(n+8))), cv=document.createElement("canvas"), W=(n+8)*cell;
