@@ -1210,7 +1210,7 @@ async function ask(){
 function setTab(after){ setView(after?"after":"rec"); }
 /* ---------- 画面の切り替え（ホーム・乗務・入庫・カレンダー・分析） ---------- */
 const V={cur:null, calP:null, calDay:null, data:null, dataAt:0, first:true};
-function setView(v){ V.cur=v; document.body.dataset.v=v; if(TX.gate) TX.gate.hidden=v==="after"&&TX.gate.hidden; document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+function setView(v){ V.cur=v; document.body.dataset.v=v; if(TX.gate) txHide(v==="after"&&TX.gate.hidden); document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   window.scrollTo(0,0);
   if(v==="ana"){ $("myStats").open=true; rankRender(); }
   if((v==="after"||v==="ana")&&S.db) nipLoad();
@@ -2531,7 +2531,7 @@ const txIn=()=>/(^|\.)minnavi\.net$/.test(location.hostname)||!!window.MINNAVI_T
 function txOk(){ try{ const x=JSON.parse(localStorage.getItem("taxiOk")||"null"); return !!(x&&x.how); }catch(e){ return false; } }
 function txRepOk(r){ return !!r&&Number(r.total)>0&&(Number(r.count)>0||(Array.isArray(r.rides)&&r.rides.length>0))&&r.src!=="manual"; }
 function txPass(how){ try{ localStorage.setItem("taxiOk",JSON.stringify({how,at:Date.now()})); }catch(e){}
-  if(TX.gate){ TX.gate.remove(); TX.gate=null; toast("✓ 確かめました。タクシーの画面が使えます"); try{ setView("home"); }catch(e){} try{ goalLoad(); }catch(e){} } }
+  if(TX.gate){ txHide(true); TX.gate.remove(); TX.gate=null; toast("✓ 確かめました。タクシーの画面が使えます"); try{ setView("home"); }catch(e){} try{ goalLoad(); }catch(e){} } }
 function txSay(t){ if(TX.msg) TX.msg.textContent=t||""; }
 async function txCheck(fresh){ if(txOk()){ txPass("local"); return true; } if(!S.db) return false;
   try{ const rs=(await S.db.collection("reports").get()).docs.filter(d=>d.id!=="settings").map(d=>d.data()); if(rs.some(txRepOk)){ txPass("nippo"); return true; } }catch(e){}
@@ -2541,8 +2541,11 @@ async function txCheck(fresh){ if(txOk()){ txPass("local"); return true; } if(!S
     else if(r&&r.ng) txSay("前に送った写真では確かめられませんでした。①の日報か、もう一度②を");
   }catch(e){}
   return false; }
-function txShow(){ if(TX.gate){ TX.gate.hidden=false; return; } if(!txIn()||txOk()) return;
-  const g=mk("div","position:fixed;inset:0;z-index:57;background:var(--bg);overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(110px + env(safe-area-inset-bottom,0px))"); g.id="taxiGate";
+// 確かめの画面も、みんなびの上の帯（み・👤）と下の帯（地図・保存済み・タクシー）の間に出す（みんなびの1画面に見えるように）
+function txHide(h){ if(!TX.gate) return; TX.gate.hidden=h; document.documentElement.classList.toggle("txgate",!h); }
+function txShow(){ if(TX.gate){ txHide(false); return; } if(!txIn()||txOk()) return;
+  if(!document.getElementById("txCss")) document.head.append(Object.assign(document.createElement("style"),{id:"txCss",textContent:"html.txgate .wrap>*:not(#mnTop):not(#taxiGate){display:none!important}"}));
+  const g=mk("div","padding:12px 0 16px"); g.id="taxiGate";
   const box=mk("div","max-width:560px;margin:0 auto");
   const card=(n,title,sub,fn)=>{ const b=btn("","ghost",fn); b.dataset.free="1"; b.style.cssText="display:block;width:100%;text-align:left;min-height:84px;margin-top:12px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--fg)";
     b.append(mk("div","font-size:20px;font-weight:700",n+" "+title),mk("div","font-size:15px;line-height:1.5;margin-top:4px;color:var(--muted)",sub)); return b; };
@@ -2554,13 +2557,13 @@ function txShow(){ if(TX.gate){ TX.gate.hidden=false; return; } if(!txIn()||txOk
   box.append(
     mk("div","font-size:24px;font-weight:800;line-height:1.35","🚕 タクシーの画面は、タクシー乗務員の人だけが使えます"),
     mk("div","font-size:16px;line-height:1.6;margin-top:8px","混み具合・ランキング・時刻表は、乗務員どうしで出し合ったデータです。どれか1つで確かめてください。確かめるのは1回だけで、機種を変えても引き継がれます。"),
-    card("①","日報を撮る","いちばん早い。営収と回数が読めたら、その場で使えます",()=>{ if(!N.nipOn||!$("nipFile")){ txSay("いまは撮れません。電波のある所で開き直してください"); return; } g.hidden=true; setView("after"); $("nipFile").click(); }),
+    card("①","日報を撮る","いちばん早い。営収と回数が読めたら、その場で使えます",()=>{ if(!N.nipOn||!$("nipFile")){ txSay("いまは撮れません。電波のある所で開き直してください"); return; } txHide(true); setView("after"); $("nipFile").click(); }),
     card("②","乗務員証を撮る","運営が目で見て確かめます（ふつう1日以内）。写真は確かめたら消します",()=>fi.click()),
     card("③","紹介コードを入れる","確かめ済みの乗務員さんから聞いた6文字",()=>{ refEnter(); const t=setInterval(()=>{ if(document.getElementById("refInOv")) return; clearInterval(t);
       if(!(G.set&&G.set.refBy)) return; txSay("確かめています…"); let k=0; const go=async()=>{ if(await txCheck(true)) return; if(++k<4) setTimeout(go,[8000,20000,45000][k-1]); else txSay("このコードの人が、まだ確かめ前のようです。①か②で確かめてください"); }; setTimeout(go,4000); },400); }),
-    TX.msg=mk("div","font-size:16px;line-height:1.5;margin-top:14px;min-height:24px;font-weight:700"),
+    TX.msg=mk("div","font-size:16px;line-height:1.5;margin-top:14px;min-height:24px;font-weight:700;padding-right:56px"),
     fi);
-  g.append(box); TX.gate=g; document.body.append(g); }
+  g.append(box); TX.gate=g; const w=document.querySelector(".wrap"), top=document.getElementById("mnTop"); if(top) top.after(g); else if(w) w.prepend(g); else document.body.append(g); txHide(false); scrollTo(0,0); }
 function txStart(){ if(!txIn()||txOk()) return; txShow(); let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); txCheck(true); } },500);
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&TX.gate) txCheck(true); }); }
 function refLink(c){ return "https://minnavi.net/driver/?from=r-"+c; }
