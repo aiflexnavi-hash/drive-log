@@ -1476,7 +1476,7 @@ async function homeRender(){
       // 使い方は2つ、どちらも同じ重さ（12/1 パールさん）。日報を先に置く（押すのを強いない）。押した分は積み重なって自分に返る
       const two=(label,cls,fn,why)=>{ const b=btn(label,cls,fn); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:10px;min-height:68px;font-size:22px"; c.append(b, mk("div","font-size:16px;line-height:1.5;margin-top:4px",why)); };
       two("① 日報を撮る","vacant",()=>{ setView("after"); const f=$("nipFile"); if(f) f.click(); },"撮るだけでOK。3乗務分の日報で「今から出るなら？」「どこ行く？」に答えます。前の日報も読み込めます。");
-      two("② 乗務中に押す（出庫する）","hired",async()=>{ await record("shift_start"); setView("rec"); },"押した分（空車の多い少ない・乗り場の回転・手上げ客を見た など）が積み重なって、ぜんぶあなたへの答えとして返ってきます。");
+      two("② 今から出庫する","hired",async()=>{ await record("shift_start"); setView("rec"); },"出庫したらここを押してスタート。走りながら「乗車」「降車」や空車の様子（乗り場の回転・手上げ客を見た など）をボタンで押すと、それが積み重なって、あなたへの答えとして返ってきます。");
       c.append(mk("div","font-size:14px;margin-top:8px","どちらか片方でも、両方でも使えます。","note")); }
     box.append(c); }
   // 乗務していないときも「いまの答え」をホームに出す（日報だけの人にも答えが届く）
