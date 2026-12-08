@@ -17,6 +17,8 @@ html.in-minnavi.day .tabs button.on{background:#1c2b3a;color:#fff}
 html.in-minnavi body{padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 html.in-minnavi #verBar{display:none!important}
 html.in-minnavi .tbar.trial{display:none}
+/* スマホ上の時計の帯の下に、ずらした中身が透けて重ならないように（12/8 パールさん） */
+html.in-minnavi body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:3900;pointer-events:none}
 #mnTop{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 6px 6px 6px;margin-bottom:2px}
 #mnTop .lg{width:44px;height:44px;border-radius:50%;background:#ff5a5f;color:#fff;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;flex:none;text-decoration:none}
 #mnTop .tt{flex:1;font-size:19px;font-weight:700;color:var(--fg)}

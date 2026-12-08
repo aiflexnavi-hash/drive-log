@@ -2570,6 +2570,14 @@ async function refMine(){ let c=G.set&&G.set.refCode; if(c&&REF_RE.test(c)) retu
   const A="abcdefghjkmnpqrstuvwxyz23456789"; c=""; for(let i=0;i<6;i++) c+=A[Math.floor(Math.random()*A.length)];
   try{ await settingsPatch({refCode:c}); }catch(e){} return c; }
 // あとから紹介コードを入れる（一度だけ。入れたら変えられない）
+// 写真1枚からQRの中身を読む。Android の Chrome は端末の読み取り（BarcodeDetector）、ないときは jsQR を読み込んで使う
+async function qrRead(file){
+  const bmp=await createImageBitmap(file);
+  try{ if("BarcodeDetector" in window){ const d=new BarcodeDetector({formats:["qr_code"]}); const r=await d.detect(bmp); if(r&&r[0]) return r[0].rawValue; } }catch(e){}
+  if(!window.jsQR) await new Promise((ok,ng)=>{ const sc=document.createElement("script"); sc.src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"; sc.onload=ok; sc.onerror=ng; document.head.append(sc); });
+  for(const W of [1000,1600,700,2400,500]){ const k=Math.min(1,W/Math.max(bmp.width,bmp.height)); const c=document.createElement("canvas"); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
+    const x=c.getContext("2d"); x.drawImage(bmp,0,0,c.width,c.height); const im=x.getImageData(0,0,c.width,c.height); const r=window.jsQR(im.data,c.width,c.height,{inversionAttempts:"attemptBoth"}); if(r&&r.data) return r.data; }
+  return ""; }
 function refEnter(){ const ov=mk("div","position:fixed;inset:0;z-index:4100;background:rgba(0,0,0,.55);display:flex;align-items:flex-end"); ov.id="refInOv";
   const pn=mk("div","background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:18px 18px 0 0;padding:16px;padding-bottom:calc(16px + var(--sab,0px));font-size:18px");
   const x=btn("✕","ghost",()=>ov.remove()); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px;float:right";
@@ -2585,7 +2593,14 @@ function refEnter(){ const ov=mk("div","position:fixed;inset:0;z-index:4100;back
   inp.addEventListener("input",check);
   const paste=btn("貼り付け","ghost",async()=>{ try{ const t=await navigator.clipboard.readText(); const v=String(t||"").replace(/[^A-Za-z0-9]/g,"").slice(0,6); if(v){ inp.value=v.toUpperCase(); check(); } else msg.textContent="コピーされたコードがありません"; }catch(e){ msg.textContent="入力欄を長押しして「貼り付け」を選んでください"; } });
   paste.dataset.free="1"; paste.style.cssText="min-height:48px;margin-top:8px";
-  pn.append(x,mk("div","font-size:20px;font-weight:700;margin-top:6px","紹介コードを入れる"),mk("div","font-size:15px;line-height:1.5;margin-top:4px","紹介してくれた人のアプリに出ている6文字です。入れられるのは一度だけです。","note"),inp,paste,msg,save);
+  // 相手の画面のQRを撮って読む（12/8 パールさん「紹介者のQRを読む機能はない？」）。カメラで撮った1枚から読む（端末の中だけ）
+  const qf=document.createElement("input"); qf.type="file"; qf.accept="image/*"; qf.setAttribute("capture","environment"); qf.style.display="none";
+  const qr=btn("📷 相手のQRを撮って読む","ghost",()=>qf.click()); qr.dataset.free="1"; qr.style.cssText="min-height:48px;margin-top:8px;margin-left:8px";
+  qf.addEventListener("change",async()=>{ const f=qf.files&&qf.files[0]; qf.value=""; if(!f) return; msg.textContent="QRを読んでいます…";
+    try{ const t=await qrRead(f); const m=/(?:from=)?r-([a-z0-9]{6})/i.exec(t||"")||/^\s*([A-Za-z0-9]{6})\s*$/.exec(t||"");
+      if(!m){ msg.textContent=t?"紹介のQRではないようです":"QRが読めませんでした。光が映り込まないよう少し斜めから、QRを大きく撮ってください"; return; }
+      inp.value=m[1].toUpperCase(); check(); }catch(e){ msg.textContent="QRが読めませんでした。6文字を手で入れてください"; } });
+  pn.append(x,mk("div","font-size:20px;font-weight:700;margin-top:6px","紹介コードを入れる"),mk("div","font-size:15px;line-height:1.5;margin-top:4px","紹介してくれた人のアプリに出ている6文字です。QRを撮っても入ります。入れられるのは一度だけです。","note"),inp,paste,qr,qf,msg,save);
   ov.append(pn); ov.addEventListener("click",e=>{ if(e.target===ov) ov.remove(); }); document.body.append(ov); setTimeout(()=>inp.focus(),100); }
 /* ---------- タクシー乗務員だけ（12/7 パールさん「みんなび統合するにあたってタクシー機能を使えるのはタクシー運転手限定に」「123のどれか一つでOK」） ----------
    みんなびの中で開いたときだけ。確かめるまで、タクシーの画面は確かめ方だけを出す。自分で「乗務員です」と押すだけの道は作らない。
