@@ -32,7 +32,7 @@ function data() { const docs = []; let u = 1;
   return docs; }
 const CROWD = { ok: true, people: 6, items: [{ lb: '新大阪駅', lat: 34.7335, lng: 135.5003, n: 9, avg: 2900, wait: 16, kd: '乗り場' }, { lb: '北区曽根崎', lat: 34.7005, lng: 135.5012, n: 4, avg: 1900 }] };
 const fails = []; const SIGHTS = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
-async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo', geolocation: { latitude: 34.705, longitude: 135.50 }, permissions: ['geolocation'] });
+async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo', geolocation: { latitude: 34.705, longitude: 135.50 }, permissions: ['geolocation'], ...(more || {}) });
   await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url());
     if (u.pathname.startsWith('/api/taxi/')) { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} const op = u.pathname.split('/').pop(), now = Date.now();
       if (op === 'sight') { SIGHTS.push({ ...q, at: q.at || now }); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); }
@@ -135,6 +135,21 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     await p.waitForURL(/\/app\/\?from=taxi/, { timeout: 8000 }).catch(() => {});
     const sp = await p.evaluate(() => { try { return (JSON.parse(localStorage.getItem('minnavi.taxi.spots') || '{}').mine || []); } catch (e) { return []; } });
     ok(sp.length >= 12 && sp.some(x => x[6] === 0), '開いてすぐ「地図」を押しても、乗車地が地図に渡っている（' + sp.length + '件）');
+    await c.close(); }
+  // 5) 全画面は右へのスワイプで閉じる。端からでなく、画面の真ん中から指を右へ動かしても（12/9 パールさん iPhone「スワイプで消えません」）
+  console.log('5) 全画面をスワイプで閉じる');
+  { const c = await ctx(b, () => data(), { hasTouch: true, isMobile: true }); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(2500);
+    const swipe = (x0, y0, x1, y1) => p.evaluate(([x0, y0, x1, y1]) => new Promise(res => { const el = document.elementFromPoint(x0, y0) || document.body;
+      const T = (x, y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y }); const ev = (k, x, y) => el.dispatchEvent(new TouchEvent(k, { bubbles: true, cancelable: true, touches: k === 'touchend' ? [] : [T(x, y)], changedTouches: [T(x, y)] }));
+      ev('touchstart', x0, y0); for (let i = 1; i <= 6; i++) ev('touchmove', x0 + (x1 - x0) * i / 6, y0 + (y1 - y0) * i / 6); ev('touchend', x1, y1); setTimeout(res, 900); }), [x0, y0, x1, y1]);
+    await p.evaluate(() => fbOpen('ホーム', null)); await p.waitForTimeout(300);
+    ok(await p.$('#fbOv') !== null, 'ご意見の画面が開く');
+    await swipe(200, 300, 205, 600); ok(await p.$('#fbOv') !== null, '縦に動かしただけでは閉じない');
+    await swipe(150, 400, 330, 410); ok(await p.$('#fbOv') === null, '画面の真ん中から右へスワイプすると閉じる');
+    await p.evaluate(() => fbOpen('ホーム', null)); await p.waitForTimeout(300); await swipe(8, 400, 200, 405); ok(await p.$('#fbOv') === null, '左の端から右へスワイプしても閉じる');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();
   console.log(fails.length ? '\n✗ ' + fails.length + '件 だめ' : '\n✓ 全部よし'); process.exit(fails.length ? 1 : 0); })();

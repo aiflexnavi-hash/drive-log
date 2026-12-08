@@ -4262,8 +4262,19 @@ function moveFlag(body){ const mm=/minnavi:\s*on(?:\s+(\d{4}-\d{2}-\d{2}))?/.exe
   addEventListener("popstate",()=>{ if(ignore>0){ ignore--; return; } const ov=st[st.length-1]; if(!ov) return;
     if(!ov.isConnected){ st.pop(); return; } const b=closeBtn(ov);
     if(b){ st.pop(); b.click(); if(ov.isConnected){ st.push(ov); try{ history.pushState({ov:st.length},""); }catch(e){} } } else { try{ history.pushState({ov:st.length},""); }catch(e){} } });
-  let sx=null, sy=0; addEventListener("touchstart",e=>{ const t=e.touches[0]; sx=st.length&&t.clientX<40?t.clientX:null; sy=t.clientY; },{passive:true});
-  addEventListener("touchend",e=>{ if(sx==null) return; const t=e.changedTouches[0], dx=t.clientX-sx, dy=Math.abs(t.clientY-sy); sx=null; if(dx>80&&dy<70) history.back(); },{passive:true});
+  /* 右へのスワイプで閉じる。端からでなくても、画面のどこからでも（12/9 パールさん iPhone「スワイプで消えません」：端40pxだけだった）。
+     指について画面が右へ動く。横に動かせる所（チップの列・地図・入力欄）から始めたときは何もしない */
+  let sx=null, sy=0, sdx=0, side=false, sov=null;
+  const hScroll=el=>{ for(let n=el;n&&n!==document.body;n=n.parentElement){ if(/^(INPUT|TEXTAREA|SELECT|CANVAS)$/.test(n.tagName)) return true; if(n.scrollWidth>n.clientWidth+4){ const o=getComputedStyle(n).overflowX; if(o==="auto"||o==="scroll") return true; } } return false; };
+  addEventListener("touchstart",e=>{ sx=null; if(!st.length||e.touches.length!==1) return; while(st.length&&!st[st.length-1].isConnected) st.pop(); sov=st[st.length-1]; if(!sov||!sov.contains(e.target)||hScroll(e.target)) return;
+    const t=e.touches[0]; sx=t.clientX; sy=t.clientY; sdx=0; side=false; sov.style.transition="none"; },{passive:true});
+  addEventListener("touchmove",e=>{ if(sx==null) return; const t=e.touches[0], mx=t.clientX-sx, my=t.clientY-sy;
+    if(!side){ if(Math.abs(my)>12&&Math.abs(my)>Math.abs(mx)){ sx=null; return; } if(mx>12) side=true; else return; }
+    sdx=Math.max(0,mx); sov.style.transform="translateX("+sdx+"px)"; },{passive:true});
+  const send=()=>{ if(sx==null) return; sx=null; const ov=sov; if(!ov) return; ov.style.transition="transform .18s"; 
+    if(side&&sdx>90){ ov.style.transform="translateX(100%)"; setTimeout(()=>{ history.back(); setTimeout(()=>{ if(ov.isConnected){ ov.style.transform=""; } },250); },160); }
+    else ov.style.transform=""; };
+  addEventListener("touchend",send,{passive:true}); addEventListener("touchcancel",send,{passive:true});
   // アプリ版：Android の「戻る」（端からのスワイプも）は、ここで受けて一番上の画面を閉じる（12/7 パールさん「スワイプで戻れない」）。
   // みんなびアプリの中で開いたとき、前のページの「戻る」の受け口が残って何も起きないことがあるので、このページで必ず受ける
   try{ const AP=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
