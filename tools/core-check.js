@@ -25,9 +25,14 @@ function data() { const docs = []; let u = 1;
   docs.push({ c: 'reports', i: 'settings', u: u++, d: { company: 'テスト交通' } });
   return docs; }
 const CROWD = { ok: true, people: 6, items: [{ lb: '新大阪駅', lat: 34.7335, lng: 135.5003, n: 9, avg: 2900, wait: 16, kd: '乗り場' }, { lb: '北区曽根崎', lat: 34.7005, lng: 135.5012, n: 4, avg: 1900 }] };
-const fails = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
+const fails = []; const SIGHTS = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
 async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo', geolocation: { latitude: 34.705, longitude: 135.50 }, permissions: ['geolocation'] });
-  await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url()); if (u.pathname.startsWith('/api/')) return r.fulfill({ contentType: 'application/json', body: '{}' });
+  await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url());
+    if (u.pathname.startsWith('/api/taxi/')) { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} const op = u.pathname.split('/').pop(), now = Date.now();
+      if (op === 'sight') { SIGHTS.push({ ...q, at: q.at || now }); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); }
+      if (op === 'near') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: SIGHTS.filter(x => x.dev !== q.dev && now - x.at < 20 * 60000 && Math.abs(x.lat - q.lat) < 0.03).map(x => ({ at: x.at, kind: x.kind, lat: x.lat, lng: x.lng, pl: x.pl || '' })) }) });
+      const devs = new Set(SIGHTS.map(x => x.dev)); return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ cells: devs.size >= 2 ? [{ lat: 34.7005, lng: 135.5012, people: devs.size, hail: SIGHTS.filter(x => x.kind === 'seen_hail').length, rank: 0, peopleMany: SIGHTS.filter(x => x.kind === 'people_many').length, taxiFew: 0, taxiMany: 0, others: null, pl: '北区曽根崎' }] : [] }) }); }
+    if (u.pathname.startsWith('/api/')) return r.fulfill({ contentType: 'application/json', body: '{}' });
     const f = path.join(ROOT, u.pathname.replace(/^\/driver\/app\/?/, '') || 'index.html'); return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: '' }); });
   await c.route('https://msearch.gsi.go.jp/**', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify([{ geometry: { coordinates: [135.50, 34.72] } }]) }));
   await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ status: 404, body: '' }));
@@ -66,6 +71,27 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     ok(await p.$('#taxiGate') === null, '引き継いだらタクシー画面が開く（確かめ済みが移る）');
     const n = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('docs2') || '{}')).filter(k => /^events\//.test(k)).length);
     ok(n >= 30, '押した記録が移る（' + n + '件）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
+  // 3) 空車中に見た様子：押したら近くの別の人に出る・みんなのまとめに出る（12/8 パールさん「手上げだってそう。周りの空車もそう」「人が多いとかさ」）
+  console.log('3) 手上げ客・人通りを押す → 近くの人に知らせ・みんなのまとめ');
+  { const c = await ctx(b, () => data()); const errs = [];
+    const mkp = async (dev) => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message));
+      await p.addInitScript(d => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify(d)); }, dev);
+      await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(3500); return p; };
+    const A = await mkp('aaaaaaaa11112222'); await A.evaluate(() => record('shift_start')); await A.waitForTimeout(800);
+    await A.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; }); await A.evaluate(() => record('seen_hail')); await A.evaluate(() => record('people_many')); await A.waitForTimeout(4000);
+    ok(SIGHTS.filter(x => x.kind === 'seen_hail').length >= 1, '「手上げ客を見た」がみんなの保存先に届く');
+    ok(SIGHTS.some(x => x.kind === 'people_many'), '「人通り 多い」も届く');
+    const B = await mkp('bbbbbbbb33334444'); await B.evaluate(() => record('shift_start')); await B.waitForTimeout(800);
+    await B.evaluate(async () => { S.pos = { lat: 34.705, lng: 135.50, acc: 10, at: Date.now() }; await sightPoll(true); });
+    const bt = await B.evaluate(() => { const x = document.getElementById('sightBox'); return x && !x.hidden ? x.innerText : ''; });
+    ok(/手上げ客/.test(bt), '近くの空車の人に「手上げ客」がいま出る');
+    if (process.env.SHOTS) { await B.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); const t = document.querySelector('#tabs button[data-v="rec"]'); if (t) t.click(); }); await B.waitForTimeout(600); await B.screenshot({ path: process.env.SHOTS + '/sight-now.png' }); }
+    await B.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; record('seen_hail'); }); await B.waitForTimeout(3500);
+    const st = await B.evaluate(async () => { const d = document.createElement('div'); document.body.append(d); CR = {}; crowdSec(d, { lat: 34.705, lng: 135.50 }, '平日'); await new Promise(r => setTimeout(r, 2500)); return d.innerText; });
+    if (process.env.SHOTS) { await B.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); const d = [...document.querySelectorAll('div')].filter(x => /空車で見た様子/.test(x.innerText) && /手上げ/.test(x.innerText)).sort((a, b) => a.innerText.length - b.innerText.length)[0]; if (d) { d.style.cssText += ';position:fixed;top:120px;left:8px;right:8px;z-index:9999;background:var(--panel);padding:12px;border-radius:12px'; } }); await B.waitForTimeout(400); await B.screenshot({ path: process.env.SHOTS + '/sight-sum.png' }); }
+    ok(/空車で見た様子[\s\S]*手上げ/.test(st), 'みんなのまとめに「この時間に空車で見た様子（手上げ）」が出る');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();
