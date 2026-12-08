@@ -3612,7 +3612,10 @@ async function termListOpen(){
   draw(); }
 // 「そこへ行く」：みんなびに行き先（名前＋地図の場所）を渡す。みんなびの共有の入口（share_text）を使う
 // 場所が分からない（日報の乗車地の名前だけ）ときは名前だけ渡す。みんなびが名前で候補を出す
-function goUrl(name,lat,lng){ const ll=lat!=null&&lng!=null&&isFinite(lat)&&isFinite(lng); return (txIn()?"/app/?from=taxi&share_text=":"https://minnavi.net/app/?from=driverapp&share_text=")+encodeURIComponent(name+(ll?"\nhttps://www.google.com/maps/search/?api=1&query="+(+lat).toFixed(5)+","+(+lng).toFixed(5):"")); }
+function goUrl(name,lat,lng){ const ll=lat!=null&&lng!=null&&isFinite(lat)&&isFinite(lng);
+  // みんなびの中では、行き先に入れず地図でその場所を見せる（12/8 パールさん「見るでみると目的地として入ってしまうので見づらい」）
+  if(txIn()&&ll) return "/app/?from=taxi&look="+(+lat).toFixed(5)+","+(+lng).toFixed(5)+"&name="+encodeURIComponent(String(name||"").slice(0,60));
+  return (txIn()?"/app/?from=taxi&share_text=":"https://minnavi.net/app/?from=driverapp&share_text=")+encodeURIComponent(name+(ll?"\nhttps://www.google.com/maps/search/?api=1&query="+(+lat).toFixed(5)+","+(+lng).toFixed(5):"")); }
 // 答えに出した場所ごとの「〇〇へ行く」（小さめのリンクを横に並べる）
 function goChips(list){ const d=document.createElement("div"); d.style.cssText="display:flex;flex-wrap:wrap;gap:6px 14px;margin:2px 0 6px";
   list.forEach(x=>{ const a=goLink(x.name,x.lat,x.lng); a.textContent="🗺️ "+String(x.name).replace(/駅$/,"")+"を見る"; a.style.cssText="font-size:16px;font-weight:700"; d.append(a); }); return d; }

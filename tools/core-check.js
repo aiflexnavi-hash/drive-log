@@ -64,7 +64,7 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     ok(/記録から見つかった乗り場（ルールはまだ）/.test(rl) && /ここのルールを書く/.test(rl), '集めた乗り場が「乗り場ルール」に出て、ルールを書ける');
     ok(!/時刻表を足す/.test(all), '「時刻表を足す」はホームに出さない（12/8）');
     const gl = await p.evaluate(() => [...document.querySelectorAll('a')].filter(a => /を見る$|見る$/.test(a.textContent)).map(a => [a.getAttribute('href'), a.target]));
-    ok(gl.length && gl.every(([h, t]) => /^\/app\/\?from=taxi&share_text=/.test(h) && t !== '_blank'), '「〇〇を見る」はみんなびの地図をこの画面のまま開く（タクシーの画面に戻されない）（' + gl.length + '件）');
+    ok(gl.length && gl.every(([h, t]) => /^\/app\/\?from=taxi&look=[0-9.]+,[0-9.]+&name=/.test(h) && t !== '_blank'), '「〇〇を見る」はみんなびの地図をこの画面のまま開く（タクシーの画面に戻されない・行き先に入れず地図で見せる）（' + gl.length + '件）');
     const sh = await p.evaluate(() => JSON.parse(localStorage.getItem('minnavi.taxi.stands') || 'null'));
     ok(sh && sh.auto && sh.auto.length >= 1, 'みんなびの地図用に乗り場が書かれる（' + (sh && sh.auto ? sh.auto.length : 0) + 'か所）');
     await p.goto('https://minnavi.net/driver/app/?rule=' + encodeURIComponent(JSON.stringify({ name: '地図で選んだ乗り場', lat: 34.71, lng: 135.49 }))); await p.clock.runFor(8000); await p.waitForTimeout(800);
