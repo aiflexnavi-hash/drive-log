@@ -2296,20 +2296,33 @@ async function nipMonth(doc,box){ if(!box||!doc.date) return; const p=period(doc
 /* ---------- 自分の記録だけで出す「稼げる時間帯・曜日・乗車地」 ---------- */
 /* ---------- いまの答え（粘る？帰る？・どこ行く？・乗り場の回転。自分の記録だけ、AIなし） ---------- */
 const MD={at:0,p:null,v:null};
-function geoCache(){ try{ return JSON.parse(localStorage.getItem("geoCache")||"{}"); }catch(e){ return {}; } }
+// 地名だけの乗車地は、同じ名前の町が全国にある（中央区・北区・本町など）。自分がふだん走る辺りから60km以内の候補だけを使う
+// （12/8 パールさん「自分以外の乗車位置でてる」：札幌・東京・新潟に点が出ていた。前は全国の1件目をそのまま使っていた）
+const GEO_KM=60; let GEO_HOME=null;
+function geoCache(){ try{ return JSON.parse(localStorage.getItem("geoCache2")||"{}"); }catch(e){ return {}; } }
+function geoHomeFrom(evs){ const ps=(evs||[]).filter(e=>e.lat!=null&&e.lng!=null&&(e.type==="pickup"||e.type==="dropoff"||e.type==="shift_start")).map(e=>[+e.lat,+e.lng]);
+  if(ps.length){ const med=a=>{ const b=a.slice().sort((x,y)=>x-y); return b[Math.floor(b.length/2)]; }; return [med(ps.map(x=>x[0])),med(ps.map(x=>x[1]))]; }
+  try{ const d=JSON.parse(localStorage.getItem("depot")||"null"); if(d&&d.lat!=null) return [+d.lat,+d.lng]; }catch(e){}
+  if(S.pos) return [S.pos.lat,S.pos.lng]; return null; }
+const geoFar=(lat,lng)=>!!GEO_HOME&&kmBetween(GEO_HOME[0],GEO_HOME[1],lat,lng)>GEO_KM;
 let GEO_BUSY=false;
 async function geoQueue(names){ if(GEO_BUSY||!names.length) return; GEO_BUSY=true; const gc=geoCache(); let n=0;
   try{ for(const k of names.slice(0,25)){ if(gc[k]!==undefined) continue;
-      try{ const r=await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(k)); const j=await r.json(); const h=(Array.isArray(j)?j:[])[0];
-        gc[k]=h&&h.geometry?[+h.geometry.coordinates[1],+h.geometry.coordinates[0]]:0; n++; }catch(e){ break; }
+      try{ const r=await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(k)); const j=await r.json(); const hs=(Array.isArray(j)?j:[]).filter(h=>h&&h.geometry).map(h=>[+h.geometry.coordinates[1],+h.geometry.coordinates[0]]);
+        const ok=GEO_HOME?hs.filter(c=>!geoFar(c[0],c[1])).sort((a,b)=>kmBetween(GEO_HOME[0],GEO_HOME[1],a[0],a[1])-kmBetween(GEO_HOME[0],GEO_HOME[1],b[0],b[1])):hs;
+        gc[k]=ok[0]||0; n++; }catch(e){ break; }
       await new Promise(ok=>setTimeout(ok,300)); }
-    try{ localStorage.setItem("geoCache",JSON.stringify(gc)); }catch(e){}
+    try{ localStorage.setItem("geoCache2",JSON.stringify(gc)); localStorage.removeItem("geoCache"); }catch(e){}
     if(n){ MD.at=0; geoSaveReports(gc); } }
   finally{ GEO_BUSY=false; } }
 // 位置が分かった日報の乗車は、日報の記録にも位置を書き足す（みんなの記録の「おおよその場所」に使う）
 async function geoSaveReports(gc){ if(!S.db) return; try{ const q=await S.db.collection("reports").get();
-  for(const d of q.docs){ if(d.id==="settings") continue; const x=d.data(); if(!Array.isArray(x.rides)||!x.rides.some(r=>r.from&&r.lat==null)) continue; let ch=false;
-    const rides=x.rides.map(r=>{ const v=r.from&&gc[String(r.from).trim()]; if(r.lat==null&&Array.isArray(v)){ ch=true; return {...r,lat:v[0],lng:v[1],rough:true}; } return r; });
+  for(const d of q.docs){ if(d.id==="settings") continue; const x=d.data(); const bad=r=>r.from&&(r.lat==null||(r.rough&&geoFar(r.lat,r.lng)));
+    if(!Array.isArray(x.rides)||!x.rides.some(bad)) continue; let ch=false;
+    // 前に遠くの同じ名前の町を当てていたもの（rough）も、ここで直す。近くに候補がなければ位置を外す
+    const rides=x.rides.map(r=>{ if(!bad(r)) return r; const v=gc[String(r.from).trim()];
+      if(Array.isArray(v)){ ch=true; return {...r,lat:v[0],lng:v[1],rough:true}; }
+      if(r.lat!=null&&v===0){ ch=true; const y={...r}; delete y.lat; delete y.lng; delete y.rough; return y; } return r; });
     if(ch) await S.db.collection("reports").doc(d.id).update({rides}); } }catch(e){} }
 function myData(force){
   if(!S.db) return Promise.resolve({duty:[],rides:[],rings:[]});
@@ -2336,8 +2349,9 @@ function myData(force){
       if(e.type==="dropoff"&&Number(e.amount)>0){ rs.push({t:on?on.at:e.at,fare:Number(e.amount),from:on&&on.place||null,kind:on&&on.kind||null,app:on&&on.app||null,pay:e.pay||null,date,wait:on?on._w:null,ride:on?(e.at-on.at)/60000:null,lat:on&&on.lat!=null?on.lat:null,lng:on&&on.lng!=null?on.lng:null}); on=null; } });
     if(!rs.length) return; duty.push({st:sh.start,en:sh.end,date}); rides.push(...rs); });
   // 日報の乗車地（地名だけ）に、おおよその位置を付ける（国土地理院の地名検索。地名ごとに1回だけ調べて覚える。丁目くらいの粗さ）
+  GEO_HOME=geoHomeFrom(evs)||GEO_HOME;
   const gc=geoCache(); const want=new Set();
-  rides.forEach(r=>{ if(r.lat!=null||!r.from) return; const k=String(r.from).trim(), v=gc[k]; if(Array.isArray(v)){ r.lat=v[0]; r.lng=v[1]; r.rough=true; } else if(v!==0) want.add(k); });
+  rides.forEach(r=>{ if(r.rough&&r.lat!=null&&geoFar(r.lat,r.lng)){ r.lat=null; r.lng=null; } if(r.lat!=null||!r.from) return; const k=String(r.from).trim(), v=gc[k]; if(Array.isArray(v)){ r.lat=v[0]; r.lng=v[1]; r.rough=true; } else if(v!==0) want.add(k); });
   if(want.size) geoQueue([...want]);
   MD.v={duty,rides,rings}; MD.at=Date.now(); MD.p=null; return MD.v; })();
   return MD.p.catch(e=>{ MD.p=null; return {duty:[],rides:[],rings:[]}; });
