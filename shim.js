@@ -254,7 +254,8 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     const xy=new Uint8Array(64); xy.set(ub64(j.x),0); xy.set(ub64(j.y),32);
     mnK={priv,x:j.x,y:j.y,aid:b64u(await crypto.subtle.digest("SHA-256",xy)).slice(0,22)}; return mnK; }
   async function mnSign(str){ const k=await mnKey(); return b64u(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},k.priv,new TextEncoder().encode(str))); }
-  function mnRet(){ if(NATIVE) return "drivelog://link"; const u=location.origin+location.pathname; return u.indexOf("https://aiflexnavi-hash.github.io/drive-log/")===0?u:null; }
+  const MN_HOST=/(^|\.)minnavi\.net$/.test(location.hostname);   // みんなびの中（minnavi.net/driver/app/）で開いている
+  function mnRet(){ if(MN_HOST) return location.origin+"/driver/app/"; if(NATIVE) return "drivelog://link"; const u=location.origin+location.pathname; return u.indexOf("https://aiflexnavi-hash.github.io/drive-log/")===0?u:null; }
   async function mnLinkUrl(){ const k=await mnKey(), ret=mnRet(); if(!ret) return null; const ts=Date.now(), n=rnd(20), pub=k.x+"."+k.y;
     const sig=await mnSign("minnavi-applink:v1:drivelog:"+pub+":"+ts+":"+n+":"+ret);
     return MNH+"/link/?app=drivelog&pub="+encodeURIComponent(pub)+"&ts="+ts+"&n="+n+"&sig="+sig+"&ret="+encodeURIComponent(ret); }
@@ -283,6 +284,16 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") mnPoll(); });
   // つながっている端末は、1日1回、保存先にも伝え直す（つながりを外した場合も反映）
   setTimeout(()=>{ if(LS.get("mnId",null)&&LS.get("mnGasDay","")!==new Date().toISOString().slice(0,10)) mnTellGas().then(j=>{ if(j&&j.linked===false){ LS.set("mnId",null); mnRefresh(); } }).catch(()=>{}); },8000);
+  // みんなびの中では、同じ端末のみんなびID（/app/ と同じ minnavi.key）でそのままつなぐ。押す操作もパスキーも要らない（12/8 パールさん「みんなびなのにID接続って？」）
+  async function mnAutoLocal(){ if(!MN_HOST||LS.get("mnId",null)) return; let j=null; try{ j=JSON.parse(localStorage.getItem("minnavi.key")||"null"); }catch(e){} if(!j||!j.d) return;
+    const k=await mnKey(), ret=mnRet(), ts=Date.now(), n=rnd(20), pub=k.x+"."+k.y;
+    const asig=await mnSign("minnavi-applink:v1:drivelog:"+pub+":"+ts+":"+n+":"+ret);
+    const ik=await crypto.subtle.importKey("jwk",{kty:"EC",crv:"P-256",d:j.d,x:j.x,y:j.y,ext:true},{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+    const msg=JSON.stringify({ts:Date.now(),n:rnd(16),t:"applink",app:"drivelog",apub:pub,ats:ts,an:n,asig,ret,local:1});
+    const sig=b64u(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},ik,new TextEncoder().encode(msg)));
+    const r=await fetch("/api/applink",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pub:{x:j.x,y:j.y},msg,sig})}).then(x=>x.json()).catch(()=>null);
+    if(r&&r.mid) await mnDone(await mnCheck({})); }
+  if(MN_HOST) setTimeout(()=>{ mnAutoLocal().catch(()=>{}); },1500);
   window.MinnaviId={ get:()=>LS.get("mnId",null) };
   function mnMount(wrap){
     const box=document.createElement("details"); box.style.cssText="margin-top:8px;font-size:17px";
@@ -335,9 +346,9 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     const wrap=document.querySelector(".wrap");
     if(wrap){
       // マイページ（12/3 パールさん：みんなび本体と同じ形。右上の丸から開く。本体の並び：上の札（ID）→ 塊1（記録と答え）→ 塊2（つながり・データ・ご意見）→ 下（テスト版・規約））
-      const ov=document.createElement("div"); ov.id="myPg"; ov.hidden=true; ov.style.cssText="position:fixed;inset:0;z-index:4500;background:var(--bg);overflow:auto;padding:12px 16px 40px;padding-top:calc(12px + var(--sat,0px))";
+      const ov=document.createElement("div"); ov.id="myPg"; ov.hidden=true; ov.style.cssText="position:fixed;inset:0;z-index:4500;background:var(--bg);overflow:auto;padding:12px 16px 40px;padding-top:calc(12px + max(var(--sat,0px),env(safe-area-inset-top,0px)))";
       const top=document.createElement("div"); top.style.cssText="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px";
-      const tt=document.createElement("div"); tt.textContent="マイページ"; tt.style.cssText="font-size:20px;font-weight:700";
+      const tt=document.createElement("div"); tt.textContent=MN_HOST?"タクシーの設定":"マイページ"; tt.style.cssText="font-size:20px;font-weight:700";
       const cx=document.createElement("button"); cx.type="button"; cx.className="ghost"; cx.textContent="✕"; cx.setAttribute("aria-label","閉じる"); cx.style.cssText="width:48px;min-height:48px;font-size:22px;padding:0;border-radius:50%"; cx.addEventListener("click",()=>{ ov.hidden=true; });
       top.append(tt,cx);
       const blk=()=>{ const b=document.createElement("div"); b.style.cssText="background:var(--card,#1a2026);border:1px solid var(--line);border-radius:16px;padding:4px 14px;margin-top:12px"; return b; };
@@ -352,7 +363,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       ci.append(cid,cnt); cr.append(bigAv,ci);
       const PGID=document.createElement("div"); PGID.style.cssText="margin-top:6px";   // みんなびIDとつなぐ
       card.append(cr,PGID);
-      const cardDraw=()=>{ const id=LS.get("mnId",null); bigAv.textContent=avTxt(); cid.textContent=id?"みんなびID "+String(id.mid).slice(0,6).toUpperCase():"みんなびID：まだつないでいません";
+      const cardDraw=()=>{ const id=LS.get("mnId",null); bigAv.textContent=avTxt(); cid.textContent=id?"みんなびID "+String(id.mid).slice(0,6).toUpperCase()+(MN_HOST?"（みんなびと同じ）":""):MN_HOST?"みんなびID：つないでいます…":"みんなびID：まだつないでいません";
         const sh=new Set(), rp=new Set(); Object.values(store).forEach(x=>{ if(!x||!x.d) return; if(x.c==="events"&&x.d.shift) sh.add(x.d.shift); if(x.c==="reports"&&x.i!=="settings"&&x.d.date) rp.add(x.d.shift||x.i); });
         rp.forEach(v=>sh.add(v)); cnt.textContent="これまでの乗務 "+sh.size+"回（日報を含む）"; };
       const row=(label,sub,fn,href)=>{ const r=document.createElement(href?"a":"button"); if(href){ r.href=href; r.target="_blank"; r.rel="noopener"; } else r.type="button";
@@ -363,21 +374,24 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       if(typeof window.setupOpen==="function") LIST.append(row("設定","会社・締め日・歩合・出番・目標",()=>window.setupOpen(false)));
       if(typeof window.rulesListOpen==="function") LIST.append(row("乗り場ルール・ライブカメラ","見る・書く",()=>window.rulesListOpen()));
       const B2=blk();   // 塊2：つながり・データ・ご意見
-      B2.append(row("接続済みのアプリ","みんなび（寄り道と、得な所だけ高速）を開く",null,"https://minnavi.net/app/?from=driverapp_my"));
+      if(!MN_HOST) B2.append(row("接続済みのアプリ","みんなび（寄り道と、得な所だけ高速）を開く",null,"https://minnavi.net/app/?from=driverapp_my"));
       const dh=document.createElement("div"); dh.textContent="データとプライバシー"; dh.style.cssText="font-size:18px;padding:14px 2px 2px";
       const PG=document.createElement("div"); PG.style.cssText="border-bottom:1px solid var(--line);padding-bottom:8px";   // 引き継ぎ・バックアップ
       B2.append(dh,PG);
-      if(typeof window.fbOpen==="function") B2.append(row("おかしい所・ご意見","気づいたことを送る",()=>window.fbOpen("マイページ")));
+      if(typeof window.fbOpen==="function"&&!MN_HOST) B2.append(row("おかしい所・ご意見","気づいたことを送る",()=>window.fbOpen("マイページ")));
       const LEGAL=document.createElement("div"); LEGAL.style.cssText="margin-top:16px";
       const tag=document.createElement("div"); tag.textContent="テスト版・特許出願中"; tag.style.cssText="display:inline-block;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted)";
       const note=document.createElement("p"); note.className="note"; note.style.fontSize="14px"; note.textContent="運転中は操作しないでください。答えは記録からの目安で、売上を約束するものではありません。";
       LEGAL.append(tag,note,row("プライバシーポリシー","",null,"https://aiflexnavi-hash.github.io/drive-log/privacy.html"));
+      // みんなびの中では、ID の札はみんなびのマイページにある。ここは「タクシーの設定」だけ（12/8 パールさん「みんなびマイページとの差がある。本来同じもの」）
+      if(MN_HOST){ card.style.display="none"; tag.style.display="none"; }
       ov.append(top,card,LIST,B2,LEGAL); document.body.append(ov);
       // 右上の丸（本体と同じ：直径40px・青い枠）
       const me=document.createElement("button"); me.type="button"; me.id="myBtn"; me.setAttribute("aria-label","マイページ");
       me.style.cssText="position:absolute;top:2px;right:0;width:40px;height:40px;min-height:40px;max-height:40px;border-radius:50%;border:2px solid #1a73e8;background:#eaf2ff;color:#1a73e8;font-weight:800;font-size:15px;padding:0;display:flex;align-items:center;justify-content:center";
       const meTxt=()=>{ me.textContent=avTxt(); cardDraw(); };
-      meTxt(); mnUi.add(meTxt); me.addEventListener("click",()=>{ cardDraw(); ov.hidden=false; ov.scrollTop=0; });
+      meTxt(); mnUi.add(meTxt); me.addEventListener("click",()=>{ if(MN_HOST){ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi#me"; return; } cardDraw(); ov.hidden=false; ov.scrollTop=0; });
+      if(MN_HOST&&location.hash==="#taxiset"){ history.replaceState(null,"",location.pathname+location.search); setTimeout(()=>{ cardDraw(); ov.hidden=false; },300); }
       if(head){ head.style.position="relative"; head.style.paddingRight="52px"; head.append(me); }
       window.myPageOpen=()=>{ ov.hidden=false; };
       const box=document.createElement("details"); box.style.cssText="margin-top:8px;font-size:17px";
@@ -418,9 +432,9 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
           if(!armed){ armed=true; he.textContent="この端末の記録も、そのコードの記録にまとめます。よければもう一度押してください。"; go.textContent="まとめて使う（もう一度押す）"; return; }
           LS.set("devPrev",DEV); LS.set("dev",c); if(!TESTER) LS.set("cfg",null); queue=Object.keys(store); save(); location.reload(); });
         if(TESTER) hk.append(hs,hp,hc,cp,hl,hi,go,he); else hk.append(hs,hl,hi,go,he); PG.append(hk); }
-      try{ if(window.crypto&&crypto.subtle) mnMount(PGID); }catch(e){}
+      try{ if(window.crypto&&crypto.subtle&&!MN_HOST) mnMount(PGID); }catch(e){}
       if(TESTER&&window.TesterUI) window.TesterUI.mount(wrap,{write,store,DEV});
-      { const v=document.createElement("div"); v.className="note"; v.style.cssText="font-size:15px;margin-top:12px;text-align:center"; const C=window.APP_CFG||{}; v.textContent=NATIVE?"アプリの版："+(C.ver||"?"):"ブラウザ版（いつも最新）"; PG.append(v); }
+      { const v=document.createElement("div"); v.className="note"; v.style.cssText="font-size:15px;margin-top:12px;text-align:center"; const C=window.APP_CFG||{}; v.textContent=NATIVE?"アプリの版："+(C.ver||"?"):"ブラウザ版（いつも最新）"; if(!MN_HOST) PG.append(v); }
       // リンクだけで開いた人：記録はこのスマホ（ブラウザ）の中だけに保存して使ってもらう
       if(!API&&!TESTER&&!LS.get("localOk",false)){ const w=document.createElement("div"); w.className="note"; w.style.cssText="font-size:17px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px";
         w.textContent="お試し版です。記録はこのスマホの中だけに保存されます（地名を出すため、位置だけを国土地理院に問い合わせます。だれの記録かは送りません）。ブラウザの「ホーム画面に追加」で開くと消えにくくなります。ときどき下の「記録のバックアップ」で保存してください。";

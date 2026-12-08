@@ -148,7 +148,6 @@ body:not([data-v="rec"]) .yentip{display:none}
     <details id="myStats" style="margin:6px 0 12px"><summary style="font-size:19px;min-height:44px;display:flex;align-items:center;cursor:pointer">自分の稼げる時間帯・曜日・乗車地</summary><div id="myStatsBody"></div></details>
     <details id="myMap" style="margin:6px 0 12px"><summary style="font-size:19px;min-height:44px;display:flex;align-items:center;cursor:pointer">自分の乗車地の地図</summary><div id="myMapBody"></div></details>
     <details id="rankBox" style="margin:6px 0 12px"><summary style="font-size:19px;min-height:44px;display:flex;align-items:center;cursor:pointer">ランキング（参加は自由）</summary><div id="rankIn"></div></details>
-    <button class="ghost" type="button" data-free="1" style="width:100%;margin-top:16px" onclick="fbOpen('分析')">ご意見・ダメ出しを送る</button>
   </div>
 
   <div class="view" id="vRec">
@@ -191,7 +190,6 @@ body:not([data-v="rec"]) .yentip{display:none}
     <button class="ghost" id="nipBtn" type="button">撮ってある写真から選ぶ</button>
     <div id="nipOut"></div>
   </section>
-    <button class="ghost" type="button" data-free="1" style="width:100%;margin-top:16px" onclick="fbOpen('入庫・日報')">ご意見・ダメ出しを送る</button>
   </div>
 
   <div class="view" id="vRec2">
@@ -1541,10 +1539,10 @@ async function homeRender(){
     if(!(G.set&&G.set.refBy)){ const e=btn("紹介してもらった人：コードを入れる","ghost",refEnter); e.dataset.free="1"; e.style.cssText="width:100%;margin-top:8px"; c.append(e); }
     box.append(c); }
   // みんなび本体（ふだんの移動のナビ・テスト版）への入り口（12/1 パールさん）
-  { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","みんなび（テスト版）"), mk("div","font-size:15px;line-height:1.5","休みの日の移動に。行き先と着きたい時間を入れると、時間に余裕があれば寄り道を1つだけ提案します。このアプリと同じ作り手です。","note"));
+  if(!txIn()){ const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","みんなび（テスト版）"), mk("div","font-size:15px;line-height:1.5","休みの日の移動に。行き先と着きたい時間を入れると、時間に余裕があれば寄り道を1つだけ提案します。このアプリと同じ作り手です。","note"));
     const a=document.createElement("a"); a.href="https://minnavi.net/app/?from=driverapp"; a.target="_blank"; a.rel="noopener"; a.textContent="みんなびを開く"; a.style.cssText="display:block;margin-top:8px;font-size:18px;font-weight:700";
     a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("minnavi_link"); }catch(e){} }); c.append(a); box.append(c); }
-  { const fb=btn("ご意見・ダメ出しを送る","ghost",()=>fbOpen("ホーム")); fb.dataset.free="1"; fb.style.cssText="width:100%;margin-top:12px"; box.append(fb); }
+  // ご意見は右の 💬 から（同じ働きのボタンを2つ並べない。12/8）
   try{ if(TESTER_OPEN&&APK_ANDROID){ box.append(mk("div","margin:14px 0 0;font-size:13px;color:var(--muted);text-align:center;line-height:1.5",TESTER_PERK)); const a=mk("a","display:block;margin:4px 0 4px;font-size:15px;color:var(--muted);text-align:center","Google Play の先行版テスターに申し込む"); a.href="https://forms.gle/Gdc7jviyFQwvio367"; a.target="_blank"; a.rel="noopener"; a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("tester_link"); }catch(e){} }); box.append(a); } }catch(e){}
 }
 // カレンダーの日から、その日の日報（合計だけ）を手で入れる・直す
