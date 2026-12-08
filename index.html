@@ -1278,7 +1278,7 @@ async function dayData(){
   const kmLater=[];
   const days={}, add=(k,o)=>{ (days[k]=days[k]||[]).push(o); }, have=new Set(reps.map(r=>r.id));
   reps.forEach(r=>{ if(!r.date) return; const t=r.total!=null?Number(r.total)||0:(r.rides||[]).reduce((a,x)=>a+(Number(x.fare)||0),0);
-    add(r.date,{id:r.id,km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||null,start:r.start||null,end:r.end||null,rep:true}); });
+    add(r.date,{id:r.id,km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||null,start:r.start||null,end:r.end||null,rep:true,at:Number(r.at)||0}); });
   shifts.forEach(sh=>{ if(!sh.start||have.has(sh.id)) return; const my=evs.filter(e=>e.shift===sh.id), rd=my.filter(e=>e.type==="dropoff");
     const t=rd.reduce((a,e)=>a+(Number(e.amount)||0),0), fee=my.filter(e=>e.type==="dispatch_cancel").reduce((a,e)=>a+(Number(e.fee)||0),0)+rd.reduce((a,e)=>a+(Number(e.tip)||0),0);
     const odo=(sh.odoStart!=null&&sh.odoEnd!=null&&sh.odoEnd>sh.odoStart)?sh.odoEnd-sh.odoStart:null;
@@ -1287,10 +1287,21 @@ async function dayData(){
   // 同じ乗務の「日報」と「アプリの記録」は1回だけ数える（12/6 パールさん「二重計上？」）。日報の id が乗務と違うとき（写真から読んだ日報など）も、
   // 同じ日で出庫の時刻が90分以内、または営収が同じなら同じ乗務とみなし、アプリの記録は合計から外して、その日の中身にだけ並べる
   V.dups={}; const hm2m=t=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return m?Number(m[1])*60+Number(m[2]):null; };
-  Object.keys(days).forEach(k=>{ const R=days[k].filter(x=>x.rep); if(!R.length) return;
+  /* 夜をまたぐ乗務は、日報の日付とアプリの出庫日が1日ずれることがある（12/9 パールさん「1日分しか働いてないのに2日分」）。前後1日まで見る。時刻は日付つきで比べる */
+  const dOff=(k,n)=>{ const d=new Date(k+"T12:00:00"); d.setDate(d.getDate()+n); return ymd(d); };
+  const repsNear=k=>[-1,0,1].flatMap(n=>{ const kk=dOff(k,n); return (days[kk]||[]).filter(x=>x.rep).map(r=>({r,k:kk})); });
+  /* 同じ乗務の日報が2枚（日付だけ違う）：営収と乗車回数が同じで前後1日なら、あとから入れた方だけ残す */
+  Object.keys(days).sort().forEach(k=>{ (days[k]||[]).filter(x=>x.rep).forEach(x=>{ if(!(x.inc>0)) return;
+    const tw=repsNear(k).find(o=>o.r!==x&&o.r.inc===x.inc&&o.r.rides===x.rides&&!o.r._gone);
+    if(tw){ const drop=(tw.r.at||0)>(x.at||0)?{r:x,k}:tw; drop.r._gone=true; days[drop.k]=days[drop.k].filter(y=>y!==drop.r); } }); });
+  /* アプリの記録と日報：同じ日の日報があればそれと（今までどおり）。その日に日報が無いときだけ、前後1日の日報のうち、その日にアプリの記録が無いものと比べる（毎日同じ時刻に出る人の別の日を消さないため） */
+  const appOn=kk=>(days[kk]||[]).some(y=>!y.rep&&!y.live);
+  Object.keys(days).forEach(k=>{ if(!repsNear(k).length) return; const own=(days[k]||[]).filter(x=>x.rep);
+    const C=own.length?own.map(r=>({r,k})):[-1,1].flatMap(n=>{ const kk=dOff(k,n); return appOn(kk)?[]:(days[kk]||[]).filter(x=>x.rep).map(r=>({r,k:kk})); });
     days[k]=days[k].filter(x=>{ if(x.rep||x.live) return true; const a=hm2m(x.start);
-      const same=R.some(r=>{ const b=hm2m(r.start); const near=a!=null&&b!=null&&Math.min(Math.abs(a-b),1440-Math.abs(a-b))<=90; return near||(x.inc>0&&r.inc===x.inc); });
-      if(same) (V.dups[k]=V.dups[k]||[]).push(x); return !same; }); });
+      const hit=C.find(({r})=>{ const b=hm2m(r.start); const near=a!=null&&b!=null&&Math.min(Math.abs(a-b),1440-Math.abs(a-b))<=90; return near||(x.inc>0&&r.inc===x.inc); });
+      if(hit) (V.dups[hit.k]=V.dups[hit.k]||[]).push(x); return !hit; }); });
+  Object.keys(days).forEach(k=>{ if(!days[k].length) delete days[k]; });
   V.data=days; V.dataAt=Date.now();
   // 走行距離：メーターが入っていればメーター、なければアプリの位置から出した目安を乗務に1回だけ保存しておく
   if(kmLater.length&&!V.kmBusy){ V.kmBusy=true; (async()=>{ let any=false; for(const id of kmLater.slice(0,5)){ try{ const k=await trackKm(id); await S.db.collection("shifts").doc(id).update({kmApp:Math.round(k.km*10)/10,kmHiredApp:Math.round(k.hk*10)/10}); any=true; }catch(e){} } V.kmBusy=false; if(any){ V.dataAt=0; viewRefresh(); } })(); }

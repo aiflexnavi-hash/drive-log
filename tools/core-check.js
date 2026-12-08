@@ -22,6 +22,12 @@ function data() { const docs = []; let u = 1;
     ev(6, { type: 'shift_end', at: st + 7 * 3600000 });
     docs.push({ c: 'reports', i: id, u: u++, d: { date, start: '19:00', end: '02:00', total: 5000, count: 2, verified: 'photo', rides: [{ on: '20:31', fare: 3200, from: '淀川区西中島' }, { on: '21:01', fare: 1800, from: '北区曽根崎' }] } });
   }
+  // 夜をまたぐ乗務：アプリの記録は出庫日、写真の日報は次の日の日付（12/9 パールさん「1日分しか働いてないのに2日分」）
+  { const st = new Date(new Date(NOW - 2 * DAY + 9 * 3600000).toISOString().slice(0, 10) + 'T22:00:00+09:00').getTime(), nd = new Date(st + DAY + 9 * 3600000).toISOString().slice(0, 10);
+    docs.push({ c: 'shifts', i: 'shN', u: u++, d: { start: st, end: st + 9 * 3600000 } });
+    docs.push({ c: 'events', i: 'shN-1', u: u++, d: { shift: 'shN', type: 'pickup', kind: '手上げ', place: '北区曽根崎', at: st + 60 * M, lat: 34.7005, lng: 135.5012 } });
+    docs.push({ c: 'events', i: 'shN-2', u: u++, d: { shift: 'shN', type: 'dropoff', amount: 49860, at: st + 90 * M } });
+    docs.push({ c: 'reports', i: 'ocrN', u: u++, d: { date: nd, start: '22:00', end: '07:00', total: 49860, count: 1, verified: 'photo-device', at: NOW - DAY, rides: [{ on: '23:00', fare: 49860, from: '北区曽根崎' }] } }); }
   docs.push({ c: 'reports', i: 'settings', u: u++, d: { company: 'テスト交通' } });
   return docs; }
 const CROWD = { ok: true, people: 6, items: [{ lb: '新大阪駅', lat: 34.7335, lng: 135.5003, n: 9, avg: 2900, wait: 16, kd: '乗り場' }, { lb: '北区曽根崎', lat: 34.7005, lng: 135.5012, n: 4, avg: 1900 }] };
@@ -65,6 +71,8 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     const rl = await p.evaluate(async () => { rulesListOpen(); await new Promise(r => setTimeout(r, 500)); const t = document.body.innerText; [...document.querySelectorAll('button')].filter(b => b.textContent === '閉じる').forEach(b => b.click()); return t; });
     ok(/記録から見つかった乗り場（ルールはまだ）/.test(rl) && /ここのルールを書く/.test(rl), '集めた乗り場が「乗り場ルール」に出て、ルールを書ける');
     ok(!/時刻表を足す/.test(all), '「時刻表を足す」はホームに出さない（12/8）');
+    const nN = await p.evaluate(async () => { const d = await dayData(); return Object.values(d).flat().filter(x => x.inc === 49860).length; });
+    ok(nN === 1, '夜をまたぐ乗務を、日報（次の日の日付）とアプリの記録で二重に数えない（' + nN + '件）');
     const gl = await p.evaluate(() => [...document.querySelectorAll('a')].filter(a => /を見る$|見る$/.test(a.textContent)).map(a => [a.getAttribute('href'), a.target]));
     ok(gl.length && gl.every(([h, t]) => /^\/app\/\?from=taxi&look=[0-9.]+,[0-9.]+&name=/.test(h) && t !== '_blank'), '「〇〇を見る」はみんなびの地図をこの画面のまま開く（タクシーの画面に戻されない・行き先に入れず地図で見せる）（' + gl.length + '件）');
     const sh = await p.evaluate(() => JSON.parse(localStorage.getItem('minnavi.taxi.stands') || 'null'));
