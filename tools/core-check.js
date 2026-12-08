@@ -58,6 +58,14 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     ok(/乗り場の回転（並んでから乗るまで）/.test(all), 'みんなの「乗り場の回転」が出る');
     const sp = await p.evaluate(() => { const x = JSON.parse(localStorage.getItem('minnavi.taxi.spots') || 'null'); return x ? x.mine.length : 0; });
     ok(sp >= 12, 'みんなびの地図用の乗車位置が書かれる（' + sp + '件）');
+    const st = await p.evaluate(() => JSON.parse(localStorage.getItem('myStands') || '[]').length);
+    ok(st >= 1, '乗り場の場所が記録から自動で集まる（' + st + 'か所）');
+    const rl = await p.evaluate(async () => { rulesListOpen(); await new Promise(r => setTimeout(r, 500)); const t = document.body.innerText; [...document.querySelectorAll('button')].filter(b => b.textContent === '閉じる').forEach(b => b.click()); return t; });
+    ok(/記録から見つかった乗り場（ルールはまだ）/.test(rl) && /ここのルールを書く/.test(rl), '集めた乗り場が「乗り場ルール」に出て、ルールを書ける');
+    ok(!/時刻表を足す/.test(all), '「時刻表を足す」はホームに出さない（12/8）');
+    if (process.env.SHOTS) { await p.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); rulesListOpen(); }); await p.waitForTimeout(600);
+      await p.evaluate(() => { const h = [...document.querySelectorAll('h3')].find(x => /記録から見つかった/.test(x.textContent)); if (h) h.scrollIntoView(); }); await p.waitForTimeout(300); await p.screenshot({ path: process.env.SHOTS + '/stands-list.png' });
+      await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent === 'ここのルールを書く'); if (b) b.click(); }); await p.waitForTimeout(1500); await p.screenshot({ path: process.env.SHOTS + '/stands-write.png' }); }
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   // 2) 前のアプリからの引き継ぎ
