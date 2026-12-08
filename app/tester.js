@@ -26,8 +26,23 @@ window.TesterUI=(function(){
 
   function consent(ctx,done){
     const [o,b]=overlay();
-    b.append(el("h2",{textContent:isCW()?"テスト版のご利用にあたって":"ご利用にあたって"}),
-      el("p",{textContent:isCW()?"このアプリはテスト版です。使う前に、次の内容をご確認ください。":"このアプリは無料のお試し版です。使う前に、次の内容をご確認ください。"}),
+    // みんなびの中（minnavi.net）では、みんなびの決まりに同意済み。タクシー機能で増える所だけを短く見せ、全文は「くわしく」に入れる（12/8 パールさん）
+    const inMn=/(^|\.)minnavi\.net$/.test(location.hostname);
+    let full=b;
+    if(inMn){
+      b.append(el("h2",{textContent:"タクシー機能を使う前に"}),
+        el("p",{textContent:"みんなびの決まりに加えて、ここだけ確かめてください。"}),
+        (()=>{ const u=el("ul"); [
+          "乗車・降車・待機の時刻と場所、金額、日報の内容は、みんなびの改善と、個人が分からない形の統計に使います。",
+          "お名前・車番は集めません。メモにお客様の情報は書かないでください。",
+          "勤務先が記録を外に出すことを禁止しているなら、使わないでください。",
+          "運転中は操作しないでください。"
+        ].forEach(t=>u.append(el("li",{textContent:t}))); return u; })());
+      full=el("details",{style:"margin:8px 0;font-size:15px;opacity:.85"}); full.append(el("summary",{textContent:"くわしく（全文）",style:"min-height:44px;line-height:44px"}));
+      b.append(full);
+    }
+    full.append(el("h2",{textContent:isCW()?"テスト版のご利用にあたって":"ご利用にあたって",style:inMn?"display:none":""}),
+      el("p",{textContent:isCW()?"このアプリはテスト版です。使う前に、次の内容をご確認ください。":inMn?"使う前に、次の内容をご確認ください。":"このアプリは無料のお試し版です。使う前に、次の内容をご確認ください。"}),
       (()=>{ const u=el("ul"); [
         "乗車・降車・待機などの時刻と位置、走った道、入力した金額、読み込んだ日報の内容（日付・営収・乗車ごとの時刻・場所・金額）は、開発者に送られます。アプリの改善、個人が分からない形の統計、地図・案内サービス「みんなび」の開発（AI の学習を含む）に使います。",
         "お名前・車番は集めません。所属の会社名・営業所を入れると、営業区域が表示され、同じ会社の人の設定も簡単になります。会社や地域ごとの統計にも使います（ほかの利用者に会社名と記録を結びつけて見せることはしません）。",
