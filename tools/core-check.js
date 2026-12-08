@@ -30,7 +30,7 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
   await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url());
     if (u.pathname.startsWith('/api/taxi/')) { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} const op = u.pathname.split('/').pop(), now = Date.now();
       if (op === 'sight') { SIGHTS.push({ ...q, at: q.at || now }); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); }
-      if (op === 'near') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: SIGHTS.filter(x => x.dev !== q.dev && now - x.at < 20 * 60000 && Math.abs(x.lat - q.lat) < 0.03).map(x => ({ at: x.at, r: 600000, kind: x.kind, lat: x.lat, lng: x.lng, pl: x.pl || '' })) }) });
+      if (op === 'near') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: SIGHTS.filter(x => x.dev !== q.dev && now - x.at < 20 * 60000 && Math.abs(x.lat - q.lat) < 0.03).map(x => ({ at: x.at, r: 600000, kind: x.kind, lat: x.lat, lng: x.lng, pl: x.pl || '', ...(x.kind === 'taxi_out' ? { np: 2, area: 1 } : {}) })) }) });
       const devs = new Set(SIGHTS.map(x => x.dev)); return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ cells: devs.size >= 2 ? [{ lat: 34.7005, lng: 135.5012, people: devs.size, hail: SIGHTS.filter(x => x.kind === 'seen_hail').length, rank: 0, peopleMany: SIGHTS.filter(x => x.kind === 'people_many').length, taxiFew: 0, taxiMany: 0, others: null, pl: '北区曽根崎' }] : [] }) }); }
     if (u.pathname.startsWith('/api/')) return r.fulfill({ contentType: 'application/json', body: '{}' });
     const f = path.join(ROOT, u.pathname.replace(/^\/driver\/app\/?/, '') || 'index.html'); return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: '' }); });
@@ -83,11 +83,15 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     await A.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; }); await A.evaluate(() => record('seen_hail')); await A.evaluate(() => record('people_many')); await A.evaluate(() => record('taxi_out')); await A.waitForTimeout(4000);
     ok(SIGHTS.filter(x => x.kind === 'seen_hail').length >= 1, '「手上げ客を見た」がみんなの保存先に届く');
     ok(SIGHTS.some(x => x.kind === 'people_many'), '「人通り 多い」も届く');
+    await A.evaluate(() => record('pickup', { kind: '手上げ' })); await A.waitForTimeout(3500);
+    ok(SIGHTS.some(x => x.kind === 'took_hail' && x.n != null && x.n < 600), '乗せたら、空車から乗せるまでの秒数が届く（乗り場の枯渇の自動の見分け・統計）');
     const B = await mkp('bbbbbbbb33334444'); await B.evaluate(() => record('shift_start')); await B.waitForTimeout(800);
     await B.evaluate(async () => { S.pos = { lat: 34.705, lng: 135.50, acc: 10, at: Date.now() }; await sightPoll(true); });
     const bt = await B.evaluate(() => { const x = document.getElementById('sightBox'); return x && !x.hidden ? x.innerText : ''; });
     ok(/手上げ客/.test(bt), '近くの空車の人に「手上げ客」がいま出る');
     ok(/空車枯渇/.test(bt), '近くの空車の人に「空車枯渇」がいま出る');
+    ok(/2人が報告/.test(bt), '空車枯渇は報告した人数を出す');
+    ok(/もう空車が来てた/.test(bt), '空車枯渇に「もう空車が来てた」（押すと消えるだけ。罰はなし）');
     ok(!/人通り/.test(bt), '「人通り 多い」はいまの知らせに出さない（統計だけ）');
     if (process.env.SHOTS) { await B.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); const t = document.querySelector('#tabs button[data-v="rec"]'); if (t) t.click(); }); await B.waitForTimeout(600); await B.screenshot({ path: process.env.SHOTS + '/sight-now.png' }); await B.evaluate(() => { const x = document.getElementById('sightBox'); if (x) x.hidden = true; const k = [...document.querySelectorAll('button')].find(b => /空車枯渇/.test(b.textContent)); if (k) k.scrollIntoView({ block: 'center' }); }); await B.waitForTimeout(400); await B.screenshot({ path: process.env.SHOTS + '/sight-btn.png' }); }
     await B.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; record('seen_hail'); }); await B.waitForTimeout(3500);

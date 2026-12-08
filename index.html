@@ -350,7 +350,9 @@ const SG={seen:new Set(),t:0,box:null};
 function sightDk(t){ const d=new Date(t); return dayKind(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")); }
 async function sightPost(op,body){ const r=await fetch(MN_API+op,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({dev:window.APP_DEV||null,...body})}); return r.json(); }
 async function sightSend(doc){ if(doc.lat==null) return; let pl=""; try{ pl=await Promise.race([plName(doc.lat,doc.lng),new Promise(ok=>setTimeout(()=>ok(""),3000))])||""; }catch(e){}
-  try{ await sightPost("sight",{kind:doc.type,lat:doc.lat,lng:doc.lng,at:doc.at,dk:sightDk(doc.at),n:doc.type==="other_count"?parseInt(doc.n,10)||0:null,pl:String(pl).split(" ")[0]}); }catch(e){} }
+  try{ const r=await sightPost("sight",{kind:doc.type,lat:doc.lat,lng:doc.lng,at:doc.at,dk:sightDk(doc.at),n:doc.type==="other_count"?parseInt(doc.n,10)||0:doc.gap!=null?doc.gap:null,pl:String(pl).split(" ")[0]});
+    // みんなへの知らせに出るのは、タクシー乗務員と確かめた人の分だけ（いたずら対策）。まだの人には一度だけ知らせる
+    if(r&&r.not_driver&&!localStorage.getItem("sightNd")){ localStorage.setItem("sightNd","1"); toast("みんなへの知らせは、乗務員の確かめ（日報を1回撮る など）のあとに届きます"); } }catch(e){} }
 function sightIdle(){ const st=currentState(); return !!S.shift&&["vacant","cruise","wait","stand"].includes(st); }
 async function sightPoll(force){ if(!force&&(!sightIdle()||document.hidden)) return; const p=S.pos; if(!p||Date.now()-p.at>300000) return;
   let r=null; try{ r=await sightPost("near",{lat:p.lat,lng:p.lng}); }catch(e){ return; } let it=(r&&r.items||[]).filter(x=>x.kind==="seen_hail"||x.kind==="seen_rank"||x.kind==="taxi_out");   // いまの知らせは「すぐ行く価値がある」ものだけ（人通り・空車の多少は統計だけ。12/8 パールさん）
@@ -365,8 +367,11 @@ function sightDraw(items,p){ let b=SG.box; if(!b){ b=SG.box=mk("div","position:f
   b.hidden=!list.length||!sightIdle(); b.replaceChildren(); if(b.hidden) return;
   const x=btn("✕","ghost",()=>{ b.hidden=true; SG.mute=Date.now(); }); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="float:right;min-width:44px;min-height:44px;margin:-6px -8px 0 0";
   b.append(x,mk("div","font-size:14px;color:var(--muted)","近くのみんなが見た様子（いま）"));
-  list.forEach(i=>{ const km=kmBetween(p.lat,p.lng,i.lat,i.lng), min=Math.max(0,Math.round((now-i.at)/60000)); const sec=Math.round((now-i.at)/1000), row=mk("div","font-size:18px;font-weight:700;line-height:1.5",SIGHT_TXT[i.kind]+"　"+(i.pl?i.pl+" 付近・":"")+(sec<60?sec+"秒前":min+"分前")+kmTxt(km)+"　");
-    const g=goLink(i.pl||"見た所",i.lat,i.lng); g.textContent="🧭 行く"; row.append(g); b.append(row); });
+  list.forEach(i=>{ const km=kmBetween(p.lat,p.lng,i.lat,i.lng), min=Math.max(0,Math.round((now-i.at)/60000)); const sec=Math.round((now-i.at)/1000), row=mk("div","font-size:18px;font-weight:700;line-height:1.5",SIGHT_TXT[i.kind]+(i.auto?"（乗せた記録から）":"")+"　"+(i.pl?i.pl+" 付近・":i.area?"この辺り・":"")+(i.kind==="taxi_out"&&i.np>1?i.np+"人が報告・":"")+(i.kind==="taxi_out"&&i.rides&&!i.auto?"そのあと近くで"+i.rides+"台乗せた・":"")+(sec<60?sec+"秒前":min+"分前")+kmTxt(km)+"　");
+    const g=goLink(i.pl||"見た所",i.lat,i.lng); g.textContent="🧭 行く"; row.append(g);
+    // 空車枯渇：行ってもう空車が来ていたら、押すとみんなの知らせから消える（押した人への罰はなし。12/8 パールさん「たまたま売り切れただけかも」）
+    if(i.kind==="taxi_out"&&km<1.2){ const e=btn("もう空車が来てた","small",()=>{ record("taxi_many"); i.at=0; sightDraw(items.filter(y=>y!==i),p); }); e.style.marginLeft="6px"; row.append(e); }
+    b.append(row); });
   if(SG.mute&&now-SG.mute<10*60000) b.hidden=true; }
 // 前に押した分も統計に入れる（この機能より前の記録。1回だけ、古い順に。送った所まで覚える）
 async function sightBackfill(){ if(!S.db) return; let last=0; try{ last=+localStorage.getItem("sightBackAt")||0; }catch(e){}
@@ -397,7 +402,8 @@ async function record(type, extra={}){
     }
     await S.db.collection("events").add(doc);
     toast("✓ 記録しました："+(TYPE[type]||type)+(extra.src==="auto"?"（自動）":""));
-    if(SIGHT.includes(type)) sightSend(doc); else if(type==="pickup"&&doc.kind==="手上げ") sightSend({...doc,type:"took_hail"});   // 手上げで乗せた：その辺りの「手上げ客」の知らせを消す・統計に残す
+    if(SIGHT.includes(type)) sightSend(doc); else if(type==="pickup"){ const st=[...S.events].reverse().find(e=>e.at<doc.at&&["dropoff","stand","wait","shift_start","rest_end"].includes(e.type)&&e.shift===doc.shift);   // 空車になってから乗せるまで（乗り場の枯渇の自動の見分け・統計に使う）
+      sightSend({...doc,type:doc.kind==="手上げ"?"took_hail":doc.kind==="乗り場"?"took_rank":"took_ride",gap:st?Math.round((doc.at-st.at)/1000):null}); }   // 乗せた：手上げならその辺りの「手上げ客」の知らせを消す。どれでも、枯渇の報告が本当だったかの確かめ・統計に使う
     if(type==="shift_end" && S.shift){ if(extra.late){ const b=trackBuf(); if(b&&b.pts){ b.pts=b.pts.filter(x=>x[0]*1000<=doc.at+60000); try{ localStorage.setItem("trkbuf",JSON.stringify(b)); }catch(e){} } } trackSave(true); if(extra.late){ const sid=S.shift.id, lim=doc.at+60000; // 入庫のあとに記録された走行（家での移動など）を消す
         S.db.collection("tracks").where("shift","==",sid).get().then(q=>q.docs.forEach(d=>{ const x=d.data(), ps=(x.pts||[]).filter(p=>p[0]*1000<=lim);
           if(ps.length===(x.pts||[]).length) return; const r=S.db.collection("tracks").doc(d.id); (ps.length<2?r.delete():r.set({...x,to:ps[ps.length-1][0],pts:ps})).catch(()=>{}); })).catch(()=>{}); } await S.db.collection("shifts").doc(S.shift.id).update({end:doc.at}); N.pick=S.shift.id; setTab(true); }
@@ -789,7 +795,8 @@ function render(){
     if(st!=="off"){
       g.append(btn("手上げ客を見た","small",()=>record("seen_hail")), btn("乗り場に客待ち","small",()=>record("seen_rank")));
       // 空車枯渇：客はいるのに空車がいない。近くの空車に知らせる（12/8 パールさん「それなら枯渇ボタンやな」）
-      { const k=btn("🔥 空車枯渇（客が余ってる）","small",()=>record("taxi_out")); k.style.gridColumn="1/-1"; k.style.borderColor="#7e57c2"; g.append(k); }
+      { const k=btn("🔥 空車枯渇（客が余ってる）","small",()=>record("taxi_out")); k.style.gridColumn="1/-1"; k.style.borderColor="#7e57c2"; g.append(k);
+        const kn=mk("div","grid-column:1/-1;font-size:13px;color:var(--muted);margin-top:-2px","枯渇＝乗り場は客がいて待機0台、街は空車を客が取り合う。乗り場で並んですぐ乗せたときは、押さなくても自動で知らせます"); g.append(kn); }
       g.append(btn("空車 多い","small",()=>record("taxi_many")), btn("空車 少ない","small",()=>record("taxi_few")),
                btn("人通り 多い","small",()=>record("people_many")), btn("人通り 少ない","small",()=>record("people_few")));
       if(st!=="hired"){ const ret=S.events.some(e=>e.type==="return_start");
