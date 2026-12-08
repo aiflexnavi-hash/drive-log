@@ -3671,6 +3671,10 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
       else { const km=pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null, r1=mk("div","font-size:19px;font-weight:700;line-height:1.5",(i+1)+". "+x.lb+(x.fz===2?"（付け待ち・交差点の周辺）":x.kd||x.fz?"（"+[x.kd,x.fz?"おおよその場所":""].filter(Boolean).join("・")+"）":""));
         const r2=mk("div","font-size:16px;line-height:1.5",x.n+"回・平均"+fmtYen(x.avg)+"円"+(x.wait!=null?"・待ち 平均"+x.wait+"分":"")+kmTxt(km)+"　");
         const a=document.createElement("a"); a.href="https://www.google.com/maps/search/?api=1&query="+x.lat+","+x.lng; a.target="_blank"; a.rel="noopener"; a.textContent=x.fz===2?"地図で辺りを見る":"地図でピンを見る"; r2.append(a); const g=goLink(x.lb,x.lat,x.lng); g.textContent="🧭 そこへ行く"; g.style.cssText="margin-left:12px;font-weight:700"; r2.append(g); d.append(r1,r2); } });
+    // みんなが押した「乗り場に並ぶ」からの待ち時間（乗り場の回転）。近い順に3つ（12/8 パールさん「蓄積してみんなで共有するのが肝」）
+    const sw=r.items.filter(x=>!x.lock&&x.wait!=null&&x.fz!==2).map(x=>({x,km:pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null})).sort((a,b)=>(a.km!=null&&b.km!=null)?a.km-b.km:b.x.n-a.x.n).slice(0,3);
+    if(sw.length){ d.append(mk("div","font-size:15px;color:var(--muted);margin-top:8px","みんなの記録から：乗り場の回転（並んでから乗るまで）"));
+      sw.forEach(({x,km})=>d.append(mk("div","font-size:18px;font-weight:700;line-height:1.5",x.lb+"　待ち 平均"+x.wait+"分・平均"+fmtYen(x.avg)+"円"+kmTxt(km)))); }
     if(r.need>0) d.append(mk("div","font-size:16px;line-height:1.5;margin-top:4px;color:var(--cruise)",(r.open?"あと "+r.need+"乗務 記録すると、全部見られます":"あと "+r.need+"乗務 記録すると見られます")+"（最近30日のあなたの記録 "+r.mine+"乗務）"));
     d.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px","半径30mのピンごと・曜日の種類・時間帯ごと。2人以上が乗せた所だけで、誰の記録かは出しません。アプリ配車しかない所は、個人のお宅かもしれないので約30mの範囲に丸めています。付け待ちは停めた場所を出さず、約250mの範囲（交差点の周辺）でまとめ、待ち時間も出しません（"+r.people+"人分）")); };
   if(CR.data&&CR.key===key&&Date.now()-CR.at<600000){ draw(CR.data); return; }
@@ -3717,7 +3721,7 @@ async function answersRender(force,tgt){
   else sec("どこ行く？","この時間はまだ記録が足りません","今の時間の前後に2回以上乗せた場所が出てくると、ここに出ます（乗車地の名前は日報か、乗車を押した場所から取ります）。");
   crowdSec(box,pos,dayKind(date));
   if(A.stand.length) sec("乗り場・付け待ちの回転は？",A.stand.map(x=>x.name+" "+x.wait+"分").join("・"),A.stand.map(x=>x.name+"（"+(x.kind||"")+"）：並んでから乗るまで平均"+x.wait+"分"+(x.timed?"（この時間帯）":"")+"・平均"+yen(x.avg)+"・1時間の見込み 約"+yen(x.perH)+kmTxt(x.km)+"（"+x.n+"回）").join("／")), box.append(goChips(A.stand));
-  else sec("乗り場・付け待ちの回転は？","日報だけでは分かりません","乗務中に「乗り場に並ぶ」「付け待ち開始」を押してから乗せると、場所ごとの待ち時間が出ます（押さなくても、ほかの答えは出ます）。");
+  else sec("乗り場・付け待ちの回転は？","自分の記録ではまだ出せません","乗務中に「乗り場に並ぶ」「付け待ち開始」を押してから乗せると、場所ごとの待ち時間が出ます。押した分はみんなの「乗り場の回転」にもなります（上の「みんなの記録から」）。");
   answersAddBtn(box);
 }
 async function myStatsRender(){
