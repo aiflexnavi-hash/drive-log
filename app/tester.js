@@ -5,8 +5,8 @@ window.TesterUI=(function(){
              set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   const C=window.APP_CFG||{};
   const SURVEY_FROM=C.surveyFrom||"2026-12-06";   // この日からアンケートを目立たせる
-  const css=`.tq{position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.72);overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
-.tq .bx{max-width:560px;width:100%;box-sizing:border-box;margin:auto;background:var(--panel,#1a2126);color:var(--fg,#eef2f4);border-radius:14px;padding:18px;font-size:17px;line-height:1.6}
+  const css=`.tq{position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.72);overflow:hidden;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
+.tq .bx{max-width:560px;width:100%;box-sizing:border-box;margin:auto;max-height:100%;overflow:auto;overscroll-behavior:contain;background:var(--panel,#1a2126);color:var(--fg,#eef2f4);border-radius:14px;padding:18px;font-size:17px;line-height:1.6}
 .tq h2{font-size:20px;margin:0 0 10px}.tq p{margin:8px 0}.tq ul{padding-left:20px;margin:6px 0}
 .tq label{display:flex;gap:10px;align-items:center;min-height:44px}
 .tq .q{margin:16px 0 4px;font-weight:700}
