@@ -368,7 +368,7 @@ function sightDraw(items,p){ let b=SG.box; if(!b){ b=SG.box=mk("div","position:f
   const x=btn("✕","ghost",()=>{ b.hidden=true; SG.mute=Date.now(); }); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="float:right;min-width:44px;min-height:44px;margin:-6px -8px 0 0";
   b.append(x,mk("div","font-size:14px;color:var(--muted)","近くのみんなが見た様子（いま）"));
   list.forEach(i=>{ const km=kmBetween(p.lat,p.lng,i.lat,i.lng), min=Math.max(0,Math.round((now-i.at)/60000)); const sec=Math.round((now-i.at)/1000), row=mk("div","font-size:18px;font-weight:700;line-height:1.5",SIGHT_TXT[i.kind]+(i.auto?"（乗せた記録から）":"")+"　"+(i.pl?i.pl+" 付近・":i.area?"この辺り・":"")+(i.kind==="taxi_out"&&i.np>1?i.np+"人が報告・":"")+(i.kind==="taxi_out"&&i.rides&&!i.auto?"そのあと近くで"+i.rides+"台乗せた・":"")+(sec<60?sec+"秒前":min+"分前")+kmTxt(km)+"　");
-    const g=goLink(i.pl||"見た所",i.lat,i.lng); g.textContent="🧭 行く"; row.append(g);
+    const g=goLink(i.pl||"見た所",i.lat,i.lng); g.textContent="🗺️ 見る"; row.append(g);
     // 空車枯渇：行ってもう空車が来ていたら、押すとみんなの知らせから消える（押した人への罰はなし。12/8 パールさん「たまたま売り切れただけかも」）
     if(i.kind==="taxi_out"&&km<1.2){ const e=btn("もう空車が来てた","small",()=>{ record("taxi_many"); i.at=0; sightDraw(items.filter(y=>y!==i),p); }); e.style.marginLeft="6px"; row.append(e); }
     b.append(row); });
@@ -2411,7 +2411,7 @@ function myData(force){
   // みんなびの中では、本体の地図に重ねる「乗車地」のために、自分の乗車の位置だけを同じ端末に書き残す（12/8。送らない・この端末の中だけ）
   // 乗り場の場所を記録から自動で集める（乗り場から乗せた所を約300mでまとめる。12/8 パールさん「自動収集したスポットを地点登録して、ルールなど書き込み」）
   try{ const cl=[]; rides.filter(r=>r.kind==="乗り場"&&r.lat!=null&&!r.rough).forEach(r=>{ const c=cl.find(c=>kmBetween(c.lat,c.lng,r.lat,r.lng)<0.3); if(c){ c.n++; if(r.wait!=null){ c.ws+=r.wait; c.wn++; } if(!c.name&&r.from) c.name=String(r.from); } else cl.push({lat:r.lat,lng:r.lng,n:1,ws:r.wait||0,wn:r.wait!=null?1:0,name:r.from?String(r.from):""}); });
-    localStorage.setItem("myStands",JSON.stringify(cl.map(c=>({lat:Math.round(c.lat*1e5)/1e5,lng:Math.round(c.lng*1e5)/1e5,n:c.n,wait:c.wn?Math.round(c.ws/c.wn):null,name:c.name.slice(0,30)})))); }catch(e){}
+    localStorage.setItem("myStands",JSON.stringify(cl.map(c=>({lat:Math.round(c.lat*1e5)/1e5,lng:Math.round(c.lng*1e5)/1e5,n:c.n,wait:c.wn?Math.round(c.ws/c.wn):null,name:c.name.slice(0,30)})))); standsShare(); }catch(e){}
   if(txIn()){ try{ const mine=rides.filter(r=>r.lat!=null&&r.lng!=null).slice(-3000).map(r=>{ const d=new Date(r.t); return [Math.round(r.lat*1e5)/1e5,Math.round(r.lng*1e5)/1e5,d.getHours()*60+d.getMinutes(),d.getDay(),r.fare||0]; });
     localStorage.setItem("minnavi.taxi.spots",JSON.stringify({at:Date.now(),mine})); }catch(e){} }
   MD.v={duty,rides,rings}; MD.at=Date.now(); MD.p=null; return MD.v; })();
@@ -2758,9 +2758,9 @@ function txSpots(){ if(!txIn()) return; [5000,25000].forEach(ms=>setTimeout(()=>
   // みんなの記録（今の時間に乗れている場所）も、乗務中でなくても取っておく
   setTimeout(async()=>{ try{ if(!txOk()) return; const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api) return; const pos=S.pos||null, h=new Date().getHours(), n0=new Date(), dk=dayKind(n0.getFullYear()+"-"+String(n0.getMonth()+1).padStart(2,"0")+"-"+String(n0.getDate()).padStart(2,"0"));
     const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null});
-    if(r&&Array.isArray(r.items)) localStorage.setItem("minnavi.taxi.crowd",JSON.stringify({at:Date.now(),h,dk,items:r.items.filter(x=>!x.lock&&x.lat!=null).map(x=>({lat:x.lat,lng:x.lng,lb:x.lb,n:x.n,avg:x.avg,fz:x.fz||0}))})); }catch(e){} },7000);
+    if(r&&Array.isArray(r.items)) localStorage.setItem("minnavi.taxi.crowd",JSON.stringify({at:Date.now(),h,dk,items:r.items.filter(x=>!x.lock&&x.lat!=null).map(x=>({lat:x.lat,lng:x.lng,lb:x.lb,n:x.n,avg:x.avg,fz:x.fz||0,kd:x.kd||"",wait:x.wait??null}))})); standsShare(); }catch(e){} },7000);
   document.addEventListener("visibilitychange",()=>{ if(document.hidden&&S.db) myData().catch(()=>{}); }); }
-function txStart(){ txAct(); txSpots(); if(!txIn()||txOk()) return; txShow(); let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); txCheck(true); } },500);
+function txStart(){ txAct(); txRuleFromUrl(); txSpots(); if(!txIn()||txOk()) return; txShow(); let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); txCheck(true); } },500);
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&TX.gate) txCheck(true); });
   // 引き継いだ直後：前のアプリの記録（撮った日報）が届くまで、何度か確かめ直す
   let ta=0; try{ ta=+localStorage.getItem("takeAt")||0; }catch(e){} if(Date.now()-ta<180000){ txSay("前のアプリの記録を読み込んでいます…"); [6000,15000,30000,60000].forEach(ms=>setTimeout(()=>{ if(TX.gate) txCheck(true).then(ok=>{ if(!ok&&ms===60000) txSay("前のアプリで確かめた記録が見つかりませんでした。①〜③のどれかで確かめてください"); }); },ms)); } }
@@ -2788,11 +2788,22 @@ async function refOpen(){ const c=await refMine(), url=refLink(c);
 let RULES=[]; try{ RULES=JSON.parse(localStorage.getItem("rulesCache")||"[]"); }catch(e){}
 let RULES_T=0;
 async function rulesSync(force){ if(!force&&Date.now()-RULES_T<1800000) return; RULES_T=Date.now();
-  try{ const api=window.claude&&window.claude.use?await window.claude.use("rules"):null; if(!api) return; const l=await api.list(); if(Array.isArray(l)){ RULES=l; try{ localStorage.setItem("rulesCache",JSON.stringify(l)); }catch(e){} } }catch(e){} }
+  try{ const api=window.claude&&window.claude.use?await window.claude.use("rules"):null; if(!api) return; const l=await api.list(); if(Array.isArray(l)){ RULES=l; try{ localStorage.setItem("rulesCache",JSON.stringify(l)); }catch(e){} standsShare(); } }catch(e){} }
+// みんなびの地図に乗り場（ルールあり・記録から見つかった所）を出すために、同じ端末に書き残す（12/8 パールさん「地図からルールとか入れれる？」。送らない）
+function standsShare(){ if(!txIn()) return; try{ localStorage.setItem("minnavi.taxi.stands",JSON.stringify({at:Date.now(),
+  rules:RULES.filter(r=>r.lat!=null).slice(0,600).map(r=>({name:r.name,lat:r.lat,lng:r.lng,tags:(r.tags||"").split(",").filter(Boolean).slice(0,2).join("・"),x:String(r.text||"").slice(0,90)})),
+  auto:standsAuto().slice(0,200).map(o=>({name:o.name,lat:o.lat,lng:o.lng,me:o.me,all:o.all,wait:o.wait}))})); }catch(e){} }
+// 地図から来たとき（/driver/app/?rule=…）：その場所のルールを開く。なければ、その場所を入れて書く画面
+function txRuleFromUrl(){ const m=/[?&]rule=([^&]+)/.exec(location.search); if(!m) return; let q=null; try{ q=JSON.parse(decodeURIComponent(m[1])); }catch(e){ return; } try{ history.replaceState(null,"",location.pathname); }catch(e){}
+  if(!q||!isFinite(q.lat)||!isFinite(q.lng)) return; let k=0;
+  const go=async()=>{ if(!S.db&&++k<30){ setTimeout(go,300); return; } await rulesSync(true).catch(()=>{}); const r=RULES.map(r=>({r,km:kmBetween(q.lat,q.lng,r.lat,r.lng)})).filter(x=>x.km<0.35).sort((a,b)=>a.km-b.km)[0];
+    if(r) ruleView(r.r); else ruleOpen({name:String(q.name||"").slice(0,40),lat:+q.lat,lng:+q.lng,auto:1}); };
+  setTimeout(go,300); }
 // 記録から見つかった乗り場（自分の記録＋みんなの記録）のうち、まだルールが書かれていない所
 function standsAuto(){ let mine=[]; try{ mine=JSON.parse(localStorage.getItem("myStands")||"[]"); }catch(e){}
   const out=mine.map(x=>({lat:x.lat,lng:x.lng,name:x.name||"",me:x.n,wait:x.wait,all:0}));
-  ((CR.data&&CR.data.items)||[]).filter(x=>x.kd==="乗り場"&&x.lat!=null&&!x.lock).forEach(x=>{ const o=out.find(o=>kmBetween(o.lat,o.lng,x.lat,x.lng)<0.3); if(o){ o.all=x.n||0; if(!o.name&&x.lb) o.name=x.lb; if(o.wait==null&&x.wait!=null) o.wait=x.wait; } else out.push({lat:x.lat,lng:x.lng,name:x.lb||"",me:0,wait:x.wait??null,all:x.n||0}); });
+  let ci=(CR.data&&CR.data.items)||null; if(!ci){ try{ ci=(JSON.parse(localStorage.getItem("minnavi.taxi.crowd")||"null")||{}).items||[]; }catch(e){ ci=[]; } }
+  ci.filter(x=>x.kd==="乗り場"&&x.lat!=null&&!x.lock).forEach(x=>{ const o=out.find(o=>kmBetween(o.lat,o.lng,x.lat,x.lng)<0.3); if(o){ o.all=x.n||0; if(!o.name&&x.lb) o.name=x.lb; if(o.wait==null&&x.wait!=null) o.wait=x.wait; } else out.push({lat:x.lat,lng:x.lng,name:x.lb||"",me:0,wait:x.wait??null,all:x.n||0}); });
   return out.filter(o=>!RULES.some(r=>kmBetween(r.lat,r.lng,o.lat,o.lng)<0.35)); }
 function rulesNear(pos,km){ if(!pos) return RULES.map(r=>({r,km:null})); return RULES.map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=km).sort((a,b)=>a.km-b.km); }
 const RULE_TAGS=["終電の終着駅","前に待機場あり","入構証・登録が要る","会社・車種の指定あり","時間帯で変わる","アプリ・無線の客は別の場所","並び方が独特"];
@@ -3601,12 +3612,13 @@ async function termListOpen(){
   draw(); }
 // 「そこへ行く」：みんなびに行き先（名前＋地図の場所）を渡す。みんなびの共有の入口（share_text）を使う
 // 場所が分からない（日報の乗車地の名前だけ）ときは名前だけ渡す。みんなびが名前で候補を出す
-function goUrl(name,lat,lng){ const ll=lat!=null&&lng!=null&&isFinite(lat)&&isFinite(lng); return "https://minnavi.net/app/?from=driverapp&share_text="+encodeURIComponent(name+(ll?"\nhttps://www.google.com/maps/search/?api=1&query="+(+lat).toFixed(5)+","+(+lng).toFixed(5):"")); }
+function goUrl(name,lat,lng){ const ll=lat!=null&&lng!=null&&isFinite(lat)&&isFinite(lng); return (txIn()?"/app/?from=taxi&share_text=":"https://minnavi.net/app/?from=driverapp&share_text=")+encodeURIComponent(name+(ll?"\nhttps://www.google.com/maps/search/?api=1&query="+(+lat).toFixed(5)+","+(+lng).toFixed(5):"")); }
 // 答えに出した場所ごとの「〇〇へ行く」（小さめのリンクを横に並べる）
 function goChips(list){ const d=document.createElement("div"); d.style.cssText="display:flex;flex-wrap:wrap;gap:6px 14px;margin:2px 0 6px";
-  list.forEach(x=>{ const a=goLink(x.name,x.lat,x.lng); a.textContent="🧭 "+String(x.name).replace(/駅$/,"")+"へ行く"; a.style.cssText="font-size:16px;font-weight:700"; d.append(a); }); return d; }
-function goLink(name,lat,lng){ const a=document.createElement("a"); a.href=goUrl(name,lat,lng); a.target="_blank"; a.rel="noopener"; a.textContent="🧭 そこへ行く（みんなびで道案内）"; a.style.cssText="display:block;margin-top:6px;font-size:18px;font-weight:700";
-  a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("go_minnavi"); }catch(e){} }); return a; }
+  list.forEach(x=>{ const a=goLink(x.name,x.lat,x.lng); a.textContent="🗺️ "+String(x.name).replace(/駅$/,"")+"を見る"; a.style.cssText="font-size:16px;font-weight:700"; d.append(a); }); return d; }
+function goLink(name,lat,lng){ const a=document.createElement("a"); a.href=goUrl(name,lat,lng); if(!txIn()){ a.target="_blank"; a.rel="noopener"; } a.textContent=txIn()?"🗺️ 地図で見る":"🗺️ みんなびの地図で見る（そこから道案内）"; a.style.cssText="display:block;margin-top:6px;font-size:18px;font-weight:700";
+  // みんなびの中では同じ画面のまま地図へ（次に開いたときも地図から。12/8「押してもこの画面に戻ってくる」）
+  a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("go_minnavi"); }catch(e){} if(txIn()){ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} } }); return a; }
 function ruleLinks(r){ return String(r.links||"").split("\n").map(l=>l.split("|")).filter(a=>a.length===2&&/^https:\/\//.test(a[1])); }
 function ruleCard(r,km){ const c=mk("div","padding:10px 0;border-top:1px solid var(--line)");
   c.append(mk("div","font-size:19px;font-weight:700",r.name+(r.text?"の乗り場ルール":"")+(km!=null?kmTxt(km):"")));
@@ -3656,7 +3668,7 @@ function ruleOpen(base){ const here=S.pos&&Date.now()-S.pos.at<120000&&S.pos.acc
       let api=null; try{ api=window.claude&&window.claude.use?await window.claude.use("rules"):null; }catch(e){} if(!api){ toast("いまは送れません（つながっていません）",false); return; }
       st.busy=true; draw(); const rule={name:st.name.trim(),lat:st.pos.lat,lng:st.pos.lng,text:st.text.trim(),tags:[...st.tags].join(","),links:st.lk.filter(x=>x[1]).map(x=>(x[0].replace(/[|\n]/g," ").trim()||"見る")+"|"+x[1]).join("\n")};
       try{ await api.put(rule); RULES=RULES.filter(r=>!(r.name===rule.name&&kmBetween(r.lat,r.lng,rule.lat,rule.lng)<0.35)).concat([{...rule,at:Date.now(),ver:(base&&base.ver||0)+1}]); try{ localStorage.setItem("rulesCache",JSON.stringify(RULES)); }catch(e){}
-        close(); toast("✓ 共有しました。ありがとうございます"); try{ window.APP_HIT&&window.APP_HIT("rule_put"); }catch(e){} ANS_T=0; render(); if(V.cur==="home") homeRender(); }
+        close(); standsShare(); toast("✓ 共有しました。ありがとうございます"); try{ window.APP_HIT&&window.APP_HIT("rule_put"); }catch(e){} ANS_T=0; render(); if(V.cur==="home") homeRender(); }
       catch(e){ st.busy=false; draw(); toast("送れませんでした。電波のいい所でもう一度押してください",false); } });
     sb.dataset.free="1"; row.append(cb,sb); bx.append(row); };
   draw(); if(base&&base.auto) osm(); }   // 記録から見つかった乗り場は、地図データの乗り場を先に探して名前の候補を出す（記録の名前は住所のことが多い）
@@ -3729,7 +3741,7 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
     r.items.forEach((x,i)=>{ if(x.lock){ const l=mk("div","font-size:19px;font-weight:700;line-height:1.5;filter:blur(6px);user-select:none",(i+1)+". ●●市 ●●町　"+x.n+"回・平均 ●,●●●円"); l.setAttribute("aria-hidden","true"); d.append(l); }
       else { const km=pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null, r1=mk("div","font-size:19px;font-weight:700;line-height:1.5",(i+1)+". "+x.lb+(x.fz===2?"（付け待ち・交差点の周辺）":x.kd||x.fz?"（"+[x.kd,x.fz?"おおよその場所":""].filter(Boolean).join("・")+"）":""));
         const r2=mk("div","font-size:16px;line-height:1.5",x.n+"回・平均"+fmtYen(x.avg)+"円"+(x.wait!=null?"・待ち 平均"+x.wait+"分":"")+kmTxt(km)+"　");
-        const a=document.createElement("a"); a.href="https://www.google.com/maps/search/?api=1&query="+x.lat+","+x.lng; a.target="_blank"; a.rel="noopener"; a.textContent=x.fz===2?"地図で辺りを見る":"地図でピンを見る"; r2.append(a); const g=goLink(x.lb,x.lat,x.lng); g.textContent="🧭 そこへ行く"; g.style.cssText="margin-left:12px;font-weight:700"; r2.append(g); d.append(r1,r2); } });
+        const a=document.createElement("a"); a.href="https://www.google.com/maps/search/?api=1&query="+x.lat+","+x.lng; a.target="_blank"; a.rel="noopener"; a.textContent=x.fz===2?"地図で辺りを見る":"地図でピンを見る"; if(txIn()){ a.href=goUrl(x.lb,x.lat,x.lng); a.removeAttribute("target"); a.addEventListener("click",()=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} }); } r2.append(a); if(!txIn()){ const g=goLink(x.lb,x.lat,x.lng); g.textContent="🧭 そこへ行く"; g.style.cssText="margin-left:12px;font-weight:700"; r2.append(g); } d.append(r1,r2); } });
     // みんなが押した「乗り場に並ぶ」からの待ち時間（乗り場の回転）。近い順に3つ（12/8 パールさん「蓄積してみんなで共有するのが肝」）
     const sw=r.items.filter(x=>!x.lock&&x.wait!=null&&x.fz!==2).map(x=>({x,km:pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null})).sort((a,b)=>(a.km!=null&&b.km!=null)?a.km-b.km:b.x.n-a.x.n).slice(0,3);
     if(sw.length){ d.append(mk("div","font-size:15px;color:var(--muted);margin-top:8px","みんなの記録から：乗り場の回転（並んでから乗るまで）"));
@@ -3739,7 +3751,7 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
       try{ localStorage.setItem("minnavi.taxi.sights",JSON.stringify({at:Date.now(),h,dk,cells:(j&&j.cells)||[]})); }catch(e){}
       if(!cs.length) return; sb.append(mk("div","font-size:15px;color:var(--muted);margin-top:8px","みんなの記録から：この時間に空車で見た様子"));
       cs.forEach(({c,km})=>{ const t=[c.out?"空車枯渇 "+c.out+"回":"",c.hail?"手上げ "+c.hail+"回":"",c.took?"手上げで乗せた "+c.took+"回":"",c.rank?"乗り場に客待ち "+c.rank+"回":"",c.peopleMany?"人通り多い "+c.peopleMany:"",c.taxiFew?"空車少ない "+c.taxiFew:"",c.taxiMany?"空車多い "+c.taxiMany:"",c.others!=null?"周りの空車 平均"+c.others+"台":""].filter(Boolean).join("・");
-        const r1=mk("div","font-size:18px;font-weight:700;line-height:1.5",(c.pl?c.pl+" 付近":"この辺り")+"　"+t+kmTxt(km)+"（"+c.people+"人）　"); const g=goLink(c.pl||"この辺り",c.lat,c.lng); g.textContent="🧭 行く"; r1.append(g); sb.append(r1); }); }).catch(()=>{}); }
+        const r1=mk("div","font-size:18px;font-weight:700;line-height:1.5",(c.pl?c.pl+" 付近":"この辺り")+"　"+t+kmTxt(km)+"（"+c.people+"人）　"); const g=goLink(c.pl||"この辺り",c.lat,c.lng); g.textContent="🗺️ 見る"; r1.append(g); sb.append(r1); }); }).catch(()=>{}); }
     if(r.need>0) d.append(mk("div","font-size:16px;line-height:1.5;margin-top:4px;color:var(--cruise)",(r.open?"あと "+r.need+"乗務 記録すると、全部見られます":"あと "+r.need+"乗務 記録すると見られます")+"（最近30日のあなたの記録 "+r.mine+"乗務）"));
     d.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px","半径30mのピンごと・曜日の種類・時間帯ごと。2人以上が乗せた所だけで、誰の記録かは出しません。アプリ配車しかない所は、個人のお宅かもしれないので約30mの範囲に丸めています。付け待ちは停めた場所を出さず、約250mの範囲（交差点の周辺）でまとめ、待ち時間も出しません（"+r.people+"人分）")); };
   if(CR.data&&CR.key===key&&Date.now()-CR.at<600000){ draw(CR.data); return; }
@@ -3769,10 +3781,10 @@ async function answersRender(force,tgt){
     else sec(s.bus?"近くのバス停の着は？":"近くの駅の着は？",s.name+"：次は "+hhmm(n.at)+" ごろ着（あと"+(n.mins>=60?Math.floor(n.mins/60)+"時間"+(n.mins%60)+"分":n.mins+"分")+"）"+(n.isLast?"・これが"+(s.bus?"最終バス":"終電"):""),(n.next2?"その次 "+hhmm(n.next2)+"ごろ・":"")+(s.bus?"最終 ":"終電 ")+minHm(n.last)+" 発（"+n.day+"）・約"+km.toFixed(1)+"km。"+s.line+"・"+s.src+"の発車時刻の約1分前を着としています。駅の600m以内に入ると、着く5分前に知らせます"); }); }
   if(pos){ const ns=stnNear(pos,2).slice(0,2); if(ns.length) box.append(goChips(ns.map(x=>x.s))); }
   if(pos){ termAll().map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=3).sort((a,b)=>a.km-b.km).slice(0,1).forEach(({r,km})=>{ const tt=termTime(r,Date.now());
-    const when=tt?(tt.tbl?(tt.other?"今日の曜日の時刻はまだ確かめていません。"+tt.day+"なら、":"")+"ここ止まりの終電は "+minHm(tt.m)+" ごろ着（"+tt.line+"）。終電の表から":tt.own?"この駅止まりの最終は "+minHm(tt.m)+" ごろ着":"終電は "+minHm(tt.m)+" ごろ着")+"（"+tt.day+"ダイヤ）。その前後が狙い目":"この駅止まりの時刻はまだ入っていません（下の「駅・バス停の時刻表を足す」で、ひとつ前の駅の時刻表も入れると出ます）";
+    const when=tt?(tt.tbl?(tt.other?"今日の曜日の時刻はまだ確かめていません。"+tt.day+"なら、":"")+"ここ止まりの終電は "+minHm(tt.m)+" ごろ着（"+tt.line+"）。終電の表から":tt.own?"この駅止まりの最終は "+minHm(tt.m)+" ごろ着":"終電は "+minHm(tt.m)+" ごろ着")+"（"+tt.day+"ダイヤ）。その前後が狙い目":"この駅止まりの時刻はまだ入っていません（終電の表に入りしだい出ます）";
     sec("終着駅は？",r.name.replace(/駅$/,"")+"：終電で終着になる駅"+kmTxt(km),when+"。"+(r.text||"帰れなかった客が出やすい駅です")); box.append(goChips([r])); }); }
   { const tb=btn("🚃 今夜の終電を一覧で見る（着く順・近い順）","ghost wide",()=>termListOpen()); tb.dataset.free="1"; tb.style.cssText="width:100%;margin:6px 0;min-height:48px;font-size:17px"; box.append(tb); }
-  if(A.n<3){ sec("粘る？　どこ行く？　乗り場は？","記録が3乗務分たまると、ここに答えが出ます","日報を写真で読み込むと、過去の分もすぐ使えます。"); crowdSec(box,pos,dayKind(date)); answersAddBtn(box); return; }
+  if(A.n<3){ sec("粘る？　どこ行く？　乗り場は？","記録が3乗務分たまると、ここに答えが出ます","日報を写真で読み込むと、過去の分もすぐ使えます。"); crowdSec(box,pos,dayKind(date)); return; }
   const s=A.stay, yen=v=>fmtYen(v)+"円";
   const ex="いつもの自分なら、残り"+hm(s.remain)+"で 約"+yen(s.expect);
   if(!S.shift) sec("今から出るなら？",s.verdict==="伸びる"?"この後2時間は、いつもより稼げる時間帯":s.verdict==="伸びにくい"?"この後2時間は、いつもより伸びにくい時間帯":"この後2時間は、いつも通りの時間帯","いつもの自分のこの時間の営収/h 約"+yen(s.next2)+"（平均 "+yen(s.avg)+"）");

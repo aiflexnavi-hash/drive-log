@@ -63,6 +63,13 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     const rl = await p.evaluate(async () => { rulesListOpen(); await new Promise(r => setTimeout(r, 500)); const t = document.body.innerText; [...document.querySelectorAll('button')].filter(b => b.textContent === '閉じる').forEach(b => b.click()); return t; });
     ok(/記録から見つかった乗り場（ルールはまだ）/.test(rl) && /ここのルールを書く/.test(rl), '集めた乗り場が「乗り場ルール」に出て、ルールを書ける');
     ok(!/時刻表を足す/.test(all), '「時刻表を足す」はホームに出さない（12/8）');
+    const gl = await p.evaluate(() => [...document.querySelectorAll('a')].filter(a => /を見る$|見る$/.test(a.textContent)).map(a => [a.getAttribute('href'), a.target]));
+    ok(gl.length && gl.every(([h, t]) => /^\/app\/\?from=taxi&share_text=/.test(h) && t !== '_blank'), '「〇〇を見る」はみんなびの地図をこの画面のまま開く（タクシーの画面に戻されない）（' + gl.length + '件）');
+    const sh = await p.evaluate(() => JSON.parse(localStorage.getItem('minnavi.taxi.stands') || 'null'));
+    ok(sh && sh.auto && sh.auto.length >= 1, 'みんなびの地図用に乗り場が書かれる（' + (sh && sh.auto ? sh.auto.length : 0) + 'か所）');
+    await p.goto('https://minnavi.net/driver/app/?rule=' + encodeURIComponent(JSON.stringify({ name: '地図で選んだ乗り場', lat: 34.71, lng: 135.49 }))); await p.clock.runFor(8000); await p.waitForTimeout(800);
+    const rf = await p.evaluate(() => { const i = [...document.querySelectorAll('input')].find(x => x.value === '地図で選んだ乗り場'); return { h: document.body.innerText.includes('乗り場ルール・リンクを書く'), name: !!i }; });
+    ok(rf.h && rf.name, '地図の乗り場から来たら、その場所を入れて「乗り場ルールを書く」が開く');
     if (process.env.SHOTS) { await p.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); rulesListOpen(); }); await p.waitForTimeout(600);
       await p.evaluate(() => { const h = [...document.querySelectorAll('h3')].find(x => /記録から見つかった/.test(x.textContent)); if (h) h.scrollIntoView(); }); await p.waitForTimeout(300); await p.screenshot({ path: process.env.SHOTS + '/stands-list.png' });
       await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent === 'ここのルールを書く'); if (b) b.click(); }); await p.waitForTimeout(1500); await p.screenshot({ path: process.env.SHOTS + '/stands-write.png' }); }
