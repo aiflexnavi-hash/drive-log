@@ -56,6 +56,7 @@ window.TesterUI=(function(){
     const ok=el("button",{textContent:"同意して始める"});
     ok.onclick=()=>{ LS.set("consent",{v:3,at:Date.now()}); try{ ctx.write("consent",ctx.DEV,{v:3,at:Date.now(),app:C.ver||""}); }catch(e){} o.remove(); done&&done(); };
     b.append(ok);
+    if(inMn){ const bk=el("button",{className:"sub",textContent:"戻る（みんなびの地図へ）"}); bk.onclick=()=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi"; }; b.append(bk); }
   }
 
   const Q=[

@@ -4094,7 +4094,10 @@ function moveFlag(body){ const mm=/minnavi:\s*on(?:\s+(\d{4}-\d{2}-\d{2}))?/.exe
   // みんなびアプリの中で開いたとき、前のページの「戻る」の受け口が残って何も起きないことがあるので、このページで必ず受ける
   try{ const AP=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
     if(AP&&AP.addListener) AP.addListener("backButton",()=>{ while(st.length&&!st[st.length-1].isConnected) st.pop(); const ov=st[st.length-1];
-      if(ov){ const b=closeBtn(ov); if(b) b.click(); else ov.remove(); return; }
+      if(ov){ const b=closeBtn(ov); if(b){ b.click(); return; }
+        // 閉じるボタンのない画面（最初の同意など）は消さない。答えないまま先へ進めないように、ここを離れる（12/8 パールさん「スワイプしたらこうやった」）
+        if(/minnavi\.net$/.test(location.hostname)){ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi"; return; }
+        try{ AP.minimizeApp(); }catch(e){} return; }
       if(document.body.dataset.v&&document.body.dataset.v!=="home"){ const h=document.querySelector('#tabs button[data-v="home"]'); if(h){ h.click(); return; } }
       if(/minnavi\.net$/.test(location.hostname)){ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi"; return; }
       try{ AP.minimizeApp(); }catch(e){} }); }catch(e){}
