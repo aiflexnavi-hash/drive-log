@@ -3435,6 +3435,42 @@ function termTimeOwn(r,now){ const st=STN.map(s=>({s,km:kmBetween(r.lat,r.lng,s.
   const t=stnNow(now); let best=null;
   st.forEach(s=>{ const T=t.sat&&s.TS&&s.TS.length?s.TS:t.holi?s.TE:s.TW; const L=T&&T.length?T:stnList(s,t); const m=L[L.length-1]-1; if(best==null||m>best.m) best={m,own:!!(T&&T.length),day:stnDayName(s,t),line:s.line,base:t.base}; });
   return best; }
+// 今夜の終電の一覧（12/8 パールさん：東京の終電ナビのような一覧の方が使いやすい）。着く順／近い順。
+// 時刻はうちの終電の表と、足した時刻表から。その駅の近く（300m）で、終電の前後（−30分〜＋60分）に自分が乗せた回数と平均も出す（行く価値の目安）
+async function termListOpen(){
+  const ov=mk("div","position:fixed;inset:0;z-index:4000;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))"); ov.id="termOv";
+  const bx=mk("div","max-width:560px;margin:0 auto"); ov.append(bx); document.body.append(ov);
+  const top=mk("div","display:flex;align-items:center;gap:8px;margin-bottom:6px"); const cl=btn("✕","ghost",()=>ov.remove()); cl.dataset.free="1"; cl.setAttribute("aria-label","閉じる"); cl.style.cssText="min-width:48px;min-height:48px;font-size:22px";
+  top.append(mk("div","font-size:22px;font-weight:800;flex:1","今夜の終電"),cl); bx.append(top);
+  const now=Date.now(), t0=stnNow(now), pos=S.pos&&now-S.pos.at<15*60000?S.pos:null;
+  const head=mk("div","font-size:15px;color:var(--muted);margin-bottom:8px","この駅止まりになる終電（帰れない客が出る駅）。"+(t0.holi?"土休日":"平日")+"の時刻・いま "+hhmm(now)+(pos?"":"（位置が分からないので、近い順は使えません）")); bx.append(head);
+  let mode=pos?"time":"time", rad=pos?30:9999; const bar=mk("div","display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"); bx.append(bar);
+  const list=mk("div",null); bx.append(list);
+  let md={rides:[]}; try{ md=await myData(); }catch(e){}
+  const all=termAll().map(r=>{ const tt=termTime(r,now); if(!tt) return null; const km=pos?kmBetween(pos.lat,pos.lng,r.lat,r.lng):null; const left=Math.round(tt.m-t0.min);
+    const mine=(md.rides||[]).filter(x=>x.lat!=null&&!x.rough&&kmBetween(x.lat,x.lng,r.lat,r.lng)<=0.3).filter(x=>{ const m=stnNow(x.t).min, d=m-tt.m; return d>=-30&&d<=60; });
+    return {r,tt,km,left,n:mine.length,avg:mine.length?Math.round(mine.reduce((a,x)=>a+x.fare,0)/mine.length/10)*10:0}; }).filter(Boolean);
+  const draw=()=>{ bar.replaceChildren(); [["time","着く順"],["near","近い順"]].forEach(([k,l])=>{ const b=btn(l,mode===k?"on":"ghost",()=>{ mode=k; draw(); }); b.dataset.free="1"; b.style.cssText="min-height:44px;font-size:17px"; if(k==="near"&&!pos) b.disabled=true; bar.append(b); });
+    if(pos) [[10,"10km"],[30,"30km"],[9999,"全部"]].forEach(([v,l])=>{ const b=btn(l,rad===v?"on":"ghost",()=>{ rad=v; draw(); }); b.dataset.free="1"; b.style.cssText="min-height:44px;font-size:16px"; bar.append(b); });
+    list.replaceChildren();
+    // これから着く駅を先に。着いた駅（15分以内）は下にまとめる
+    let L=all.filter(x=>x.left>=-15&&(x.km==null||x.km<=rad));
+    L.sort(mode==="near"?(a,b)=>(a.left<0)-(b.left<0)||a.km-b.km:(a,b)=>(a.left<0)-(b.left<0)||a.tt.m-b.tt.m||((a.km??0)-(b.km??0)));
+    if(!L.length){ list.append(mk("div","font-size:17px;line-height:1.6;padding:12px 0",all.some(x=>x.km==null||x.km<=rad)?"今夜の終電はもう全部着きました。":"この範囲に、終電の時刻がある駅はまだありません。範囲を広げるか、乗り場ルールで「終電の終着駅」を足してください。")); return; }
+    let hd=false; L.slice(0,60).forEach(x=>{ const done=x.left<0, soon=!done&&x.left<=30;
+      if(done&&!hd){ hd=true; list.append(mk("div","font-size:15px;color:var(--muted);margin:12px 0 6px","さっき着いた駅（降りた客がまだいるかも）")); }
+      const c=mk("div","padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px"+(done?";opacity:.55":soon?";border-color:var(--wait,#ffb74d)":""));
+      const r1=mk("div","display:flex;align-items:baseline;gap:10px;flex-wrap:wrap");
+      r1.append(mk("div","font-size:26px;font-weight:800;font-variant-numeric:tabular-nums",minHm(x.tt.m)),mk("div","font-size:20px;font-weight:700;flex:1;min-width:8em",x.r.name.replace(/駅$/,"")),
+        mk("div","font-size:17px;font-weight:700;color:"+(done?"var(--muted)":soon?"var(--wait,#ffb74d)":"var(--fg)"),done?"着いた（"+(-x.left)+"分前）":x.left>=60?"あと"+Math.floor(x.left/60)+"時間"+(x.left%60)+"分":"あと"+x.left+"分"));
+      c.append(r1);
+      const sub=[x.km!=null?"約"+x.km.toFixed(1)+"km":"",x.tt.line||"",x.tt.other?x.tt.day+"の時刻（今日の曜日は未確認）":""].filter(Boolean).join("・");
+      c.append(mk("div","font-size:15px;color:var(--muted);margin-top:2px",sub));
+      if(x.n) c.append(mk("div","font-size:16px;margin-top:4px;font-weight:700;color:var(--ok,#4caf50)","あなたの記録：終電のころ "+x.n+"回乗せた・平均 "+fmtYen(x.avg)+"円"));
+      if(!done) c.append(goChips([x.r]));
+      list.append(c); });
+    list.append(mk("div","font-size:14px;color:var(--muted);line-height:1.5;margin-top:6px","時刻は、みんなで集めた終電の表と、足した時刻表から（1〜2分ずれることがあります）。ダイヤ改正や年末年始は変わります。違っていたら、乗り場ルールで直せます。")); };
+  draw(); }
 // 「そこへ行く」：みんなびに行き先（名前＋地図の場所）を渡す。みんなびの共有の入口（share_text）を使う
 // 場所が分からない（日報の乗車地の名前だけ）ときは名前だけ渡す。みんなびが名前で候補を出す
 function goUrl(name,lat,lng){ const ll=lat!=null&&lng!=null&&isFinite(lat)&&isFinite(lng); return "https://minnavi.net/app/?from=driverapp&share_text="+encodeURIComponent(name+(ll?"\nhttps://www.google.com/maps/search/?api=1&query="+(+lat).toFixed(5)+","+(+lng).toFixed(5):"")); }
@@ -3589,6 +3625,7 @@ async function answersRender(force,tgt){
   if(pos){ termAll().map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=3).sort((a,b)=>a.km-b.km).slice(0,1).forEach(({r,km})=>{ const tt=termTime(r,Date.now());
     const when=tt?(tt.tbl?(tt.other?"今日の曜日の時刻はまだ確かめていません。"+tt.day+"なら、":"")+"ここ止まりの終電は "+minHm(tt.m)+" ごろ着（"+tt.line+"）。終電の表から":tt.own?"この駅止まりの最終は "+minHm(tt.m)+" ごろ着":"終電は "+minHm(tt.m)+" ごろ着")+"（"+tt.day+"ダイヤ）。その前後が狙い目":"この駅止まりの時刻はまだ入っていません（下の「駅・バス停の時刻表を足す」で、ひとつ前の駅の時刻表も入れると出ます）";
     sec("終着駅は？",r.name.replace(/駅$/,"")+"：終電で終着になる駅"+kmTxt(km),when+"。"+(r.text||"帰れなかった客が出やすい駅です")); box.append(goChips([r])); }); }
+  { const tb=btn("🚃 今夜の終電を一覧で見る（着く順・近い順）","ghost wide",()=>termListOpen()); tb.dataset.free="1"; tb.style.cssText="width:100%;margin:6px 0;min-height:48px;font-size:17px"; box.append(tb); }
   if(A.n<3){ sec("粘る？　どこ行く？　乗り場は？","記録が3乗務分たまると、ここに答えが出ます","日報を写真で読み込むと、過去の分もすぐ使えます。"); crowdSec(box,pos,dayKind(date)); answersAddBtn(box); return; }
   const s=A.stay, yen=v=>fmtYen(v)+"円";
   const ex="いつもの自分なら、残り"+hm(s.remain)+"で 約"+yen(s.expect);
