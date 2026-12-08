@@ -2313,7 +2313,7 @@ async function geoQueue(names){ if(GEO_BUSY||!names.length) return; GEO_BUSY=tru
         gc[k]=ok[0]||0; n++; }catch(e){ break; }
       await new Promise(ok=>setTimeout(ok,300)); }
     try{ localStorage.setItem("geoCache2",JSON.stringify(gc)); localStorage.removeItem("geoCache"); }catch(e){}
-    if(n){ MD.at=0; geoSaveReports(gc); } }
+    if(n){ MD.at=0; await geoSaveReports(gc); if(txIn()) setTimeout(()=>{ myData(true).catch(()=>{}); },500); } }   // みんなびの中：位置が分かった分から地図の「乗車地」に足す（残りがあれば続けて調べる）
   finally{ GEO_BUSY=false; } }
 // 位置が分かった日報の乗車は、日報の記録にも位置を書き足す（みんなの記録の「おおよその場所」に使う）
 async function geoSaveReports(gc){ if(!S.db) return; try{ const q=await S.db.collection("reports").get();
@@ -2695,7 +2695,14 @@ function txAct(){ const m=/[?&]act=(pickup|arrive|dropoff)/.exec(location.search
     else if(a==="dropoff"&&st==="hired"){ S.sheet="dropoff"; S.editId=null; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; render(); }
     else toast("いまの状態（"+st+"）では記録しませんでした。下のボタンから記録してください",false); };
   setTimeout(go,300); }
-function txStart(){ txAct(); if(!txIn()||txOk()) return; txShow(); let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); txCheck(true); } },500);
+// みんなびの中：本体の地図の「乗車地」のため、開いたら自分の乗車の位置を書き出す（分析タブを開かなくても。記録が届いたあとにもう一度）
+function txSpots(){ if(!txIn()) return; [5000,25000].forEach(ms=>setTimeout(()=>{ if(S.db) myData(true).catch(()=>{}); },ms));
+  // みんなの記録（今の時間に乗れている場所）も、乗務中でなくても取っておく
+  setTimeout(async()=>{ try{ if(!txOk()) return; const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api) return; const pos=S.pos||null, h=new Date().getHours(), n0=new Date(), dk=dayKind(n0.getFullYear()+"-"+String(n0.getMonth()+1).padStart(2,"0")+"-"+String(n0.getDate()).padStart(2,"0"));
+    const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null});
+    if(r&&Array.isArray(r.items)) localStorage.setItem("minnavi.taxi.crowd",JSON.stringify({at:Date.now(),h,dk,items:r.items.filter(x=>!x.lock&&x.lat!=null).map(x=>({lat:x.lat,lng:x.lng,lb:x.lb,n:x.n,avg:x.avg,fz:x.fz||0}))})); }catch(e){} },7000);
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden&&S.db) myData().catch(()=>{}); }); }
+function txStart(){ txAct(); txSpots(); if(!txIn()||txOk()) return; txShow(); let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); txCheck(true); } },500);
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&TX.gate) txCheck(true); });
   // 引き継いだ直後：前のアプリの記録（撮った日報）が届くまで、何度か確かめ直す
   let ta=0; try{ ta=+localStorage.getItem("takeAt")||0; }catch(e){} if(Date.now()-ta<180000){ txSay("前のアプリの記録を読み込んでいます…"); [6000,15000,30000,60000].forEach(ms=>setTimeout(()=>{ if(TX.gate) txCheck(true).then(ok=>{ if(!ok&&ms===60000) txSay("前のアプリで確かめた記録が見つかりませんでした。①〜③のどれかで確かめてください"); }); },ms)); } }
