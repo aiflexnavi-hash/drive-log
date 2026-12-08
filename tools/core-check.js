@@ -71,6 +71,7 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     const rl = await p.evaluate(async () => { rulesListOpen(); await new Promise(r => setTimeout(r, 500)); const t = document.body.innerText; [...document.querySelectorAll('button')].filter(b => b.textContent === '閉じる').forEach(b => b.click()); return t; });
     ok(/記録から見つかった乗り場（ルールはまだ）/.test(rl) && /ここのルールを書く/.test(rl), '集めた乗り場が「乗り場ルール」に出て、ルールを書ける');
     ok(!/時刻表を足す/.test(all), '「時刻表を足す」はホームに出さない（12/8）');
+    { const vis = all + '\n' + await p.evaluate(() => document.body.innerText); ok(!/(?<![お旅乗顧来集])客(?!様|単価)/.test(vis), '画面に「客」と書かない（お客様・方。12/9 パールさん）'); }
     const nN = await p.evaluate(async () => { const d = await dayData(); return Object.values(d).flat().filter(x => x.inc === 49860).length; });
     ok(nN === 1, '夜をまたぐ乗務を、日報（次の日の日付）とアプリの記録で二重に数えない（' + nN + '件）');
     const gl = await p.evaluate(() => [...document.querySelectorAll('a')].filter(a => /を見る$|見る$/.test(a.textContent)).map(a => [a.getAttribute('href'), a.target]));
@@ -113,7 +114,7 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     const B = await mkp('bbbbbbbb33334444'); await B.evaluate(() => record('shift_start')); await B.waitForTimeout(800);
     await B.evaluate(async () => { S.pos = { lat: 34.705, lng: 135.50, acc: 10, at: Date.now() }; await sightPoll(true); });
     const bt = await B.evaluate(() => { const x = document.getElementById('sightBox'); return x && !x.hidden ? x.innerText : ''; });
-    ok(/手上げ客/.test(bt), '近くの空車の人に「手上げ客」がいま出る');
+    ok(/手上げのお客様/.test(bt), '近くの空車の人に「手上げのお客様」がいま出る（「客」とは書かない）');
     ok(/空車枯渇/.test(bt), '近くの空車の人に「空車枯渇」がいま出る');
     ok(/2人が報告/.test(bt), '空車枯渇は報告した人数を出す');
     ok(/もう空車が来てた/.test(bt), '空車枯渇に「もう空車が来てた」（押すと消えるだけ。罰はなし）');

@@ -11,7 +11,7 @@
 <body>
 <style>
 /* Layout: one-screen cockpit. Status + numbers on top, big state-driven buttons below, today's log underneath. Dark only: used in the car at night. */
-:root{
+:root{--sat:env(safe-area-inset-top,0px);
   --bg:#0f1316; --panel:#182027; --line:#2a353f; --fg:#eef3f6; --muted:#93a3b0;
   --vacant:#3fb67f; --wait:#e0a33a; --hired:#e5574b; --info:#5aa7e6;
   --font:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
@@ -218,7 +218,7 @@ const TYPE = { dropoff_void:"降車（日報に無いので取り消し）", pic
   shift_start:"出庫", shift_end:"入庫（乗務終了）", return_start:"帰庫開始", wait_start:"付け待ち開始", wait_end:"付け待ち離脱",
   nagashi_start:"流し開始", dispatch_accept:"アプリ受注（迎車へ）", dispatch_arrive:"迎車先に到着", dispatch_cancel:"迎車キャンセル", stand_start:"乗り場に並ぶ", stand_pos:"乗り場の順番", wait_pos:"付け待ちの順番", other_count:"周りの空車", stand_behind:"後ろの台数", stand_end:"乗り場を離れる",
   pickup:"乗車", dropoff:"降車", taxi_many:"空車 多い", taxi_few:"空車 少ない",
-  people_many:"人通り 多い", people_few:"人通り 少ない", seen_hail:"手上げ客を見た", seen_rank:"乗り場に客待ち", taxi_out:"空車枯渇（客が余ってる）", memo:"メモ", ring:"アプリが鳴った（取らず）", rest_start:"休憩開始", rest_end:"休憩終了"
+  people_many:"人通り 多い", people_few:"人通り 少ない", seen_hail:"手上げのお客様を見た", seen_rank:"乗り場にお客様", taxi_out:"空車枯渇（お客様が多い）", memo:"メモ", ring:"アプリが鳴った（取らず）", rest_start:"休憩開始", rest_end:"休憩終了"
 };
 const APPS = ["GO","DiDi","S.RIDE","Uber","無線","その他"];
 const PAY0 = ["現金","カード","QR","アプリ","チケット"];
@@ -341,10 +341,10 @@ function parkedMin(){ const b=trackBuf(), q=S.pos; if(!b||!q||Date.now()-q.at>12
   return since==null?0:(now-since)/60; }
 const ONCE=["taxi_many","taxi_few","people_many","people_few","taxi_out"];
 /* ---------- 空車中に見た様子を、近くのみんなに・あとでみんなのまとめに（12/8 パールさん「どこに手上げがいたかは重要」「近隣のアプリ利用者に通知」「人が多いとかさ」） ----------
-   押した「手上げ客を見た」「乗り場に客待ち」「空車 多い・少ない」「人通り 多い・少ない」「周りの空車」を、みんなびの保存先（minnavi.net）へ送る。
+   押した「手上げのお客様を見た」「乗り場にお客様」「空車 多い・少ない」「人通り 多い・少ない」「周りの空車」を、みんなびの保存先（minnavi.net）へ送る。
    空車のあいだは1分ごとに、近く（約3km）で20分以内にほかの人が押した様子を見て、新しいものを知らせる。誰が押したかは出さない */
 const SIGHT=["seen_hail","seen_rank","taxi_out","taxi_many","taxi_few","people_many","people_few","other_count"];
-const SIGHT_TXT={seen_hail:"🙋 手上げ客",seen_rank:"🚉 乗り場に客待ち",taxi_out:"🔥 空車枯渇",taxi_many:"🚕 空車が多い",taxi_few:"🚕 空車が少ない",people_many:"👥 人通りが多い",people_few:"👥 人通りが少ない",other_count:"🚕 周りの空車"};
+const SIGHT_TXT={seen_hail:"🙋 手上げのお客様",seen_rank:"🚉 乗り場にお客様",taxi_out:"🔥 空車枯渇",taxi_many:"🚕 空車が多い",taxi_few:"🚕 空車が少ない",people_many:"👥 人通りが多い",people_few:"👥 人通りが少ない",other_count:"🚕 周りの空車"};
 const MN_API=(/(^|\.)minnavi\.net$/.test(location.hostname)?"":"https://minnavi.net")+"/api/taxi/";
 const SG={seen:new Set(),t:0,box:null};
 function sightDk(t){ const d=new Date(t); return dayKind(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")); }
@@ -388,7 +388,7 @@ async function record(type, extra={}){
     if(last&&(last.type==="wait_end"||last.type==="stand_end")&&last.src==="auto"&&Date.now()-last.at<300000){
       try{ await S.db.collection("events").doc(last.id).delete(); }catch(e){}
       extra={...extra,kind:last.type==="wait_end"?"付け待ち":"乗り場"}; } }
-  // 乗車の区分（11/23 決めた）：停まって待っている車に客が来たら「付け待ち」、走っていて止められたら「手上げ」。
+  // 乗車の区分（11/23 決めた）：停まって待っている車にお客様が来たら「付け待ち」、走っていて止められたら「手上げ」。
   // 「乗車（手上げ）」を押しても、直前4分以上ほぼ同じ場所（40m 以内）に停まっていたら付け待ちとして記録する（信号待ちくらいでは変わらない）
   if(type==="pickup"&&extra.kind==="手上げ"&&parkedMin()>=4){ extra={...extra,kind:"付け待ち",parked:true}; toast("停まって待っていたので「付け待ち」で記録しました（直すときは履歴から）"); }
   const p=S.pos && Date.now()-S.pos.at<120000 ? S.pos : null;
@@ -403,7 +403,7 @@ async function record(type, extra={}){
     await S.db.collection("events").add(doc);
     toast("✓ 記録しました："+(TYPE[type]||type)+(extra.src==="auto"?"（自動）":""));
     if(SIGHT.includes(type)) sightSend(doc); else if(type==="pickup"){ const st=[...S.events].reverse().find(e=>e.at<doc.at&&["dropoff","stand","wait","shift_start","rest_end"].includes(e.type)&&e.shift===doc.shift);   // 空車になってから乗せるまで（乗り場の枯渇の自動の見分け・統計に使う）
-      sightSend({...doc,type:doc.kind==="手上げ"?"took_hail":doc.kind==="乗り場"?"took_rank":"took_ride",gap:st?Math.round((doc.at-st.at)/1000):null}); }   // 乗せた：手上げならその辺りの「手上げ客」の知らせを消す。どれでも、枯渇の報告が本当だったかの確かめ・統計に使う
+      sightSend({...doc,type:doc.kind==="手上げ"?"took_hail":doc.kind==="乗り場"?"took_rank":"took_ride",gap:st?Math.round((doc.at-st.at)/1000):null}); }   // 乗せた：手上げならその辺りの「手上げのお客様」の知らせを消す。どれでも、枯渇の報告が本当だったかの確かめ・統計に使う
     if(type==="shift_end" && S.shift){ if(extra.late){ const b=trackBuf(); if(b&&b.pts){ b.pts=b.pts.filter(x=>x[0]*1000<=doc.at+60000); try{ localStorage.setItem("trkbuf",JSON.stringify(b)); }catch(e){} } } trackSave(true); if(extra.late){ const sid=S.shift.id, lim=doc.at+60000; // 入庫のあとに記録された走行（家での移動など）を消す
         S.db.collection("tracks").where("shift","==",sid).get().then(q=>q.docs.forEach(d=>{ const x=d.data(), ps=(x.pts||[]).filter(p=>p[0]*1000<=lim);
           if(ps.length===(x.pts||[]).length) return; const r=S.db.collection("tracks").doc(d.id); (ps.length<2?r.delete():r.set({...x,to:ps[ps.length-1][0],pts:ps})).catch(()=>{}); })).catch(()=>{}); } await S.db.collection("shifts").doc(S.shift.id).update({end:doc.at}); N.pick=S.shift.id; setTab(true); }
@@ -788,15 +788,15 @@ function render(){
       { const rv=btn("予約（時間指定）","",async()=>{ try{ await S.db.collection("events").doc(acc.id).update({reserve:!(acc&&acc.reserve)}); }catch(x){ showErr("記録できませんでした。"); } }); rv.dataset.free="1"; rv.setAttribute("aria-pressed",String(!!acc&&!!acc.reserve)); ch.append(rv); }
       g.append(ch);
       if(st==="dispatch") g.append(btn("迎車先に到着","wait wide",()=>record("dispatch_arrive",{app:acc&&acc.app||null})));
-      g.append(btn("お客さん乗車","hired",()=>record("pickup",{kind:"アプリ・迎車",app:acc&&acc.app||null,...(acc&&acc.reserve?{reserve:true,booked:acc.at}:{})})), btn("迎車キャンセル","",()=>{ S.sheet="cancel"; S.amount=""; S.reason=null; render(); }));
+      g.append(btn("お客様乗車","hired",()=>record("pickup",{kind:"アプリ・迎車",app:acc&&acc.app||null,...(acc&&acc.reserve?{reserve:true,booked:acc.at}:{})})), btn("迎車キャンセル","",()=>{ S.sheet="cancel"; S.amount=""; S.reason=null; render(); }));
       if(st==="arrived"){ const arr=[...S.events].reverse().find(x=>x.type==="dispatch_arrive"); const tm=document.createElement("div"); tm.id="waitTimer"; tm.className="lock"; tm.style.gridColumn="1/-1"; tm.style.background="var(--panel)"; tm.style.color="var(--fg)"; tm.dataset.since=arr?arr.at:Date.now(); g.prepend(tm); setTimeout(waitTick,0); }
     }
     if(st==="hired"){ const d=btn("降車","vacant wide",()=>{ S.sheet="dropoff"; S.editId=null; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; render(); }); d.dataset.free="1"; g.append(d);  if(txIn()){ const nv=btn("🧭 行き先を入れて案内","ghost wide",()=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi&go=dest"; }); nv.dataset.free="1"; g.append(nv); } }
     if(st!=="off"){
-      g.append(btn("手上げ客を見た","small",()=>record("seen_hail")), btn("乗り場に客待ち","small",()=>record("seen_rank")));
-      // 空車枯渇：客はいるのに空車がいない。近くの空車に知らせる（12/8 パールさん「それなら枯渇ボタンやな」）
-      { const k=btn("🔥 空車枯渇（客が余ってる）","small",()=>record("taxi_out")); k.style.gridColumn="1/-1"; k.style.borderColor="#7e57c2"; g.append(k);
-        const kn=mk("div","grid-column:1/-1;font-size:13px;color:var(--muted);margin-top:-2px","枯渇＝乗り場は客がいて待機0台、街は空車を客が取り合う。乗り場で並んですぐ乗せたときは、押さなくても自動で知らせます"); g.append(kn); }
+      g.append(btn("手上げのお客様を見た","small",()=>record("seen_hail")), btn("乗り場にお客様","small",()=>record("seen_rank")));
+      // 空車枯渇：お客様はいるのに空車がいない。近くの空車に知らせる（12/8 パールさん「それなら枯渇ボタンやな」）
+      { const k=btn("🔥 空車枯渇（お客様が多い）","small",()=>record("taxi_out")); k.style.gridColumn="1/-1"; k.style.borderColor="#7e57c2"; g.append(k);
+        const kn=mk("div","grid-column:1/-1;font-size:13px;color:var(--muted);margin-top:-2px","枯渇＝乗り場はお客様がいて待機0台、街は空車をお客様が取り合う。乗り場で並んですぐ乗せたときは、押さなくても自動で知らせます"); g.append(kn); }
       g.append(btn("空車 多い","small",()=>record("taxi_many")), btn("空車 少ない","small",()=>record("taxi_few")),
                btn("人通り 多い","small",()=>record("people_many")), btn("人通り 少ない","small",()=>record("people_few")));
       if(st!=="hired"){ const ret=S.events.some(e=>e.type==="return_start");
@@ -855,7 +855,7 @@ function dropSheet(){
     const TV=[0,100,200,300,500,1000];
     TV.forEach(v=>{ const b=btn(v?fmtYen(v):"なし","",()=>{ S.tip=v; render(); }); b.setAttribute("aria-pressed",String((S.tip||0)===v)); b.dataset.free="1"; tips.append(b); });
     const o=btn(S.tip&&!TV.includes(S.tip)?fmtYen(S.tip)+"円":"その他","",()=>{ const v=Number(String(prompt("チップ（円）",S.tip||"")||"").replace(/[^0-9]/g,"")); S.tip=v>0?v:0; render(); }); o.setAttribute("aria-pressed",String(!!S.tip&&!TV.includes(S.tip))); o.dataset.free="1"; tips.append(o); }
-  // 高速料金（お客さんからもらう実費。営収とは別に記録）
+  // 高速料金（お客様からもらう実費。営収とは別に記録）
   const toll=btn(S.toll?"高速料金 "+fmtYen(S.toll)+"円（押して直す）":"高速料金を入れる（あれば）","ghost wide",()=>{ const v=Number(String(prompt("高速料金（円）",S.toll||"")||"").replace(/[^0-9]/g,"")); S.toll=v>0?v:0; render(); });
   toll.dataset.free="1"; toll.style.cssText="min-height:56px;font-size:18px"; tips.append(toll);
   { const l=document.createElement("div"); l.className="sub"; l.style.width="100%"; l.textContent="人数（あれば）"; tips.append(l);
@@ -881,7 +881,7 @@ function cancelSheet(){
   const info=document.createElement("div"); info.className="sub";
   info.textContent= waited!=null ? "到着から "+Math.floor(waited/60)+"分"+String(waited%60).padStart(2,"0")+"秒 待ちました" : "到着前のキャンセル";
   const rs=document.createElement("div"); rs.className="chips";
-  ["お客さん不在","お客さん都合","アプリ側の取消","自分から"].forEach(r=>{ const b=btn(r,"",()=>{S.reason=S.reason===r?null:r;render();}); b.dataset.free="1"; b.setAttribute("aria-pressed",String(S.reason===r)); rs.append(b); });
+  ["お客様不在","お客様都合","アプリ側の取消","自分から"].forEach(r=>{ const b=btn(r,"",()=>{S.reason=S.reason===r?null:r;render();}); b.dataset.free="1"; b.setAttribute("aria-pressed",String(S.reason===r)); rs.append(b); });
   const lab=document.createElement("div"); lab.className="sub"; lab.textContent="キャンセル料（もらえる場合だけ入れる）";
   const a=document.createElement("div"); a.className="amount"; a.textContent=(S.amount?fmtYen(+S.amount):"0")+" 円";
   const pad=document.createElement("div"); pad.className="pad";
@@ -960,7 +960,7 @@ function editSheet(){
   if(e.type==="pickup") { s.append(sub("乗り方")); s.append(chips(["手上げ","乗り場","付け待ち","アプリ・迎車"],"kind",false)); }
   if(e.type==="pickup"&&d.kind==="アプリ・迎車"||e.type==="dispatch_accept"||e.type==="dispatch_arrive"||e.type==="dispatch_cancel"){ s.append(sub("アプリ")); s.append(chips(useOrder("app",APPS),"app")); }
   if(e.type==="dropoff"||e.type==="dispatch_cancel"){
-    if(e.type==="dispatch_cancel"){ s.append(sub("理由")); s.append(chips(["お客さん不在","お客さん都合","アプリ側の取消","自分から"],"reason")); }
+    if(e.type==="dispatch_cancel"){ s.append(sub("理由")); s.append(chips(["お客様不在","お客様都合","アプリ側の取消","自分から"],"reason")); }
     s.append(sub(e.type==="dropoff"?"金額":"キャンセル料（もらえる場合だけ）"));
     const a=document.createElement("div"); a.className="amount"; a.textContent=(d.amount?fmtYen(+d.amount):"0")+" 円"; s.append(a);
     const pad=document.createElement("div"); pad.className="pad";
@@ -1234,7 +1234,7 @@ async function ask(){
     "この乗務の記録（新しいものが下）：\n"+(summary()||"なし"),
     "これまでの会話：\n"+C.hist.slice(-6).map(h=>(h.r==="u"?"運転手：":"あなた：")+h.t).join("\n"),
     "運転手の今の発言："+q,
-    "次の JSON だけを返す：{\"reply\":\"運転手への返事\",\"memo\":\"発言に現場の事実（縄張り、空車や客の多さ、乗り場の様子、判断の理由など）があれば記録用に一文、なければ null\"}"
+    "次の JSON だけを返す：{\"reply\":\"運転手への返事\",\"memo\":\"発言に現場の事実（縄張り、空車やお客様の多さ、乗り場の様子、判断の理由など）があれば記録用に一文、なければ null\"}"
   ].join("\n\n");
   try{
     const r=await C.sample.json(prompt,{model:"claude-haiku-5-5",modelTier:"quick",cache:false});
@@ -1530,7 +1530,7 @@ async function homeRender(){
       // 使い方は2つ、どちらも同じ重さ（12/1 パールさん）。日報を先に置く（押すのを強いない）。押した分は積み重なって自分に返る
       const two=(label,cls,fn,why)=>{ const b=btn(label,cls,fn); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:10px;min-height:68px;font-size:22px"; c.append(b, mk("div","font-size:16px;line-height:1.5;margin-top:4px",why)); };
       two("① 日報を撮る","vacant",()=>{ setView("after"); const f=$("nipFile"); if(f) f.click(); },"撮るだけでOK。3乗務分の日報で「今から出るなら？」「どこ行く？」に答えます。前の日報も読み込めます。");
-      two("② 今から出庫する","hired",async()=>{ await record("shift_start"); setView("rec"); },"出庫したらここを押してスタート。走りながら「乗車」「降車」や空車の様子（乗り場の回転・手上げ客を見た など）をボタンで押すと、それが積み重なって、あなたへの答えとして返ってきます。");
+      two("② 今から出庫する","hired",async()=>{ await record("shift_start"); setView("rec"); },"出庫したらここを押してスタート。走りながら「乗車」「降車」や空車の様子（乗り場の回転・手上げのお客様を見た など）をボタンで押すと、それが積み重なって、あなたへの答えとして返ってきます。");
       c.append(mk("div","font-size:14px;margin-top:8px","どちらか片方でも、両方でも使えます。","note")); }
     box.append(c); }
   // 乗務していないときも「いまの答え」をホームに出す（日報だけの人にも答えが届く）
@@ -1543,7 +1543,7 @@ async function homeRender(){
     kv(c,"営収（税込）・"+m.n+"乗務",fmtYen(m.inc)+"円",true);
     if(m.hrs>0.5) kv(c,"営収/h",fmtYen(Math.round(m.inc/m.hrs))+"円",true);
     if(!set.indiv&&set.duty&&DUTY[set.duty]&&m.hrs>0.5){ const lim=DUTY[set.duty].month; kv(c,"拘束時間（国の基準は月"+lim+"時間まで）","約"+Math.round(m.hrs)+"時間",false,m.hrs>lim?"var(--wait)":null); }
-    if(m.hb>=1) kv(c,"実車率（走った距離のうち、お客さんを乗せていた割合）",Math.round(m.hk/m.hb*100)+"%（空車 約"+fmtYen(Math.round(m.hb-m.hk))+" km）");
+    if(m.hb>=1) kv(c,"実車率（走った距離のうち、お客様を乗せていた割合）",Math.round(m.hk/m.hb*100)+"%（空車 約"+fmtYen(Math.round(m.hb-m.hk))+" km）");
     if(set.indiv){ kv(c,"経費",fmtYen(m.exp)+"円",true); kv(c,"手元に残る額（営収＋キャンセル代等−経費）",fmtYen(m.inc+m.fee-m.exp)+"円",true,"var(--vacant)");
       if(m.km>=1){ kv(c,"走行距離（メーター、なければアプリの目安）","約 "+fmtYen(Math.round(m.km))+" km");
         if(m.exp>0) kv(c,"1kmあたりの経費（経費÷走行距離）",(Math.round(m.exp/m.km*10)/10).toLocaleString("ja-JP")+"円",true);
@@ -2138,7 +2138,7 @@ async function nipRead(files){
       "添付はタクシー乗務員日報（会社の印刷物）の写真です。1枚目が1ページ目、2枚目があれば2ページ目です。",
       "読み取りの注意：2ページ目の数字は半行下にずれて印刷されていることがあります。行の対応を取り違えないこと。読めない値は null にし、推測で埋めない。行を水増ししない。",
       "「休」の行は乗車ではありません。rests に入れます（開始・終了・場所）。",
-      "個人情報の決まり：氏名・社名・車番・乗務員番号・客の情報は一切書かない。場所は駅名・町名・区名までの粗さにする（番地や建物名は書かない）。",
+      "個人情報の決まり：氏名・社名・車番・乗務員番号・お客様の情報は一切書かない。場所は駅名・町名・区名までの粗さにする（番地や建物名は書かない）。",
       "次の JSON だけを返す：{\"date\":\"YYYY-MM-DD 出庫日\",\"total\":営収合計の数値かnull,\"count\":乗車回数の数値かnull,\"rides\":[{\"on\":\"HH:MM 乗車時刻\",\"off\":\"HH:MM 降車時刻\",\"from\":\"乗車地\",\"to\":\"降車地\",\"fare\":金額の数値,\"pay\":\"現金|カード|QR|アプリ|チケット|不明\"}],\"rests\":[{\"from\":\"HH:MM\",\"to\":\"HH:MM\",\"place\":\"場所\"}],\"unclear\":\"読み取りに自信がない所を一文で、なければ null\",\"start\":\"HH:MM 出庫時刻\",\"end\":\"HH:MM 入庫時刻\",\"hours\":拘束時間（時間、小数）,\"total_ex\":税抜営収の数値かnull,\"km\":走行距離kmかnull,\"km_hired\":実車距離kmかnull,\"hired_rate\":実車率%かnull,\"safety\":安全運転の点数かnull,\"vmax_hired\":実車の最高速度km/hかnull,\"vmax_empty\":空車の最高速度km/hかnull}。車両番号は書かない。"
     ].join("\n");
     const r=await C.sample.json(prompt,{images:imgs,modelTier:"default",cache:false});
@@ -2502,7 +2502,7 @@ function stnCheck(){ try{
     const m=s.name+(s.bus?"の最終バス":"の終電")+"（"+minHm(last)+"ごろ着）が終わりました。ここからはタクシーの出番です"; toast(m,true); try{ ssSpeak(m); }catch(e){} appNotify(s.bus?"最終バス":"終電",m); });
   termAll().map(r=>({r,km:kmBetween(S.pos.lat,S.pos.lng,r.lat,r.lng)})).filter(x=>x.km<=3).sort((a,b)=>a.km-b.km).slice(0,1).map(x=>x.r).forEach(r=>{ const tt=termTime(r,Date.now()); if(!tt||tt.other) return; const t=stnNow(Date.now()); if(!(t.min>=tt.m-15&&t.min<=tt.m-5)) return;
     const key="term"+r.name+t.base; if(STN_SEEN[key]) return; STN_SEEN[key]=1;
-    const m=r.name.replace(/駅$/,"")+"は終電の終着駅です。"+minHm(tt.m)+"ごろ"+(tt.own?"この駅止まりの最終":"終電")+(tt.tbl?"（"+tt.line+"）":"")+"が着きます。帰れなかった客が出やすい時間です"; toast(m,true); try{ ssSpeak(m); }catch(e){} appNotify("終着駅",m); });
+    const m=r.name.replace(/駅$/,"")+"は終電の終着駅です。"+minHm(tt.m)+"ごろ"+(tt.own?"この駅止まりの最終":"終電")+(tt.tbl?"（"+tt.line+"）":"")+"が着きます。帰れなかった方が出やすい時間です"; toast(m,true); try{ ssSpeak(m); }catch(e){} appNotify("終着駅",m); });
   stnNear(S.pos,0.6).forEach(({s})=>{ const n=stnNext(s,Date.now()+60000); if(n.done||n.mins<3||n.mins>6) return; n.at-=60000; const key=s.name+n.at; if(STN_SEEN[key]) return; STN_SEEN[key]=1;
     const t="近くの"+s.name+(s.bus?"バス停に、":"駅に、")+n.mins+"分後（"+hhmm(n.at)+"）に"+(s.bus?"バス":"電車")+"が着きます"+(s.line?"（"+s.line+"）":"")+(n.isLast?"。これが"+(s.bus?"最終バス":"終電")+"です":"");
     toast(t,true); try{ navigator.vibrate&&navigator.vibrate([80,60,80]); }catch(e){} try{ ssSpeak(t); }catch(e){} appNotify("駅の着",t); });
@@ -2554,7 +2554,7 @@ function stnAddOpen(){
   const draw=()=>{ bx.replaceChildren();
     bx.append(mk("div","font-size:22px;font-weight:700;margin-bottom:6px","駅・バス停の時刻表を足す"));
     { const c=mk("div","display:flex;gap:8px;margin:4px 0 8px"); ["駅","バス停"].forEach(k=>{ const b=btn(k,"",()=>{ st.kind=k; if(!st.pos) st.posWhy=""; draw(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(st.kind===k)); c.append(b); }); bx.append(c); }
-    bx.append(mk("p","font-size:16px;line-height:1.6","いつでも入れられます（駅にいなくても大丈夫）。鉄道会社の公式の時刻表（駅の時刻表のページ）をスクショして、平日と土休日の2枚を選んでください。大阪など街の中心から帰ってくる方向（この駅でお客さんが降りる方向）だけで大丈夫です。足した駅は、このアプリを使う人全員の「駅の着の知らせ」に入ります。","note"));
+    bx.append(mk("p","font-size:16px;line-height:1.6","いつでも入れられます（駅にいなくても大丈夫）。鉄道会社の公式の時刻表（駅の時刻表のページ）をスクショして、平日と土休日の2枚を選んでください。大阪など街の中心から帰ってくる方向（この駅でお客様が降りる方向）だけで大丈夫です。足した駅は、このアプリを使う人全員の「駅の着の知らせ」に入ります。","note"));
     const fi=mk("input"); fi.id="stFile"; fi.type="file"; fi.accept="image/*"; fi.multiple=true; fi.style.display="none";
     fi.onchange=async()=>{ const fs=Array.from(fi.files||[]).slice(0,4); if(!fs.length) return; st.busy=true; st.msg="読み取り中…"; draw();
       for(const f of fs){ try{ const r=await window.OCR.read(f); const p=ttParse(r); if(p.times.length<10){ st.msg=p.note||"時刻が読めない写真がありました（時刻表の全体が写るように撮り直してください）"; continue; }
@@ -2817,7 +2817,7 @@ function standsAuto(){ let mine=[]; try{ mine=JSON.parse(localStorage.getItem("m
   ci.filter(x=>x.kd==="乗り場"&&x.lat!=null&&!x.lock).forEach(x=>{ const o=out.find(o=>kmBetween(o.lat,o.lng,x.lat,x.lng)<0.3); if(o){ o.all=x.n||0; if(!o.name&&x.lb) o.name=x.lb; if(o.wait==null&&x.wait!=null) o.wait=x.wait; } else out.push({lat:x.lat,lng:x.lng,name:x.lb||"",me:0,wait:x.wait??null,all:x.n||0}); });
   return out.filter(o=>!RULES.some(r=>kmBetween(r.lat,r.lng,o.lat,o.lng)<0.35)); }
 function rulesNear(pos,km){ if(!pos) return RULES.map(r=>({r,km:null})); return RULES.map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=km).sort((a,b)=>a.km-b.km); }
-const RULE_TAGS=["終電の終着駅","前に待機場あり","入構証・登録が要る","会社・車種の指定あり","時間帯で変わる","アプリ・無線の客は別の場所","並び方が独特"];
+const RULE_TAGS=["終電の終着駅","前に待機場あり","入構証・登録が要る","会社・車種の指定あり","時間帯で変わる","アプリ・無線のお客様は別の場所","並び方が独特"];
 // 最初から入れておくカメラ（公開されている YouTube のライブ。まだ誰も書いていないうちの足がかり。12/1）。みんなが書いたものと同じ名前があればそちらを使う
 const LIVE0=[{name:"心斎橋・長堀通（ライブカメラ）",lat:34.6746,lng:135.5011,text:"",tags:"",at:0,ver:1,links:"長堀通の交差点（YouTube）|https://www.youtube.com/watch?v=aVAO2wSUsPo",seed:1},
   {name:"新大阪駅 タクシー乗場・待機場（大阪タクシーセンター公式カメラ）",lat:34.7335,lng:135.5003,text:"",tags:"",at:0,ver:1,links:"乗場①|https://www.youtube.com/watch?v=YRuBQ3136D0\n乗場②|https://www.youtube.com/watch?v=vxRaY0mXBbU\n待機場|https://www.youtube.com/watch?v=l_KhuN2nooY\n待機場（もう1本）|https://www.youtube.com/watch?v=n5DgxJ4fX5c\n映らないとき（公式のライブ一覧）|https://www.youtube.com/results?search_query=%E5%A4%A7%E9%98%AA%E3%82%BF%E3%82%AF%E3%82%B7%E3%83%BC%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC%E5%85%AC%E5%BC%8F+LIVE",seed:1},
@@ -2826,10 +2826,10 @@ const LIVE0=[{name:"心斎橋・長堀通（ライブカメラ）",lat:34.6746,l
   {name:"道頓堀・戎橋（ライブカメラ）",lat:34.6688,lng:135.5013,text:"",tags:"",at:0,ver:1,links:"道頓堀 ①|https://www.youtube.com/watch?v=N-PlxK-dIfc\n道頓堀 ②|https://www.youtube.com/watch?v=Nbs_WkWTD7M\n宗右衛門町の9台（商店街の公式ページ）|https://soemon-cho.com/active/camera/\n映らないとき（配信元のライブ）|https://www.youtube.com/user/RVJplanet/live",seed:1},
   {name:"関西空港 ターミナル（カンテレの公開ライブ）",lat:34.4347,lng:135.244,text:"",tags:"",at:0,ver:1,links:"第1ターミナル|https://www.youtube.com/watch?v=tusny7uGPS8\n第1ターミナル（別の回）|https://www.youtube.com/watch?v=rzPbACCa3dA\n第2ターミナル|https://www.youtube.com/watch?v=P71pDiZkn1g\n本日の到着便（関空公式）|https://www.kansai-airport.or.jp/flight/search\n映らないとき（ライブを探す）|https://www.youtube.com/results?search_query=%E9%96%A2%E8%A5%BF%E5%9B%BD%E9%9A%9B%E7%A9%BA%E6%B8%AF+%E3%83%A9%E3%82%A4%E3%83%96%E3%82%AB%E3%83%A1%E3%83%A9&sp=EgJAAQ%253D%253D",seed:1},
   {name:"新大阪駅 新幹線の運行状況（JR東海公式）",lat:34.7336,lng:135.5004,text:"",tags:"",at:0,ver:1,links:"東海道・山陽新幹線の運行状況|https://traininfo.jr-central.co.jp/shinkansen/pc/ja/ti98.html",seed:1}];
-// 終電の終着駅（終電で「この駅止まり」になる便がある駅）。帰れなかった客が出るので、終電間際は乗り場が狙い目（12/6 パールさん）
+// 終電の終着駅（終電で「この駅止まり」になる便がある駅）。帰れなかった方が出るので、終電間際は乗り場が狙い目（12/6 パールさん）
 // 乗り場ルールの印「終電の終着駅」で、運転手さんどうしで足す・直す（新しいものが勝つ）。最初の2駅はパールさんの現場の判断
 const TERM0=[{name:"西九条駅",lat:34.6827,lng:135.4659,text:"終電で終着になる便が多い駅。終電間際は乗り場が狙い目（パールさんの現場の判断）",tags:"終電の終着駅",at:0,ver:1,links:"",seed:2},
-  {name:"東花園駅",lat:34.6678,lng:135.6164,text:"近鉄奈良線の最終の終着駅。奈良方面へ帰れなかった客がいる（パールさんの現場の判断）",tags:"終電の終着駅",at:0,ver:1,links:"",seed:2}];
+  {name:"東花園駅",lat:34.6678,lng:135.6164,text:"近鉄奈良線の最終の終着駅。奈良方面へ帰れなかった方がいる（パールさんの現場の判断）",tags:"終電の終着駅",at:0,ver:1,links:"",seed:2}];
 // 関西・中京・福岡・首都圏の終電の終着駅（パールさんが集めた表 2026-12。駅ごとに「その方面の終電がどこまで行くか」と着く時刻）。名前~緯度~経度~路線|曜日(W平日/H土休日/A全部)着(分、24時以降は24時+)
 const TERM_KS=`あざみ野~35.5686~139.5535~ブルーライン|W1500;ブルーライン|H1470
 あすなろう四日市~34.9665~136.6184~内部線|W1395;八王子線|W1395
@@ -3593,7 +3593,7 @@ async function termListOpen(){
   const top=mk("div","display:flex;align-items:center;gap:8px;margin-bottom:6px"); const cl=btn("✕","ghost",()=>ov.remove()); cl.dataset.free="1"; cl.setAttribute("aria-label","閉じる"); cl.style.cssText="min-width:48px;min-height:48px;font-size:22px";
   top.append(mk("div","font-size:22px;font-weight:800;flex:1","今夜の終電"),cl); bx.append(top);
   const now=Date.now(), t0=stnNow(now), pos=S.pos&&now-S.pos.at<15*60000?S.pos:null;
-  const head=mk("div","font-size:15px;color:var(--muted);margin-bottom:8px","この駅止まりになる終電（帰れない客が出る駅）。"+(t0.holi?"土休日":"平日")+"の時刻・いま "+hhmm(now)+(pos?"":"（位置が分からないので、近い順は使えません）")); bx.append(head);
+  const head=mk("div","font-size:15px;color:var(--muted);margin-bottom:8px","この駅止まりになる終電（帰れない方が出る駅）。"+(t0.holi?"土休日":"平日")+"の時刻・いま "+hhmm(now)+(pos?"":"（位置が分からないので、近い順は使えません）")); bx.append(head);
   let mode=pos?"time":"time", rad=pos?30:9999; const bar=mk("div","display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"); bx.append(bar);
   const list=mk("div",null); bx.append(list);
   let md={rides:[]}; try{ md=await myData(); }catch(e){}
@@ -3608,7 +3608,7 @@ async function termListOpen(){
     L.sort(mode==="near"?(a,b)=>(a.left<0)-(b.left<0)||a.km-b.km:(a,b)=>(a.left<0)-(b.left<0)||a.tt.m-b.tt.m||((a.km??0)-(b.km??0)));
     if(!L.length){ list.append(mk("div","font-size:17px;line-height:1.6;padding:12px 0",all.some(x=>x.km==null||x.km<=rad)?"今夜の終電はもう全部着きました。":"この範囲に、終電の時刻がある駅はまだありません。範囲を広げるか、乗り場ルールで「終電の終着駅」を足してください。")); return; }
     let hd=false; L.slice(0,60).forEach(x=>{ const done=x.left<0, soon=!done&&x.left<=30;
-      if(done&&!hd){ hd=true; list.append(mk("div","font-size:15px;color:var(--muted);margin:12px 0 6px","さっき着いた駅（降りた客がまだいるかも）")); }
+      if(done&&!hd){ hd=true; list.append(mk("div","font-size:15px;color:var(--muted);margin:12px 0 6px","さっき着いた駅（降りたお客様がまだいるかも）")); }
       const c=mk("div","padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px"+(done?";opacity:.55":soon?";border-color:var(--wait,#ffb74d)":""));
       const r1=mk("div","display:flex;align-items:baseline;gap:10px;flex-wrap:wrap");
       r1.append(mk("div","font-size:26px;font-weight:800;font-variant-numeric:tabular-nums",minHm(x.tt.m)),mk("div","font-size:20px;font-weight:700;flex:1;min-width:8em",x.r.name.replace(/駅$/,"")),
@@ -3760,11 +3760,11 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
     const sw=r.items.filter(x=>!x.lock&&x.wait!=null&&x.fz!==2).map(x=>({x,km:pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null})).sort((a,b)=>(a.km!=null&&b.km!=null)?a.km-b.km:b.x.n-a.x.n).slice(0,3);
     if(sw.length){ d.append(mk("div","font-size:15px;color:var(--muted);margin-top:8px","みんなの記録から：乗り場の回転（並んでから乗るまで）"));
       sw.forEach(({x,km})=>d.append(mk("div","font-size:18px;font-weight:700;line-height:1.5",x.lb+"　待ち 平均"+x.wait+"分・平均"+fmtYen(x.avg)+"円"+kmTxt(km)))); }
-    // みんなが空車中に押した様子（手上げ客・人通り・空車の多少）を、この時間帯で場所ごとに（2人以上が押した所だけ）
+    // みんなが空車中に押した様子（手上げのお客様・人通り・空車の多少）を、この時間帯で場所ごとに（2人以上が押した所だけ）
     if(pos){ const sb=mk("div",null); d.append(sb); sightPost("sum",{lat:pos.lat,lng:pos.lng,dk,h}).then(j=>{ const cs=(j&&j.cells||[]).map(c=>({c,km:kmBetween(pos.lat,pos.lng,c.lat,c.lng)})).filter(x=>x.km<=15&&(x.c.out||x.c.hail||x.c.took||x.c.rank||x.c.peopleMany||x.c.taxiFew||x.c.taxiMany)).sort((a,b)=>((b.c.out||0)*3+b.c.hail*2+(b.c.took||0)*2+b.c.rank+b.c.peopleMany+b.c.taxiFew-b.c.taxiMany)-((a.c.out||0)*3+a.c.hail*2+(a.c.took||0)*2+a.c.rank+a.c.peopleMany+a.c.taxiFew-a.c.taxiMany)||a.km-b.km).slice(0,3);
       try{ localStorage.setItem("minnavi.taxi.sights",JSON.stringify({at:Date.now(),h,dk,cells:(j&&j.cells)||[]})); }catch(e){}
       if(!cs.length) return; sb.append(mk("div","font-size:15px;color:var(--muted);margin-top:8px","みんなの記録から：この時間に空車で見た様子"));
-      cs.forEach(({c,km})=>{ const t=[c.out?"空車枯渇 "+c.out+"回":"",c.hail?"手上げ "+c.hail+"回":"",c.took?"手上げで乗せた "+c.took+"回":"",c.rank?"乗り場に客待ち "+c.rank+"回":"",c.peopleMany?"人通り多い "+c.peopleMany:"",c.taxiFew?"空車少ない "+c.taxiFew:"",c.taxiMany?"空車多い "+c.taxiMany:"",c.others!=null?"周りの空車 平均"+c.others+"台":""].filter(Boolean).join("・");
+      cs.forEach(({c,km})=>{ const t=[c.out?"空車枯渇 "+c.out+"回":"",c.hail?"手上げ "+c.hail+"回":"",c.took?"手上げで乗せた "+c.took+"回":"",c.rank?"乗り場にお客様 "+c.rank+"回":"",c.peopleMany?"人通り多い "+c.peopleMany:"",c.taxiFew?"空車少ない "+c.taxiFew:"",c.taxiMany?"空車多い "+c.taxiMany:"",c.others!=null?"周りの空車 平均"+c.others+"台":""].filter(Boolean).join("・");
         const r1=mk("div","font-size:18px;font-weight:700;line-height:1.5",(c.pl?c.pl+" 付近":"この辺り")+"　"+t+kmTxt(km)+"（"+c.people+"人）　"); const g=goLink(c.pl||"この辺り",c.lat,c.lng); g.textContent="🗺️ 見る"; g.style.display="inline"; r1.append(g); sb.append(r1); }); }).catch(()=>{}); }
     if(r.need>0) d.append(mk("div","font-size:16px;line-height:1.5;margin-top:4px;color:var(--cruise)",(r.open?"あと "+r.need+"乗務 記録すると、全部見られます":"あと "+r.need+"乗務 記録すると見られます")+"（最近30日のあなたの記録 "+r.mine+"乗務）"));
     d.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px","半径30mのピンごと・曜日の種類・時間帯ごと。2人以上が乗せた所だけで、誰の記録かは出しません。アプリ配車しかない所は、個人のお宅かもしれないので約30mの範囲に丸めています。付け待ちは停めた場所を出さず、約250mの範囲（交差点の周辺）でまとめ、待ち時間も出しません（"+r.people+"人分）")); };
@@ -3796,7 +3796,7 @@ async function answersRender(force,tgt){
   if(pos){ const ns=stnNear(pos,2).slice(0,2); if(ns.length) box.append(goChips(ns.map(x=>x.s))); }
   if(pos){ termAll().map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=3).sort((a,b)=>a.km-b.km).slice(0,1).forEach(({r,km})=>{ const tt=termTime(r,Date.now());
     const when=tt?(tt.tbl?(tt.other?"今日の曜日の時刻はまだ確かめていません。"+tt.day+"なら、":"")+"ここ止まりの終電は "+minHm(tt.m)+" ごろ着（"+tt.line+"）。終電の表から":tt.own?"この駅止まりの最終は "+minHm(tt.m)+" ごろ着":"終電は "+minHm(tt.m)+" ごろ着")+"（"+tt.day+"ダイヤ）。その前後が狙い目":"この駅止まりの時刻はまだ入っていません（終電の表に入りしだい出ます）";
-    sec("終着駅は？",r.name.replace(/駅$/,"")+"：終電で終着になる駅"+kmTxt(km),when+"。"+(r.text||"帰れなかった客が出やすい駅です")); box.append(goChips([r])); }); }
+    sec("終着駅は？",r.name.replace(/駅$/,"")+"：終電で終着になる駅"+kmTxt(km),when+"。"+(r.text||"帰れなかった方が出やすい駅です")); box.append(goChips([r])); }); }
   { const tb=btn("🚃 今夜の終電を一覧で見る（着く順・近い順）","ghost wide",()=>termListOpen()); tb.dataset.free="1"; tb.style.cssText="width:100%;margin:6px 0;min-height:48px;font-size:17px"; box.append(tb); }
   if(A.n<3){ sec("粘る？　どこ行く？　乗り場は？","記録が3乗務分たまると、ここに答えが出ます","日報を写真で読み込むと、過去の分もすぐ使えます。"); crowdSec(box,pos,dayKind(date)); return; }
   const s=A.stay, yen=v=>fmtYen(v)+"円";
@@ -4033,7 +4033,7 @@ async function routeRender(){
   const ctl=document.createElement("div"); ctl.className="chips"; box.append(ctl);
   const lab=document.createElement("div"); lab.style.cssText="font-size:20px;font-weight:700;margin:6px 0;font-variant-numeric:tabular-nums"; box.append(lab);
   const sl=document.createElement("input"); sl.type="range"; sl.min=0; sl.max=Math.max(0,pts.length-1); sl.value=0; sl.style.cssText="width:100%;height:40px"; if(pts.length>=2) box.append(sl);
-  box.append(note("線の色：赤＝お客さんを乗せている間、青＝空車の間。点は記録したボタン（乗車・降車など）。画面を消していた間は直線でつながります。"));
+  box.append(note("線の色：赤＝お客様を乗せている間、青＝空車の間。点は記録したボタン（乗車・降車など）。画面を消していた間は直線でつながります。"));
   try{ await loadLeaflet(); }catch(e){ box.prepend(note("地図の部品を読み込めませんでした。電波の良い所で開き直してください。")); return; }
   if(RT.map){ RT.map.remove(); RT.map=null; }
   RT.map=L.map(el,{zoomControl:true}); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(RT.map);
