@@ -2335,18 +2335,29 @@ function myData(force){
   try{ evs=(await S.db.collection("events").get()).docs.map(d=>d.data()); }catch(e){}
   const toMs=(date,hm,after)=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(hm||"")); if(!m||!date) return null; let t=new Date(date+"T00:00:00").getTime()+(Number(m[1])*60+Number(m[2]))*60000; if(after!=null&&t<after) t+=86400000; return t; };
   const duty=[], rides=[], seen=new Set(), rings=evs.filter(e=>e.type==="ring"||e.type==="dispatch_accept").map(e=>({t:e.at,app:e.app||null,took:e.type==="dispatch_accept"}));
-  reps.forEach(r=>{ if(!r.date||!Array.isArray(r.rides)||!r.rides.length) return;
-    const st=toMs(r.date,r.start), en=st!=null?toMs(r.date,r.end,st):null;
-    if(st!=null&&en!=null&&en>st) duty.push({st,en,date:r.date});
-    let prev=st;
-    r.rides.forEach(x=>{ let t=toMs(r.date,x.on,prev!=null?prev-3*3600000:null); if(t==null||!(Number(x.fare)>0)) return; prev=t; rides.push({t,fare:Number(x.fare),from:x.from||null,kind:x.kind||null,pay:x.pay||null,app:x.app||null,date:r.date,lat:x.lat!=null?x.lat:null,lng:x.lng!=null?x.lng:null,rough:!!x.rough}); });
-    if(!r.id.startsWith("past-")) seen.add(r.id); });
-  shifts.forEach(sh=>{ if(seen.has(sh.id)||!sh.start||!sh.end) return;
-    const d=new Date(sh.start), date=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  // アプリで付けた乗務の乗車（乗り場・付け待ちの待ち時間、乗車を押した位置が入っている）
+  const shRides=sh=>{ const d=new Date(sh.start), date=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
     const my=evs.filter(e=>e.shift===sh.id).sort((a,b)=>a.at-b.at); let on=null;
     const rs=[]; let ws=null; my.forEach(e=>{ if(e.type==="wait_start"||e.type==="stand_start") ws=e; if(e.type==="wait_end"||e.type==="stand_end") ws=null;
       if(e.type==="pickup"){ on=e; on._w=(ws&&(on.kind==="付け待ち"||on.kind==="乗り場"))?(on.at-ws.at)/60000:null; ws=null; }
       if(e.type==="dropoff"&&Number(e.amount)>0){ rs.push({t:on?on.at:e.at,fare:Number(e.amount),from:on&&on.place||null,kind:on&&on.kind||null,app:on&&on.app||null,pay:e.pay||null,date,wait:on?on._w:null,ride:on?(e.at-on.at)/60000:null,lat:on&&on.lat!=null?on.lat:null,lng:on&&on.lng!=null?on.lng:null}); on=null; } });
+    return {date,rs}; };
+  const shById={}; shifts.forEach(sh=>{ if(sh.start) shById[sh.id]=sh; });
+  reps.forEach(r=>{ if(!r.date||!Array.isArray(r.rides)||!r.rides.length) return;
+    const st=toMs(r.date,r.start), en=st!=null?toMs(r.date,r.end,st):null;
+    if(st!=null&&en!=null&&en>st) duty.push({st,en,date:r.date});
+    // 日報を撮った乗務でも、アプリで押した待ち時間・位置・種類は残す（時刻が近い乗車どうしを結ぶ。12/8 パールさん「乗り場つけ待ちデータ消えたの？」）
+    const ev=shById[r.id]?shRides(shById[r.id]).rs:[], used=new Set();
+    let prev=st;
+    r.rides.forEach(x=>{ let t=toMs(r.date,x.on,prev!=null?prev-3*3600000:null); if(t==null||!(Number(x.fare)>0)) return; prev=t;
+      const o={t,fare:Number(x.fare),from:x.from||null,kind:x.kind||null,pay:x.pay||null,app:x.app||null,date:r.date,lat:x.lat!=null?x.lat:null,lng:x.lng!=null?x.lng:null,rough:!!x.rough};
+      let best=-1, bd=20*60000; ev.forEach((e,k)=>{ if(used.has(k)) return; const dd=Math.abs(e.t-t); if(dd<bd||(dd===bd&&best<0)){ bd=dd; best=k; } });
+      if(best>=0){ const e=ev[best]; used.add(best); if(e.wait!=null) o.wait=e.wait; if(e.ride!=null) o.ride=e.ride; if(!o.kind&&e.kind) o.kind=e.kind; if(!o.app&&e.app) o.app=e.app; if(!o.from&&e.from) o.from=e.from;
+        if(e.lat!=null&&(o.lat==null||o.rough)){ o.lat=e.lat; o.lng=e.lng; o.rough=false; } }
+      rides.push(o); });
+    if(!r.id.startsWith("past-")) seen.add(r.id); });
+  shifts.forEach(sh=>{ if(seen.has(sh.id)||!sh.start||!sh.end) return;
+    const {date,rs}=shRides(sh);
     if(!rs.length) return; duty.push({st:sh.start,en:sh.end,date}); rides.push(...rs); });
   // 日報の乗車地（地名だけ）に、おおよその位置を付ける（国土地理院の地名検索。地名ごとに1回だけ調べて覚える。丁目くらいの粗さ）
   GEO_HOME=geoHomeFrom(evs)||GEO_HOME;
