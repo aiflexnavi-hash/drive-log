@@ -2753,6 +2753,7 @@ function txTakeover(){ if(typeof window.APP_TAKEOVER!=="function"){ txSay("い�
     step("1.","前の「みんなびドライバー」アプリを開く"),
     step("2.","右上の丸（マイページ）→「データとプライバシー」の「別の端末で同じ記録を使う（引き継ぎコード）」→「コードをコピー」"),
     step("3.","ここに戻って「貼り付け」→「引き継ぐ」"),
+    (()=>{ const hw=document.createElement("a"); hw.href="https://minnavi.net/driver/move/"; hw.target="_blank"; hw.rel="noopener"; hw.textContent="画像つきの手順を見る"; hw.style.cssText="display:inline-block;min-height:44px;line-height:44px;font-size:17px;margin-top:4px"; return hw; })(),
     mk("div","font-size:15px;line-height:1.5;margin-top:8px","前のアプリはこのあとも使えます。どちらで付けた記録も同じになります。","note"),
     inp,paste,msg,go);
   ov.append(pn); ov.addEventListener("click",e=>{ if(e.target===ov) ov.remove(); }); document.body.append(ov); }
@@ -4184,6 +4185,7 @@ function moveRender(open){ const m0=window.APP_MOVE_CODE&&!txIn()?moveState():{o
   const ins=document.createElement("a"); ins.href=plat==="ios"?"https://testflight.apple.com/join/BPXwQgQW":"https://minnavi.net/dl/minnavi-android.apk"; ins.target="_blank"; ins.rel="noopener";
   ins.textContent=plat==="ios"?"みんなびを入れる（iPhone・TestFlight）":"みんなびを入れる（Android）"; ins.style.cssText="display:block;text-align:center;min-height:52px;line-height:52px;font-size:18px;font-weight:700;margin-top:8px";
   box.append(ins, msg);
+  /* 画像つきの移り方（集客の手順ページ。12/9） */ { const hw=document.createElement("a"); hw.href="https://minnavi.net/driver/move/"; hw.target="_blank"; hw.rel="noopener"; hw.textContent="移り方を画像で見る"; hw.style.cssText="display:block;text-align:center;min-height:48px;line-height:48px;font-size:17px"; box.append(hw); }
   if(!nat) box.append(big("アプリを入れずにブラウザで使う","ghost",()=>{ location.href="https://minnavi.net/driver/app/#move="+window.APP_MOVE_CODE(); }));
   box.append(big("あとで（このまま使えます）","ghost",()=>{ try{ localStorage.setItem("moveSnooze",ymd(new Date())); }catch(e){} ov.remove(); }));
   ov.append(box); { const g=document.getElementById("geoOv"); if(g) g.remove(); } document.body.append(ov); }

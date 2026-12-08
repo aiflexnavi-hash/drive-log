@@ -427,6 +427,8 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
         const hc=document.createElement("div"); hc.textContent=DEV?fmt(DEV):""; hc.style.cssText="font-size:20px;font-weight:700;letter-spacing:.04em;word-break:break-all;margin:6px 0;user-select:all";
         const cp=document.createElement("button"); cp.type="button"; cp.className="ghost"; cp.textContent="コードをコピー"; cp.style.cssText="width:100%;min-height:48px;font-size:17px";
         cp.addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(fmt(DEV)); cp.textContent="✓ コピーしました"; }catch(e){ cp.textContent="長押しで選んでコピーしてください"; } setTimeout(()=>cp.textContent="コードをコピー",3000); });
+        /* みんなびへ移るとき：このコードを、みんなびのタクシーの画面の「④ 前のドライバーアプリから引き継ぐ」に貼る（12/9） */
+        const mv=document.createElement("a"); mv.href="https://minnavi.net/driver/move/"; mv.target="_blank"; mv.rel="noopener"; mv.textContent="みんなびへ移るときは、このコードを貼ります（画像つきの手順）"; mv.style.cssText="display:block;min-height:44px;line-height:1.4;padding:10px 0;font-size:17px";
         const hl=document.createElement("div"); hl.className="note"; hl.style.cssText="font-size:16px;margin-top:12px"; hl.textContent="ほかの端末のコードを入れる（この端末の記録も、そちらにまとめます）：";
         const hi=document.createElement("input"); hi.type="text"; hi.autocapitalize="off"; hi.autocomplete="off"; hi.spellcheck=false; hi.placeholder="xxxx-xxxx-xxxx-…"; hi.style.cssText="width:100%;box-sizing:border-box;font-size:18px;padding:8px;margin:4px 0;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px";
         const he=document.createElement("div"); he.style.cssText="font-size:16px;color:var(--warn,#ffb74d)";
@@ -437,7 +439,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
           if(c===DEV){ he.textContent="この端末のコードです。もう一方の端末のコードを入れてください。"; return; }
           if(!armed){ armed=true; he.textContent="この端末の記録も、そのコードの記録にまとめます。よければもう一度押してください。"; go.textContent="まとめて使う（もう一度押す）"; return; }
           LS.set("devPrev",DEV); LS.set("dev",c); if(!TESTER) LS.set("cfg",null); queue=Object.keys(store); save(); location.reload(); });
-        if(TESTER) hk.append(hs,hp,hc,cp,hl,hi,go,he); else hk.append(hs,hl,hi,go,he); PG.append(hk); }
+        if(TESTER) hk.append(hs,hp,hc,cp,mv,hl,hi,go,he); else hk.append(hs,hl,hi,go,he); PG.append(hk); }
       try{ if(window.crypto&&crypto.subtle&&!MN_HOST) mnMount(PGID); }catch(e){}
       if(TESTER&&window.TesterUI) window.TesterUI.mount(wrap,{write,store,DEV});
       { const v=document.createElement("div"); v.className="note"; v.style.cssText="font-size:15px;margin-top:12px;text-align:center"; const C=window.APP_CFG||{}; v.textContent=NATIVE?"アプリの版："+(C.ver||"?"):"ブラウザ版（いつも最新）"; if(!MN_HOST) PG.append(v); }
