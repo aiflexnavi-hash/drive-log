@@ -2412,7 +2412,7 @@ function myData(force){
   // 乗り場の場所を記録から自動で集める（乗り場から乗せた所を約300mでまとめる。12/8 パールさん「自動収集したスポットを地点登録して、ルールなど書き込み」）
   try{ const cl=[]; rides.filter(r=>r.kind==="乗り場"&&r.lat!=null&&!r.rough).forEach(r=>{ const c=cl.find(c=>kmBetween(c.lat,c.lng,r.lat,r.lng)<0.3); if(c){ c.n++; if(r.wait!=null){ c.ws+=r.wait; c.wn++; } if(!c.name&&r.from) c.name=String(r.from); } else cl.push({lat:r.lat,lng:r.lng,n:1,ws:r.wait||0,wn:r.wait!=null?1:0,name:r.from?String(r.from):""}); });
     localStorage.setItem("myStands",JSON.stringify(cl.map(c=>({lat:Math.round(c.lat*1e5)/1e5,lng:Math.round(c.lng*1e5)/1e5,n:c.n,wait:c.wn?Math.round(c.ws/c.wn):null,name:c.name.slice(0,30)})))); standsShare(); }catch(e){}
-  if(txIn()){ try{ const mine=rides.filter(r=>r.lat!=null&&r.lng!=null).slice(-3000).map(r=>{ const d=new Date(r.t); return [Math.round(r.lat*1e5)/1e5,Math.round(r.lng*1e5)/1e5,d.getHours()*60+d.getMinutes(),d.getDay(),r.fare||0,r.rough?1:0]; });
+  if(txIn()){ try{ const mine=rides.filter(r=>r.lat!=null&&r.lng!=null).slice(-3000).map(r=>{ const d=new Date(r.t); return [Math.round(r.lat*1e5)/1e5,Math.round(r.lng*1e5)/1e5,d.getHours()*60+d.getMinutes(),d.getDay(),r.fare||0,r.rough?1:0,(r.app||/アプリ|迎車|配車|予約|無線/.test(String(r.kind||"")))?1:0]; });   /* 7番目＝配車（アプリ・無線。12/9 パールさん「手上げポイントだと思って行ってしまう」） */
     localStorage.setItem("minnavi.taxi.spots",JSON.stringify({at:Date.now(),mine})); }catch(e){} }
   MD.v={duty,rides,rings}; MD.at=Date.now(); MD.p=null; return MD.v; })();
   return MD.p.catch(e=>{ MD.p=null; return {duty:[],rides:[],rings:[]}; });
@@ -3742,7 +3742,7 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
     d.append(mk("div","font-size:15px;color:var(--muted)","みんなの記録から：今の時間に乗れている場所"));
     if(!r.items.length) d.append(mk("div","font-size:17px;line-height:1.5","まだ みんなの記録が足りません（2人以上が乗せた場所だけ出します）"));
     r.items.forEach((x,i)=>{ if(x.lock){ const l=mk("div","font-size:19px;font-weight:700;line-height:1.5;filter:blur(6px);user-select:none",(i+1)+". ●●市 ●●町　"+x.n+"回・平均 ●,●●●円"); l.setAttribute("aria-hidden","true"); d.append(l); }
-      else { const km=pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null, r1=mk("div","font-size:19px;font-weight:700;line-height:1.5",(i+1)+". "+x.lb+(x.fz===2?"（付け待ち・交差点の周辺）":x.kd||x.fz?"（"+[x.kd,x.fz?"おおよその場所":""].filter(Boolean).join("・")+"）":""));
+      else { const km=pos&&x.lat?kmBetween(pos.lat,pos.lng,x.lat,x.lng):null, r1=mk("div","font-size:19px;font-weight:700;line-height:1.5",(i+1)+". "+x.lb+(x.fz===2?"（付け待ち・交差点の周辺）":x.kd||x.fz?"（"+[/アプリ|迎車|配車|予約|無線/.test(String(x.kd||""))?"配車で呼ばれた所・手上げではない":x.kd,x.fz?"おおよその場所":""].filter(Boolean).join("・")+"）":""));
         const r2=mk("div","font-size:16px;line-height:1.5",x.n+"回・平均"+fmtYen(x.avg)+"円"+(x.wait!=null?"・待ち 平均"+x.wait+"分":"")+kmTxt(km)+"　");
         const a=document.createElement("a"); a.href="https://www.google.com/maps/search/?api=1&query="+x.lat+","+x.lng; a.target="_blank"; a.rel="noopener"; a.textContent=x.fz===2?"地図で辺りを見る":"地図でピンを見る"; if(txIn()){ a.href=goUrl(x.lb,x.lat,x.lng); a.removeAttribute("target"); a.addEventListener("click",()=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} }); } r2.append(a); if(!txIn()){ const g=goLink(x.lb,x.lat,x.lng); g.textContent="🧭 そこへ行く"; g.style.cssText="margin-left:12px;font-weight:700"; r2.append(g); } d.append(r1,r2); } });
     // みんなが押した「乗り場に並ぶ」からの待ち時間（乗り場の回転）。近い順に3つ（12/8 パールさん「蓄積してみんなで共有するのが肝」）
@@ -3761,7 +3761,7 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
   d.append(mk("div","font-size:15px;color:var(--muted)","みんなの記録を読み込み中…"));
   (async()=>{ try{ const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api){ d.remove(); return; }
     const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null}); CR={at:Date.now(),data:r,key}; draw(r);
-    if(txIn()&&r&&Array.isArray(r.items)){ try{ localStorage.setItem("minnavi.taxi.crowd",JSON.stringify({at:Date.now(),h,dk,items:r.items.filter(x=>!x.lock&&x.lat!=null).map(x=>({lat:x.lat,lng:x.lng,lb:x.lb,n:x.n,avg:x.avg,fz:x.fz||0}))})); }catch(e){} } }catch(e){ d.remove(); } })(); }
+    if(txIn()&&r&&Array.isArray(r.items)){ try{ localStorage.setItem("minnavi.taxi.crowd",JSON.stringify({at:Date.now(),h,dk,items:r.items.filter(x=>!x.lock&&x.lat!=null).map(x=>({lat:x.lat,lng:x.lng,lb:x.lb,n:x.n,avg:x.avg,fz:x.fz||0,kd:x.kd||"",wait:x.wait??null}))})); }catch(e){} } }catch(e){ d.remove(); } })(); }
 // tgt を渡すと、乗務中でなくても（ホームで）答えを出す。日報を撮るだけの人にも答えが届くように（12/1 パールさん）
 async function answersRender(force,tgt){
   const box=tgt||$("answers"); if(!box) return;
@@ -3955,7 +3955,7 @@ async function myMapRender(){
     MP.map.on("popupopen",()=>$("mapEl").classList.add("pop")).on("popupclose",()=>$("mapEl").classList.remove("pop"));
     MP.group=L.layerGroup().addTo(MP.map); MP.map.setView([34.70,135.50],11); }
   MP.group.clearLayers();
-  const KN={app:"アプリ",hand:"手上げ",st1:"乗り場（指定）",st2:"乗り場（フリー）",st:"乗り場",wait:"付け待ち"};
+  const KN={app:"配車（アプリ・無線）",hand:"手上げ",st1:"乗り場（指定）",st2:"乗り場（フリー）",st:"乗り場",wait:"付け待ち"};
   const hm=t=>{ const d=new Date(t); return (d.getMonth()+1)+"/"+d.getDate()+"（"+"日月火水木金土"[d.getDay()]+"）"+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); };
   const pop=p=>hm(p.at)+" 乗車"+(KN[p.rk]?"（"+KN[p.rk]+"）":p.kind?"（"+p.kind+"）":"")+"<br>"+(p.fare!=null?fmtYen(p.fare)+"円":"運賃なし")+(p.rough?"<br>（日報の地名からのおおよその場所）":"");
   if(F.mode==="heat"){ const cv=L.canvas({padding:.3}); pts.forEach(p=>L.circleMarker([p.lat,p.lng],{renderer:cv,radius:16,stroke:false,fillColor:p.fare!=null&&p.fare>=F.hi?"#ff2d1a":"#ff8a00",fillOpacity:.18,interactive:false}).addTo(MP.group));

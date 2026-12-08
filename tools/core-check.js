@@ -58,6 +58,8 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     ok(/乗り場の回転（並んでから乗るまで）/.test(all), 'みんなの「乗り場の回転」が出る');
     const sp = await p.evaluate(() => { const x = JSON.parse(localStorage.getItem('minnavi.taxi.spots') || 'null'); return x ? x.mine.length : 0; });
     ok(sp >= 12, 'みんなびの地図用の乗車位置が書かれる（' + sp + '件）');
+    const sp7 = await p.evaluate(() => { const x = JSON.parse(localStorage.getItem('minnavi.taxi.spots') || 'null'); return !!x && x.mine.every((r) => r.length === 7 && (r[6] === 0 || r[6] === 1)); });
+    ok(sp7, '乗車位置に「配車か」が付く（地図で手上げと見分ける）');
     const st = await p.evaluate(() => JSON.parse(localStorage.getItem('myStands') || '[]').length);
     ok(st >= 1, '乗り場の場所が記録から自動で集まる（' + st + 'か所）');
     const rl = await p.evaluate(async () => { rulesListOpen(); await new Promise(r => setTimeout(r, 500)); const t = document.body.innerText; [...document.querySelectorAll('button')].filter(b => b.textContent === '閉じる').forEach(b => b.click()); return t; });
