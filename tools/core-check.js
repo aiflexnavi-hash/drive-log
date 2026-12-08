@@ -1,0 +1,72 @@
+// 肝の確かめ（毎回の更新の前に自動で回す。12/8 パールさん「いちいちチェックをこれからずーとやると思うと気が重い」）
+// 乗務員が本当に知りたいこと（どこ行く・粘る/今から出る・乗り場の回転・みんなの記録）が、
+// 「日報を撮った日」と「乗務中に押した日」が混ざったふつうの使い方で、ちゃんと答えとして出るかを見る。
+// あわせて、前のアプリからの引き継ぎで記録・確かめが移ること、みんなびの地図用の乗車位置が書かれることも見る。
+// 使い方: node tools/core-check.js <みんなび driver/app のフォルダ>   （例: ../minnavi-site/driver/app）
+const { chromium } = require('playwright'); const fs = require('fs'), path = require('path');
+const ROOT = path.resolve(process.argv[2] || '../minnavi-site/driver/app');
+const NOW = new Date('2026-12-09T20:40:00+09:00').getTime(), DAY = 86400000, M = 60000;   // 水曜の夜
+const OLD = 'k3x9abcd7f2q1w8e5r6t';
+// ふつうの乗務員：平日の夜に6乗務。毎回 新大阪で乗り場に並んで乗せる（押した記録）＋梅田で手上げ。全部の日の日報も撮ってある
+function data() { const docs = []; let u = 1;
+  for (let k = 1; k <= 6; k++) { let t0 = NOW - k * 7 * DAY / 3; const d0 = new Date(t0); while ([0, 6].includes(new Date(t0 + 9 * 3600000).getUTCDay())) t0 -= DAY;
+    const st = new Date(new Date(t0 + 9 * 3600000).toISOString().slice(0, 10) + 'T19:00:00+09:00').getTime(), id = 'sh' + k, date = new Date(st + 9 * 3600000).toISOString().slice(0, 10);
+    docs.push({ c: 'shifts', i: id, u: u++, d: { start: st, end: st + 7 * 3600000 } });
+    const ev = (i, d) => docs.push({ c: 'events', i: id + '-' + i, u: u++, d: { shift: id, ...d } });
+    ev(0, { type: 'shift_start', at: st });
+    ev(1, { type: 'stand_start', at: st + 70 * M, lat: 34.7335, lng: 135.5003 });
+    ev(2, { type: 'pickup', kind: '乗り場', place: '新大阪駅', at: st + 92 * M, lat: 34.7335, lng: 135.5003 });
+    ev(3, { type: 'dropoff', amount: 3200, at: st + 110 * M });
+    ev(4, { type: 'pickup', kind: '手上げ', place: '北区曽根崎', at: st + 120 * M, lat: 34.7005, lng: 135.5012 });
+    ev(5, { type: 'dropoff', amount: 1800, at: st + 135 * M });
+    ev(6, { type: 'shift_end', at: st + 7 * 3600000 });
+    docs.push({ c: 'reports', i: id, u: u++, d: { date, start: '19:00', end: '02:00', total: 5000, count: 2, verified: 'photo', rides: [{ on: '20:31', fare: 3200, from: '淀川区西中島' }, { on: '21:01', fare: 1800, from: '北区曽根崎' }] } });
+  }
+  docs.push({ c: 'reports', i: 'settings', u: u++, d: { company: 'テスト交通' } });
+  return docs; }
+const CROWD = { ok: true, people: 6, items: [{ lb: '新大阪駅', lat: 34.7335, lng: 135.5003, n: 9, avg: 2900, wait: 16, kd: '乗り場' }, { lb: '北区曽根崎', lat: 34.7005, lng: 135.5012, n: 4, avg: 1900 }] };
+const fails = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
+async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo', geolocation: { latitude: 34.705, longitude: 135.50 }, permissions: ['geolocation'] });
+  await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url()); if (u.pathname.startsWith('/api/')) return r.fulfill({ contentType: 'application/json', body: '{}' });
+    const f = path.join(ROOT, u.pathname.replace(/^\/driver\/app\/?/, '') || 'index.html'); return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: '' }); });
+  await c.route('https://msearch.gsi.go.jp/**', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify([{ geometry: { coordinates: [135.50, 34.72] } }]) }));
+  await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ status: 404, body: '' }));
+  await c.route('https://script.google.com/**', rt => { let q = {}; try { q = JSON.parse(rt.request().postData() || '{}'); } catch (e) {}
+    if (q.op === 'pull') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, v: 2, ocr: true, docs: docsFor(q.dev) }) });
+    if (q.op === 'crowd') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(CROWD) });
+    rt.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
+  return c; }
+(async () => { const b = await chromium.launch();
+  // 1) ふつうの乗務員のホームの答え
+  console.log('1) ホームの答え（日報＋押した記録が混ざった6乗務）');
+  { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.clock.install({ time: NOW });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('minnavi.app.trial', '1'); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.clock.runFor(6000);
+    const t = await p.evaluate(async () => { const d = document.createElement('div'); document.body.append(d); await answersRender(true, d); await new Promise(r => setTimeout(r, 1500)); return d.innerText; });
+    await p.clock.runFor(3000);
+    const t2 = await p.evaluate(() => [...document.querySelectorAll('div')].map(x => x.innerText).filter(x => /みんなの記録から/.test(x)).sort((a, b) => b.length - a.length)[0] || '');
+    const all = t + '\n' + t2;
+    ok(/今から出るなら|粘る/.test(all), '「今から出るなら／粘る？」が出る');
+    ok(/どこ行く？\n(?!この時間はまだ)/.test(all), '「どこ行く？」に場所が出る');
+    ok(/乗り場・付け待ちの回転は？\n[^\n]*\d+分/.test(all), '自分の「乗り場の回転」に待ち時間が出る（日報を撮った日でも、押した記録を使う）');
+    ok(/乗り場の回転（並んでから乗るまで）/.test(all), 'みんなの「乗り場の回転」が出る');
+    const sp = await p.evaluate(() => { const x = JSON.parse(localStorage.getItem('minnavi.taxi.spots') || 'null'); return x ? x.mine.length : 0; });
+    ok(sp >= 12, 'みんなびの地図用の乗車位置が書かれる（' + sp + '件）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
+  // 2) 前のアプリからの引き継ぎ
+  console.log('2) 前のアプリから引き継ぐ');
+  { const c = await ctx(b, dev => dev === OLD ? data() : []); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('minnavi.app.trial', '1'); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(3500);
+    ok(await p.isVisible('text=前のドライバーアプリから引き継ぐ'), '確かめ画面に「前のドライバーアプリから引き継ぐ」がある');
+    await p.click('text=前のドライバーアプリから引き継ぐ'); await p.fill('#takeOv input', OLD.match(/.{1,4}/g).join('-'));
+    await p.click('#takeOv button:text-is("引き継ぐ")'); await p.waitForTimeout(9000);
+    ok(await p.$('#taxiGate') === null, '引き継いだらタクシー画面が開く（確かめ済みが移る）');
+    const n = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('docs2') || '{}')).filter(k => /^events\//.test(k)).length);
+    ok(n >= 30, '押した記録が移る（' + n + '件）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
+  await b.close();
+  console.log(fails.length ? '\n✗ ' + fails.length + '件 だめ' : '\n✓ 全部よし'); process.exit(fails.length ? 1 : 0); })();

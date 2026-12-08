@@ -15,3 +15,5 @@ fs.writeFileSync(path.join(out,"index.html"),html);
 for(const [f,from] of [["shim.js",root],["icon.svg",root],["bg.js",path.join(root,"app")],["ocr.js",path.join(root,"app")],["minnavi.js",path.join(root,"app")]]) fs.copyFileSync(path.join(from,f),path.join(out,f));
 fs.mkdirSync(path.join(out,"app"),{recursive:true}); fs.copyFileSync(path.join(root,"app","tester.js"),path.join(out,"app","tester.js")); // shim.js が app/tester.js を読む
 console.log("driver/app ok →",out);
+// 作り直したら、肝の答え（どこ行く・粘る・乗り場の回転・みんなの記録・引き継ぎ・地図の乗車地）が出るかを必ず確かめる。だめなら止める（12/8）
+if(!process.env.SKIP_CORE){ const r=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"core-check.js"),out],{stdio:"inherit"}); if(r.status!==0){ console.error("✗ 肝の確かめが通りません。直してから出してください"); process.exit(1); } }
