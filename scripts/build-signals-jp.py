@@ -66,6 +66,9 @@ def merge(files, d):
         with open(os.path.join(d, k + '.json'), 'w', encoding='utf-8') as f:
             json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
         n += len(out)
+    # 表がある印（ここに無いマス＝信号が1つも無いマス。サーバーはそう扱う）
+    with open(os.path.join(d, 'index.json'), 'w', encoding='utf-8') as f:
+        json.dump({'n': n, 'files': len(buckets)}, f)
     print(len(buckets), 'files', n, 'signals', file=sys.stderr)
 
 if __name__ == '__main__':
