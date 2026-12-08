@@ -52,6 +52,12 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   const listeners=new Set();
   let changeTimer=null;
   function save(){ LS.set("docs2",store); LS.set("queue2",queue); }
+  // 前のドライバーアプリ（別のアプリ・別の端末）の引き継ぎコードで、その記録をここで使う。ここで付けた記録もそちらにまとめる（12/8 パールさん「前のやつから引き継ぐみたいのはないの？」）
+  window.APP_TAKEOVER=raw=>{ const c=String(raw||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+    if(!/^[a-z0-9]{8,32}$/.test(c)) return "bad"; if(c===DEV) return "same";
+    if(DEV) LS.set("devPrev",DEV); LS.set("dev",c); if(!TESTER) LS.set("cfg",null);
+    queue=Object.keys(store).filter(k=>/^(events|shifts|tracks|extras)\//.test(k)||(/^reports\//.test(k)&&k!=="reports/settings")); delete store["reports/settings"]; save();   // 設定（会社・紹介コード・目標）は前のアプリのものを使う
+    LS.set("mnGasDay",""); LS.set("movedAt",Date.now()); return "ok"; };
   function changed(){ clearTimeout(changeTimer); changeTimer=setTimeout(()=>{ listeners.forEach(f=>{ try{ f(); }catch(e){} }); },0); }
   // アクセス解析（パールさん 11/27「すべての web ページは解析できるように」）：開いた回数・どこから来たか（?from=）・スマホ/PC・主な操作だけを数える。
   // Cookie は使わず、IP も記録しない（Apps Script には届かない）。開発者用リンクの端末は数えない

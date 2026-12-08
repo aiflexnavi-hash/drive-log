@@ -2658,9 +2658,35 @@ function txShow(){ if(TX.gate){ txHide(false); return; } if(!txIn()||txOk()) ret
     card("②","乗務員証を撮る","運営が目で見て確かめます（ふつう1日以内）。写真は確かめたら消します",()=>fi.click()),
     card("③","紹介コードを入れる","確かめ済みの乗務員さんから聞いた6文字",()=>{ refEnter(); const t=setInterval(()=>{ if(document.getElementById("refInOv")) return; clearInterval(t);
       if(!(G.set&&G.set.refBy)) return; txSay("確かめています…"); let k=0; const go=async()=>{ if(await txCheck(true)) return; if(++k<4) setTimeout(go,[8000,20000,45000][k-1]); else txSay("このコードの人が、まだ確かめ前のようです。①か②で確かめてください"); }; setTimeout(go,4000); },400); }),
+    card("④","前のドライバーアプリから引き継ぐ","「みんなびドライバー」を使っていた人。記録・日報・設定もそのまま移ります",()=>txTakeover()),
     TX.msg=mk("div","font-size:16px;line-height:1.5;margin-top:14px;min-height:24px;font-weight:700;padding-right:56px"),
     fi);
   g.append(box); TX.gate=g; const w=document.querySelector(".wrap"), top=document.getElementById("mnTop"); if(top) top.after(g); else if(w) w.prepend(g); else document.body.append(g); txHide(false); scrollTo(0,0); }
+// 前のドライバーアプリ（みんなびドライバー）の記録をここで使う：前のアプリのマイページの「引き継ぎコード」をコピーして貼る（12/8 パールさん「前のやつから引き継ぐみたいのはないの？」）
+// 前のアプリで確かめ済み（12/8 より前から使っている・日報を撮っている）なら、そのままタクシーの画面が開く
+function txTakeover(){ if(typeof window.APP_TAKEOVER!=="function"){ txSay("いまは引き継げません。開き直してください"); return; }
+  const ov=mk("div","position:fixed;inset:0;z-index:4100;background:rgba(0,0,0,.55);display:flex;align-items:flex-end"); ov.id="takeOv";
+  const pn=mk("div","background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:18px 18px 0 0;padding:16px;padding-bottom:calc(16px + var(--sab,0px));font-size:18px;max-height:92vh;overflow:auto");
+  const x=btn("✕","ghost",()=>ov.remove()); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px;float:right";
+  const step=(n,t)=>mk("div","font-size:17px;line-height:1.55;margin-top:8px;padding-left:1.6em;text-indent:-1.6em",n+" "+t);
+  const inp=document.createElement("input"); inp.placeholder="xxxx-xxxx-xxxx-…"; inp.autocomplete="off"; inp.autocapitalize="off"; inp.spellcheck=false; inp.style.cssText="width:100%;box-sizing:border-box;font-size:20px;min-height:52px;margin-top:10px";
+  const msg=mk("div","font-size:15px;margin-top:6px;min-height:20px","","note");
+  const norm=()=>inp.value.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const go=btn("引き継ぐ","vacant wide",()=>{ const r=window.APP_TAKEOVER(norm());
+    if(r==="bad"){ msg.textContent="コードが正しくありません。前のアプリの「コードをコピー」からもう一度"; return; }
+    if(r==="same"){ msg.textContent="この画面のコードです。前のアプリのコードを入れてください"; return; }
+    try{ localStorage.setItem("takeAt",String(Date.now())); }catch(e){} msg.textContent="✓ 引き継ぎました。読み込み直します…"; setTimeout(()=>location.reload(),600); });
+  go.dataset.free="1"; go.disabled=true; go.style.cssText="width:100%;min-height:56px;margin-top:10px";
+  inp.addEventListener("input",()=>{ go.disabled=!/^[a-z0-9]{8,32}$/.test(norm()); msg.textContent=""; });
+  const paste=btn("貼り付け","ghost",async()=>{ try{ const t=await navigator.clipboard.readText(); if(t&&/[a-z0-9]{4}/i.test(t)){ inp.value=t.trim(); inp.dispatchEvent(new Event("input")); } else msg.textContent="コピーされたコードがありません"; }catch(e){ msg.textContent="入力欄を長押しして「貼り付け」を選んでください"; } });
+  paste.dataset.free="1"; paste.style.cssText="min-height:48px;margin-top:8px";
+  pn.append(x,mk("div","font-size:20px;font-weight:700;margin-top:6px","前のドライバーアプリから引き継ぐ"),
+    step("1.","前の「みんなびドライバー」アプリを開く"),
+    step("2.","右上の丸（マイページ）→「データとプライバシー」の「別の端末で同じ記録を使う（引き継ぎコード）」→「コードをコピー」"),
+    step("3.","ここに戻って「貼り付け」→「引き継ぐ」"),
+    mk("div","font-size:15px;line-height:1.5;margin-top:8px","前のアプリはこのあとも使えます。どちらで付けた記録も同じになります。","note"),
+    inp,paste,msg,go);
+  ov.append(pn); ov.addEventListener("click",e=>{ if(e.target===ov) ov.remove(); }); document.body.append(ov); }
 // みんなびの道案内の下のボタンから来たとき（/driver/app/?act=pickup|arrive|dropoff）：その場で同じボタンを押したのと同じにする
 function txAct(){ const m=/[?&]act=(pickup|arrive|dropoff)/.exec(location.search); if(!m) return; try{ history.replaceState(null,"",location.pathname); }catch(e){}
   let k=0; const go=()=>{ if(!S.db||V.first!==false||(S.shift&&!S.events.length&&k<12)){ if(++k<40) setTimeout(go,300); return; } const st=currentState(), a=m[1];
@@ -2670,7 +2696,9 @@ function txAct(){ const m=/[?&]act=(pickup|arrive|dropoff)/.exec(location.search
     else toast("いまの状態（"+st+"）では記録しませんでした。下のボタンから記録してください",false); };
   setTimeout(go,300); }
 function txStart(){ txAct(); if(!txIn()||txOk()) return; txShow(); let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); txCheck(true); } },500);
-  document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&TX.gate) txCheck(true); }); }
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&TX.gate) txCheck(true); });
+  // 引き継いだ直後：前のアプリの記録（撮った日報）が届くまで、何度か確かめ直す
+  let ta=0; try{ ta=+localStorage.getItem("takeAt")||0; }catch(e){} if(Date.now()-ta<180000){ txSay("前のアプリの記録を読み込んでいます…"); [6000,15000,30000,60000].forEach(ms=>setTimeout(()=>{ if(TX.gate) txCheck(true).then(ok=>{ if(!ok&&ms===60000) txSay("前のアプリで確かめた記録が見つかりませんでした。①〜③のどれかで確かめてください"); }); },ms)); } }
 function refLink(c){ return "https://minnavi.net/driver/?from=r-"+c; }
 function refQr(text,px){ const q=qrcode(0,"M"); q.addData(text); q.make(); const n=q.getModuleCount(), cell=Math.max(2,Math.floor(px/(n+8))), cv=document.createElement("canvas"), W=(n+8)*cell;
   cv.width=cv.height=W; const g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,W,W); g.fillStyle="#000";
