@@ -33,7 +33,10 @@ html.in-minnavi .tabs button.on{border-color:var(--fg)}
 #mnNav a.on{color:var(--fg)} #mnNav a.on .ic{background:rgba(127,212,255,.18)}
 html.in-minnavi #toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 html.in-minnavi #fbFloat{bottom:calc(150px + env(safe-area-inset-bottom,0px))!important}`;
-  const toMap=(hash)=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi"+(hash||""); };
+  // 地図へ行く前に、自分の乗車地を書き出してから行く（12/9 パールさん「配車データが反映されてない」：開いてすぐ地図へ行くと、まだ書けていなかった）。待つのは最大2.5秒
+  const toMap=(hash)=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} const go=()=>{ location.href="/app/?from=taxi"+(hash||""); };
+    let w=null; try{ if(typeof myData==="function"&&typeof S!=="undefined"&&S.db) w=myData(true); }catch(e){}
+    if(!w) return go(); Promise.race([w,new Promise(r=>setTimeout(r,2500))]).catch(()=>{}).then(go); };
   function add(){ const wrap=document.querySelector(".wrap"), tabs=document.getElementById("tabs"); if(!wrap||!tabs||document.getElementById("mnNav")) return;
     document.head.append(Object.assign(document.createElement("style"),{textContent:css}));
     // 上：み の丸（押すと地図）＋「タクシー」＋右に 👤（元の右上の丸をそのまま使う）

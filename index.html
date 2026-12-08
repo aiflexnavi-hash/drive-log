@@ -2765,7 +2765,7 @@ function txAct(){ const m=/[?&]act=(pickup|arrive|dropoff)/.exec(location.search
     else toast("いまの状態（"+st+"）では記録しませんでした。下のボタンから記録してください",false); };
   setTimeout(go,300); }
 // みんなびの中：本体の地図の「乗車地」のため、開いたら自分の乗車の位置を書き出す（分析タブを開かなくても。記録が届いたあとにもう一度）
-function txSpots(){ if(!txIn()) return; [5000,25000].forEach(ms=>setTimeout(()=>{ if(S.db) myData(true).catch(()=>{}); },ms));
+function txSpots(){ if(!txIn()) return; { let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); if(S.db) myData(true).catch(()=>{}); } },500); } /* 記録が読めたらすぐ書く（12/9：開いてすぐ地図へ行くと空だった） */ [25000].forEach(ms=>setTimeout(()=>{ if(S.db) myData(true).catch(()=>{}); },ms));
   // みんなの記録（今の時間に乗れている場所）も、乗務中でなくても取っておく
   setTimeout(async()=>{ try{ if(!txOk()) return; const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api) return; const pos=S.pos||null, h=new Date().getHours(), n0=new Date(), dk=dayKind(n0.getFullYear()+"-"+String(n0.getMonth()+1).padStart(2,"0")+"-"+String(n0.getDate()).padStart(2,"0"));
     const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null});

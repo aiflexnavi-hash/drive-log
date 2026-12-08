@@ -125,5 +125,15 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
     ok(/空車で見た様子[\s\S]*手上げ/.test(st), 'みんなのまとめに「この時間に空車で見た様子（手上げ）」が出る');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
+  // 4) 開いてすぐ下の「地図」を押しても、地図の乗車地が書かれている（12/9 パールさん「配車データが反映されてない」）
+  console.log('4) 開いてすぐ地図へ');
+  { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(1500);
+    await p.waitForSelector('#mnNav a', { state: 'attached', timeout: 8000 }).catch(() => {}); await p.evaluate(() => { const el = document.querySelector('#mnNav a'); if (el) el.click(); });
+    await p.waitForURL(/\/app\/\?from=taxi/, { timeout: 8000 }).catch(() => {});
+    const sp = await p.evaluate(() => { try { return (JSON.parse(localStorage.getItem('minnavi.taxi.spots') || '{}').mine || []); } catch (e) { return []; } });
+    ok(sp.length >= 12 && sp.some(x => x[6] === 0), '開いてすぐ「地図」を押しても、乗車地が地図に渡っている（' + sp.length + '件）');
+    await c.close(); }
   await b.close();
   console.log(fails.length ? '\n✗ ' + fails.length + '件 だめ' : '\n✓ 全部よし'); process.exit(fails.length ? 1 : 0); })();
