@@ -368,7 +368,7 @@ function sightDraw(items,p){ let b=SG.box; if(!b){ b=SG.box=mk("div","position:f
   const x=btn("✕","ghost",()=>{ b.hidden=true; SG.mute=Date.now(); }); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="float:right;min-width:44px;min-height:44px;margin:-6px -8px 0 0";
   b.append(x,mk("div","font-size:14px;color:var(--muted)","近くのみんなが見た様子（いま）"));
   list.forEach(i=>{ const km=kmBetween(p.lat,p.lng,i.lat,i.lng), min=Math.max(0,Math.round((now-i.at)/60000)); const sec=Math.round((now-i.at)/1000), row=mk("div","font-size:18px;font-weight:700;line-height:1.5",SIGHT_TXT[i.kind]+(i.auto?"（乗せた記録から）":"")+"　"+(i.pl?i.pl+" 付近・":i.area?"この辺り・":"")+(i.kind==="taxi_out"&&i.np>1?i.np+"人が報告・":"")+(i.kind==="taxi_out"&&i.rides&&!i.auto?"そのあと近くで"+i.rides+"台乗せた・":"")+(sec<60?sec+"秒前":min+"分前")+kmTxt(km)+"　");
-    const g=goLink(i.pl||"見た所",i.lat,i.lng); g.textContent="🗺️ 見る"; row.append(g);
+    const g=goLink(i.pl||"見た所",i.lat,i.lng); g.textContent="🗺️ 見る"; g.style.display="inline"; g.style.marginLeft="6px"; row.append(g);
     // 空車枯渇：行ってもう空車が来ていたら、押すとみんなの知らせから消える（押した人への罰はなし。12/8 パールさん「たまたま売り切れただけかも」）
     if(i.kind==="taxi_out"&&km<1.2){ const e=btn("もう空車が来てた","small",()=>{ record("taxi_many"); i.at=0; sightDraw(items.filter(y=>y!==i),p); }); e.style.marginLeft="6px"; row.append(e); }
     b.append(row); });
@@ -2412,7 +2412,7 @@ function myData(force){
   // 乗り場の場所を記録から自動で集める（乗り場から乗せた所を約300mでまとめる。12/8 パールさん「自動収集したスポットを地点登録して、ルールなど書き込み」）
   try{ const cl=[]; rides.filter(r=>r.kind==="乗り場"&&r.lat!=null&&!r.rough).forEach(r=>{ const c=cl.find(c=>kmBetween(c.lat,c.lng,r.lat,r.lng)<0.3); if(c){ c.n++; if(r.wait!=null){ c.ws+=r.wait; c.wn++; } if(!c.name&&r.from) c.name=String(r.from); } else cl.push({lat:r.lat,lng:r.lng,n:1,ws:r.wait||0,wn:r.wait!=null?1:0,name:r.from?String(r.from):""}); });
     localStorage.setItem("myStands",JSON.stringify(cl.map(c=>({lat:Math.round(c.lat*1e5)/1e5,lng:Math.round(c.lng*1e5)/1e5,n:c.n,wait:c.wn?Math.round(c.ws/c.wn):null,name:c.name.slice(0,30)})))); standsShare(); }catch(e){}
-  if(txIn()){ try{ const mine=rides.filter(r=>r.lat!=null&&r.lng!=null).slice(-3000).map(r=>{ const d=new Date(r.t); return [Math.round(r.lat*1e5)/1e5,Math.round(r.lng*1e5)/1e5,d.getHours()*60+d.getMinutes(),d.getDay(),r.fare||0]; });
+  if(txIn()){ try{ const mine=rides.filter(r=>r.lat!=null&&r.lng!=null).slice(-3000).map(r=>{ const d=new Date(r.t); return [Math.round(r.lat*1e5)/1e5,Math.round(r.lng*1e5)/1e5,d.getHours()*60+d.getMinutes(),d.getDay(),r.fare||0,r.rough?1:0]; });
     localStorage.setItem("minnavi.taxi.spots",JSON.stringify({at:Date.now(),mine})); }catch(e){} }
   MD.v={duty,rides,rings}; MD.at=Date.now(); MD.p=null; return MD.v; })();
   return MD.p.catch(e=>{ MD.p=null; return {duty:[],rides:[],rings:[]}; });
@@ -3751,7 +3751,7 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
       try{ localStorage.setItem("minnavi.taxi.sights",JSON.stringify({at:Date.now(),h,dk,cells:(j&&j.cells)||[]})); }catch(e){}
       if(!cs.length) return; sb.append(mk("div","font-size:15px;color:var(--muted);margin-top:8px","みんなの記録から：この時間に空車で見た様子"));
       cs.forEach(({c,km})=>{ const t=[c.out?"空車枯渇 "+c.out+"回":"",c.hail?"手上げ "+c.hail+"回":"",c.took?"手上げで乗せた "+c.took+"回":"",c.rank?"乗り場に客待ち "+c.rank+"回":"",c.peopleMany?"人通り多い "+c.peopleMany:"",c.taxiFew?"空車少ない "+c.taxiFew:"",c.taxiMany?"空車多い "+c.taxiMany:"",c.others!=null?"周りの空車 平均"+c.others+"台":""].filter(Boolean).join("・");
-        const r1=mk("div","font-size:18px;font-weight:700;line-height:1.5",(c.pl?c.pl+" 付近":"この辺り")+"　"+t+kmTxt(km)+"（"+c.people+"人）　"); const g=goLink(c.pl||"この辺り",c.lat,c.lng); g.textContent="🗺️ 見る"; r1.append(g); sb.append(r1); }); }).catch(()=>{}); }
+        const r1=mk("div","font-size:18px;font-weight:700;line-height:1.5",(c.pl?c.pl+" 付近":"この辺り")+"　"+t+kmTxt(km)+"（"+c.people+"人）　"); const g=goLink(c.pl||"この辺り",c.lat,c.lng); g.textContent="🗺️ 見る"; g.style.display="inline"; r1.append(g); sb.append(r1); }); }).catch(()=>{}); }
     if(r.need>0) d.append(mk("div","font-size:16px;line-height:1.5;margin-top:4px;color:var(--cruise)",(r.open?"あと "+r.need+"乗務 記録すると、全部見られます":"あと "+r.need+"乗務 記録すると見られます")+"（最近30日のあなたの記録 "+r.mine+"乗務）"));
     d.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px","半径30mのピンごと・曜日の種類・時間帯ごと。2人以上が乗せた所だけで、誰の記録かは出しません。アプリ配車しかない所は、個人のお宅かもしれないので約30mの範囲に丸めています。付け待ちは停めた場所を出さず、約250mの範囲（交差点の周辺）でまとめ、待ち時間も出しません（"+r.people+"人分）")); };
   if(CR.data&&CR.key===key&&Date.now()-CR.at<600000){ draw(CR.data); return; }
