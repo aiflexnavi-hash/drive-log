@@ -218,7 +218,7 @@ const TYPE = { dropoff_void:"降車（日報に無いので取り消し）", pic
   shift_start:"出庫", shift_end:"入庫（乗務終了）", return_start:"帰庫開始", wait_start:"付け待ち開始", wait_end:"付け待ち離脱",
   nagashi_start:"流し開始", dispatch_accept:"アプリ受注（迎車へ）", dispatch_arrive:"迎車先に到着", dispatch_cancel:"迎車キャンセル", stand_start:"乗り場に並ぶ", stand_pos:"乗り場の順番", wait_pos:"付け待ちの順番", other_count:"周りの空車", stand_behind:"後ろの台数", stand_end:"乗り場を離れる",
   pickup:"乗車", dropoff:"降車", taxi_many:"空車 多い", taxi_few:"空車 少ない",
-  people_many:"人通り 多い", people_few:"人通り 少ない", seen_hail:"手上げ客を見た", seen_rank:"乗り場に客待ち", memo:"メモ", ring:"アプリが鳴った（取らず）", rest_start:"休憩開始", rest_end:"休憩終了"
+  people_many:"人通り 多い", people_few:"人通り 少ない", seen_hail:"手上げ客を見た", seen_rank:"乗り場に客待ち", taxi_out:"空車枯渇（客が余ってる）", memo:"メモ", ring:"アプリが鳴った（取らず）", rest_start:"休憩開始", rest_end:"休憩終了"
 };
 const APPS = ["GO","DiDi","S.RIDE","Uber","無線","その他"];
 const PAY0 = ["現金","カード","QR","アプリ","チケット"];
@@ -339,12 +339,12 @@ function toast(t,ok=true){ let el=$("toast"); if(!el){ el=document.createElement
 function parkedMin(){ const b=trackBuf(), q=S.pos; if(!b||!q||Date.now()-q.at>120000||q.acc>50) return 0; const now=Date.now()/1000; let since=null;
   for(let i=b.pts.length-1;i>=0;i--){ const [t,la,ln]=b.pts[i]; if(now-t>900) break; if(Math.hypot((la-q.lat)*111000,(ln-q.lng)*91000)>40) break; since=t; }
   return since==null?0:(now-since)/60; }
-const ONCE=["taxi_many","taxi_few","people_many","people_few"];
+const ONCE=["taxi_many","taxi_few","people_many","people_few","taxi_out"];
 /* ---------- 空車中に見た様子を、近くのみんなに・あとでみんなのまとめに（12/8 パールさん「どこに手上げがいたかは重要」「近隣のアプリ利用者に通知」「人が多いとかさ」） ----------
    押した「手上げ客を見た」「乗り場に客待ち」「空車 多い・少ない」「人通り 多い・少ない」「周りの空車」を、みんなびの保存先（minnavi.net）へ送る。
    空車のあいだは1分ごとに、近く（約3km）で20分以内にほかの人が押した様子を見て、新しいものを知らせる。誰が押したかは出さない */
-const SIGHT=["seen_hail","seen_rank","taxi_many","taxi_few","people_many","people_few","other_count"];
-const SIGHT_TXT={seen_hail:"🙋 手上げ客",seen_rank:"🚉 乗り場に客待ち",taxi_many:"🚕 空車が多い",taxi_few:"🚕 空車が少ない",people_many:"👥 人通りが多い",people_few:"👥 人通りが少ない",other_count:"🚕 周りの空車"};
+const SIGHT=["seen_hail","seen_rank","taxi_out","taxi_many","taxi_few","people_many","people_few","other_count"];
+const SIGHT_TXT={seen_hail:"🙋 手上げ客",seen_rank:"🚉 乗り場に客待ち",taxi_out:"🔥 空車枯渇",taxi_many:"🚕 空車が多い",taxi_few:"🚕 空車が少ない",people_many:"👥 人通りが多い",people_few:"👥 人通りが少ない",other_count:"🚕 周りの空車"};
 const MN_API=(/(^|\.)minnavi\.net$/.test(location.hostname)?"":"https://minnavi.net")+"/api/taxi/";
 const SG={seen:new Set(),t:0,box:null};
 function sightDk(t){ const d=new Date(t); return dayKind(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")); }
@@ -353,7 +353,7 @@ async function sightSend(doc){ if(doc.lat==null) return; let pl=""; try{ pl=awai
   try{ await sightPost("sight",{kind:doc.type,lat:doc.lat,lng:doc.lng,at:doc.at,dk:sightDk(doc.at),n:doc.type==="other_count"?parseInt(doc.n,10)||0:null,pl:String(pl).split(" ")[0]}); }catch(e){} }
 function sightIdle(){ const st=currentState(); return !!S.shift&&["vacant","cruise","wait","stand"].includes(st); }
 async function sightPoll(force){ if(!force&&(!sightIdle()||document.hidden)) return; const p=S.pos; if(!p||Date.now()-p.at>300000) return;
-  let r=null; try{ r=await sightPost("near",{lat:p.lat,lng:p.lng}); }catch(e){ return; } let it=(r&&r.items||[]).filter(x=>x.kind==="seen_hail"||x.kind==="seen_rank"||x.kind==="people_many"||x.kind==="taxi_few");
+  let r=null; try{ r=await sightPost("near",{lat:p.lat,lng:p.lng}); }catch(e){ return; } let it=(r&&r.items||[]).filter(x=>x.kind==="seen_hail"||x.kind==="seen_rank"||x.kind==="taxi_out");   // いまの知らせは「すぐ行く価値がある」ものだけ（人通り・空車の多少は統計だけ。12/8 パールさん）
   // 周りに空車が多い所ほど、知らせはすぐ消え（r）、近い所だけ出す（30秒なら300m・90秒なら800m・4分なら2km）
   const reach=x=>{ const r=x.r||600000; return r<=30000?0.3:r<=90000?0.8:r<=240000?2:3; };
   it=it.filter(x=>Date.now()-x.at<(x.r||1200000)&&kmBetween(p.lat,p.lng,x.lat,x.lng)<=reach(x));
@@ -788,6 +788,8 @@ function render(){
     if(st==="hired"){ const d=btn("降車","vacant wide",()=>{ S.sheet="dropoff"; S.editId=null; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; render(); }); d.dataset.free="1"; g.append(d);  if(txIn()){ const nv=btn("🧭 行き先を入れて案内","ghost wide",()=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi&go=dest"; }); nv.dataset.free="1"; g.append(nv); } }
     if(st!=="off"){
       g.append(btn("手上げ客を見た","small",()=>record("seen_hail")), btn("乗り場に客待ち","small",()=>record("seen_rank")));
+      // 空車枯渇：客はいるのに空車がいない。近くの空車に知らせる（12/8 パールさん「それなら枯渇ボタンやな」）
+      { const k=btn("🔥 空車枯渇（客が余ってる）","small",()=>record("taxi_out")); k.style.gridColumn="1/-1"; k.style.borderColor="#7e57c2"; g.append(k); }
       g.append(btn("空車 多い","small",()=>record("taxi_many")), btn("空車 少ない","small",()=>record("taxi_few")),
                btn("人通り 多い","small",()=>record("people_many")), btn("人通り 少ない","small",()=>record("people_few")));
       if(st!=="hired"){ const ret=S.events.some(e=>e.type==="return_start");
@@ -3712,10 +3714,10 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
     if(sw.length){ d.append(mk("div","font-size:15px;color:var(--muted);margin-top:8px","みんなの記録から：乗り場の回転（並んでから乗るまで）"));
       sw.forEach(({x,km})=>d.append(mk("div","font-size:18px;font-weight:700;line-height:1.5",x.lb+"　待ち 平均"+x.wait+"分・平均"+fmtYen(x.avg)+"円"+kmTxt(km)))); }
     // みんなが空車中に押した様子（手上げ客・人通り・空車の多少）を、この時間帯で場所ごとに（2人以上が押した所だけ）
-    if(pos){ const sb=mk("div",null); d.append(sb); sightPost("sum",{lat:pos.lat,lng:pos.lng,dk,h}).then(j=>{ const cs=(j&&j.cells||[]).map(c=>({c,km:kmBetween(pos.lat,pos.lng,c.lat,c.lng)})).filter(x=>x.km<=15&&(x.c.hail||x.c.took||x.c.rank||x.c.peopleMany||x.c.taxiFew||x.c.taxiMany)).sort((a,b)=>(b.c.hail*2+(b.c.took||0)*2+b.c.rank+b.c.peopleMany+b.c.taxiFew-b.c.taxiMany)-(a.c.hail*2+(a.c.took||0)*2+a.c.rank+a.c.peopleMany+a.c.taxiFew-a.c.taxiMany)||a.km-b.km).slice(0,3);
+    if(pos){ const sb=mk("div",null); d.append(sb); sightPost("sum",{lat:pos.lat,lng:pos.lng,dk,h}).then(j=>{ const cs=(j&&j.cells||[]).map(c=>({c,km:kmBetween(pos.lat,pos.lng,c.lat,c.lng)})).filter(x=>x.km<=15&&(x.c.out||x.c.hail||x.c.took||x.c.rank||x.c.peopleMany||x.c.taxiFew||x.c.taxiMany)).sort((a,b)=>((b.c.out||0)*3+b.c.hail*2+(b.c.took||0)*2+b.c.rank+b.c.peopleMany+b.c.taxiFew-b.c.taxiMany)-((a.c.out||0)*3+a.c.hail*2+(a.c.took||0)*2+a.c.rank+a.c.peopleMany+a.c.taxiFew-a.c.taxiMany)||a.km-b.km).slice(0,3);
       try{ localStorage.setItem("minnavi.taxi.sights",JSON.stringify({at:Date.now(),h,dk,cells:(j&&j.cells)||[]})); }catch(e){}
       if(!cs.length) return; sb.append(mk("div","font-size:15px;color:var(--muted);margin-top:8px","みんなの記録から：この時間に空車で見た様子"));
-      cs.forEach(({c,km})=>{ const t=[c.hail?"手上げ "+c.hail+"回":"",c.took?"手上げで乗せた "+c.took+"回":"",c.rank?"乗り場に客待ち "+c.rank+"回":"",c.peopleMany?"人通り多い "+c.peopleMany:"",c.taxiFew?"空車少ない "+c.taxiFew:"",c.taxiMany?"空車多い "+c.taxiMany:"",c.others!=null?"周りの空車 平均"+c.others+"台":""].filter(Boolean).join("・");
+      cs.forEach(({c,km})=>{ const t=[c.out?"空車枯渇 "+c.out+"回":"",c.hail?"手上げ "+c.hail+"回":"",c.took?"手上げで乗せた "+c.took+"回":"",c.rank?"乗り場に客待ち "+c.rank+"回":"",c.peopleMany?"人通り多い "+c.peopleMany:"",c.taxiFew?"空車少ない "+c.taxiFew:"",c.taxiMany?"空車多い "+c.taxiMany:"",c.others!=null?"周りの空車 平均"+c.others+"台":""].filter(Boolean).join("・");
         const r1=mk("div","font-size:18px;font-weight:700;line-height:1.5",(c.pl?c.pl+" 付近":"この辺り")+"　"+t+kmTxt(km)+"（"+c.people+"人）　"); const g=goLink(c.pl||"この辺り",c.lat,c.lng); g.textContent="🧭 行く"; r1.append(g); sb.append(r1); }); }).catch(()=>{}); }
     if(r.need>0) d.append(mk("div","font-size:16px;line-height:1.5;margin-top:4px;color:var(--cruise)",(r.open?"あと "+r.need+"乗務 記録すると、全部見られます":"あと "+r.need+"乗務 記録すると見られます")+"（最近30日のあなたの記録 "+r.mine+"乗務）"));
     d.append(mk("div","font-size:14px;color:var(--muted);margin-top:4px","半径30mのピンごと・曜日の種類・時間帯ごと。2人以上が乗せた所だけで、誰の記録かは出しません。アプリ配車しかない所は、個人のお宅かもしれないので約30mの範囲に丸めています。付け待ちは停めた場所を出さず、約250mの範囲（交差点の周辺）でまとめ、待ち時間も出しません（"+r.people+"人分）")); };

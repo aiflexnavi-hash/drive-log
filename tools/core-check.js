@@ -30,7 +30,7 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
   await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url());
     if (u.pathname.startsWith('/api/taxi/')) { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} const op = u.pathname.split('/').pop(), now = Date.now();
       if (op === 'sight') { SIGHTS.push({ ...q, at: q.at || now }); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); }
-      if (op === 'near') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: SIGHTS.filter(x => x.dev !== q.dev && now - x.at < 20 * 60000 && Math.abs(x.lat - q.lat) < 0.03).map(x => ({ at: x.at, kind: x.kind, lat: x.lat, lng: x.lng, pl: x.pl || '' })) }) });
+      if (op === 'near') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: SIGHTS.filter(x => x.dev !== q.dev && now - x.at < 20 * 60000 && Math.abs(x.lat - q.lat) < 0.03).map(x => ({ at: x.at, r: 600000, kind: x.kind, lat: x.lat, lng: x.lng, pl: x.pl || '' })) }) });
       const devs = new Set(SIGHTS.map(x => x.dev)); return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ cells: devs.size >= 2 ? [{ lat: 34.7005, lng: 135.5012, people: devs.size, hail: SIGHTS.filter(x => x.kind === 'seen_hail').length, rank: 0, peopleMany: SIGHTS.filter(x => x.kind === 'people_many').length, taxiFew: 0, taxiMany: 0, others: null, pl: '北区曽根崎' }] : [] }) }); }
     if (u.pathname.startsWith('/api/')) return r.fulfill({ contentType: 'application/json', body: '{}' });
     const f = path.join(ROOT, u.pathname.replace(/^\/driver\/app\/?/, '') || 'index.html'); return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: '' }); });
@@ -80,14 +80,16 @@ async function ctx(b, docsFor) { const c = await b.newContext({ viewport: { widt
       await p.addInitScript(d => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify(d)); }, dev);
       await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(3500); return p; };
     const A = await mkp('aaaaaaaa11112222'); await A.evaluate(() => record('shift_start')); await A.waitForTimeout(800);
-    await A.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; }); await A.evaluate(() => record('seen_hail')); await A.evaluate(() => record('people_many')); await A.waitForTimeout(4000);
+    await A.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; }); await A.evaluate(() => record('seen_hail')); await A.evaluate(() => record('people_many')); await A.evaluate(() => record('taxi_out')); await A.waitForTimeout(4000);
     ok(SIGHTS.filter(x => x.kind === 'seen_hail').length >= 1, '「手上げ客を見た」がみんなの保存先に届く');
     ok(SIGHTS.some(x => x.kind === 'people_many'), '「人通り 多い」も届く');
     const B = await mkp('bbbbbbbb33334444'); await B.evaluate(() => record('shift_start')); await B.waitForTimeout(800);
     await B.evaluate(async () => { S.pos = { lat: 34.705, lng: 135.50, acc: 10, at: Date.now() }; await sightPoll(true); });
     const bt = await B.evaluate(() => { const x = document.getElementById('sightBox'); return x && !x.hidden ? x.innerText : ''; });
     ok(/手上げ客/.test(bt), '近くの空車の人に「手上げ客」がいま出る');
-    if (process.env.SHOTS) { await B.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); const t = document.querySelector('#tabs button[data-v="rec"]'); if (t) t.click(); }); await B.waitForTimeout(600); await B.screenshot({ path: process.env.SHOTS + '/sight-now.png' }); }
+    ok(/空車枯渇/.test(bt), '近くの空車の人に「空車枯渇」がいま出る');
+    ok(!/人通り/.test(bt), '「人通り 多い」はいまの知らせに出さない（統計だけ）');
+    if (process.env.SHOTS) { await B.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); const t = document.querySelector('#tabs button[data-v="rec"]'); if (t) t.click(); }); await B.waitForTimeout(600); await B.screenshot({ path: process.env.SHOTS + '/sight-now.png' }); await B.evaluate(() => { const x = document.getElementById('sightBox'); if (x) x.hidden = true; const k = [...document.querySelectorAll('button')].find(b => /空車枯渇/.test(b.textContent)); if (k) k.scrollIntoView({ block: 'center' }); }); await B.waitForTimeout(400); await B.screenshot({ path: process.env.SHOTS + '/sight-btn.png' }); }
     await B.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; record('seen_hail'); }); await B.waitForTimeout(3500);
     const st = await B.evaluate(async () => { const d = document.createElement('div'); document.body.append(d); CR = {}; crowdSec(d, { lat: 34.705, lng: 135.50 }, '平日'); await new Promise(r => setTimeout(r, 2500)); return d.innerText; });
     if (process.env.SHOTS) { await B.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); const d = [...document.querySelectorAll('div')].filter(x => /空車で見た様子/.test(x.innerText) && /手上げ/.test(x.innerText)).sort((a, b) => a.innerText.length - b.innerText.length)[0]; if (d) { d.style.cssText += ';position:fixed;top:120px;left:8px;right:8px;z-index:9999;background:var(--panel);padding:12px;border-radius:12px'; } }); await B.waitForTimeout(400); await B.screenshot({ path: process.env.SHOTS + '/sight-sum.png' }); }
