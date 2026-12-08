@@ -2353,6 +2353,9 @@ function myData(force){
   const gc=geoCache(); const want=new Set();
   rides.forEach(r=>{ if(r.rough&&r.lat!=null&&geoFar(r.lat,r.lng)){ r.lat=null; r.lng=null; } if(r.lat!=null||!r.from) return; const k=String(r.from).trim(), v=gc[k]; if(Array.isArray(v)){ r.lat=v[0]; r.lng=v[1]; r.rough=true; } else if(v!==0) want.add(k); });
   if(want.size) geoQueue([...want]);
+  // みんなびの中では、本体の地図に重ねる「乗車地」のために、自分の乗車の位置だけを同じ端末に書き残す（12/8。送らない・この端末の中だけ）
+  if(txIn()){ try{ const mine=rides.filter(r=>r.lat!=null&&r.lng!=null).slice(-3000).map(r=>{ const d=new Date(r.t); return [Math.round(r.lat*1e5)/1e5,Math.round(r.lng*1e5)/1e5,d.getHours()*60+d.getMinutes(),d.getDay(),r.fare||0]; });
+    localStorage.setItem("minnavi.taxi.spots",JSON.stringify({at:Date.now(),mine})); }catch(e){} }
   MD.v={duty,rides,rings}; MD.at=Date.now(); MD.p=null; return MD.v; })();
   return MD.p.catch(e=>{ MD.p=null; return {duty:[],rides:[],rings:[]}; });
 }
@@ -3627,7 +3630,8 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
   if(CR.data&&CR.key===key&&Date.now()-CR.at<600000){ draw(CR.data); return; }
   d.append(mk("div","font-size:15px;color:var(--muted)","みんなの記録を読み込み中…"));
   (async()=>{ try{ const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api){ d.remove(); return; }
-    const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null}); CR={at:Date.now(),data:r,key}; draw(r); }catch(e){ d.remove(); } })(); }
+    const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null}); CR={at:Date.now(),data:r,key}; draw(r);
+    if(txIn()&&r&&Array.isArray(r.items)){ try{ localStorage.setItem("minnavi.taxi.crowd",JSON.stringify({at:Date.now(),h,dk,items:r.items.filter(x=>!x.lock&&x.lat!=null).map(x=>({lat:x.lat,lng:x.lng,lb:x.lb,n:x.n,avg:x.avg,fz:x.fz||0}))})); }catch(e){} } }catch(e){ d.remove(); } })(); }
 // tgt を渡すと、乗務中でなくても（ホームで）答えを出す。日報を撮るだけの人にも答えが届くように（12/1 パールさん）
 async function answersRender(force,tgt){
   const box=tgt||$("answers"); if(!box) return;
