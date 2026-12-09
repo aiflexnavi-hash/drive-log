@@ -2816,7 +2816,8 @@ function standsAuto(){ let mine=[]; try{ mine=JSON.parse(localStorage.getItem("m
   const out=mine.map(x=>({lat:x.lat,lng:x.lng,name:x.name||"",me:x.n,wait:x.wait,all:0}));
   let ci=(CR.data&&CR.data.items)||null; if(!ci){ try{ ci=(JSON.parse(localStorage.getItem("minnavi.taxi.crowd")||"null")||{}).items||[]; }catch(e){ ci=[]; } }
   ci.filter(x=>x.kd==="乗り場"&&x.lat!=null&&!x.lock).forEach(x=>{ const o=out.find(o=>kmBetween(o.lat,o.lng,x.lat,x.lng)<0.3); if(o){ o.all=x.n||0; if(!o.name&&x.lb) o.name=x.lb; if(o.wait==null&&x.wait!=null) o.wait=x.wait; } else out.push({lat:x.lat,lng:x.lng,name:x.lb||"",me:0,wait:x.wait??null,all:x.n||0}); });
-  return out.filter(o=>!RULES.some(r=>kmBetween(r.lat,r.lng,o.lat,o.lng)<0.35)); }
+  let ns=[]; try{ ns=JSON.parse(localStorage.getItem("minnavi.taxi.notStand")||"[]"); if(!Array.isArray(ns)) ns=[]; }catch(e){}   /* みんなびの地図で「ここは乗り場ではない」と消した所（12/9 パールさん） */
+  return out.filter(o=>!RULES.some(r=>kmBetween(r.lat,r.lng,o.lat,o.lng)<0.35)&&!ns.some(x=>Math.abs(x.lat-o.lat)<0.0018&&Math.abs(x.lng-o.lng)<0.0022)); }
 function rulesNear(pos,km){ if(!pos) return RULES.map(r=>({r,km:null})); return RULES.map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=km).sort((a,b)=>a.km-b.km); }
 const RULE_TAGS=["終電の終着駅","前に待機場あり","入構証・登録が要る","会社・車種の指定あり","時間帯で変わる","アプリ・無線のお客様は別の場所","並び方が独特"];
 // 最初から入れておくカメラ（公開されている YouTube のライブ。まだ誰も書いていないうちの足がかり。12/1）。みんなが書いたものと同じ名前があればそちらを使う
