@@ -13,7 +13,8 @@ html=html.replace(tag,tag+'\n<script src="bg.js"></script>\n<script src="ocr.js"
 html=html.replace('<link rel="manifest" href="manifest.json">\n','');
 fs.writeFileSync(path.join(out,"index.html"),html);
 for(const [f,from] of [["shim.js",root],["icon.svg",root],["bg.js",path.join(root,"app")],["ocr.js",path.join(root,"app")],["minnavi.js",path.join(root,"app")]]) fs.copyFileSync(path.join(from,f),path.join(out,f));
-if(fs.existsSync(path.join(root,"tt","stations.json"))){ fs.mkdirSync(path.join(out,"tt"),{recursive:true}); fs.copyFileSync(path.join(root,"tt","stations.json"),path.join(out,"tt","stations.json")); } // 駅の着の時刻表（公式の区間時刻表から。tools/tt）
+if(fs.existsSync(path.join(root,"tt","stations.json"))){ fs.mkdirSync(path.join(out,"tt"),{recursive:true}); fs.copyFileSync(path.join(root,"tt","stations.json"),path.join(out,"tt","stations.json")); }
+if(fs.existsSync(path.join(root,"tt","g"))){ const gd=path.join(out,"tt","g"); fs.mkdirSync(gd,{recursive:true}); for(const f of fs.readdirSync(gd)) fs.unlinkSync(path.join(gd,f)); for(const f of fs.readdirSync(path.join(root,"tt","g"))) if(f.endsWith(".json")) fs.copyFileSync(path.join(root,"tt","g",f),path.join(gd,f)); } // 駅の着の時刻表（公式の区間時刻表から。tools/tt）
 fs.mkdirSync(path.join(out,"app"),{recursive:true}); fs.copyFileSync(path.join(root,"app","tester.js"),path.join(out,"app","tester.js")); // shim.js が app/tester.js を読む
 console.log("driver/app ok →",out);
 // 作り直したら、肝の答え（どこ行く・粘る・乗り場の回転・みんなの記録・引き継ぎ・地図の乗車地）が出るかを必ず確かめる。だめなら止める（12/8）

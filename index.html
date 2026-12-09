@@ -1420,7 +1420,7 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
     g.fillStyle="#0b1420"; g.fillRect(0,0,W,H);
     const gold=f.badges.some(b=>b[1]==="#f5c542");
     const gr=g.createRadialGradient(900,160,40,900,160,760); gr.addColorStop(0,gold?"rgba(245,197,66,.35)":"rgba(40,110,180,.5)"); gr.addColorStop(1,"rgba(11,20,32,0)"); g.fillStyle=gr; g.fillRect(0,0,W,H);
-    g.fillStyle="#7fd4ff"; g.font="700 34px "+F; g.fillText("みんなびドライバー",72,96);
+    g.fillStyle="#7fd4ff"; g.font="700 34px "+F; g.fillText("みんなび タクシー",72,96);
     g.fillStyle="#ffffff"; g.font="700 56px "+F; g.fillText(f.title,72,178);
     let bx=72, by=214; g.font="700 36px "+F; f.badges.slice(0,3).forEach(([t,c])=>{ const w=g.measureText(t).width+48; if(bx+w>W-72){ bx=72; by+=72; } g.fillStyle=c; g.beginPath(); g.roundRect(bx,by,w,60,30); g.fill(); g.fillStyle="#0b1420"; g.fillText(t,bx+24,by+43); bx+=w+14; });
     const yBig=f.badges.length?by+196:330; let fs=132; g.font="800 "+fs+"px "+F; while(g.measureText(f.big).width>W-144&&fs>70){ fs-=6; g.font="800 "+fs+"px "+F; }
@@ -2473,6 +2473,14 @@ const STN=[
    wd:"5:00,15,35,50|6:02,13,15,24,25,41,42,57,58|7:09,18,20,33,35,42,54|8:04,07,22,23,35,44,48,56,59|9:12,20,32,42,53|10:02,11,21,31,41,51|11:01,11,21,31,41,51|12:01,11,21,31,41,51|13:01,11,21,31,41,51|14:01,11,21,31,41,51|15:01,11,21,31,41,51|16:01,11,21,31,41,51|17:03,09,12,18,29,39,42,49,59|18:02,09,19,22,29,39,42,49,59|19:02,09,19,22,29,39,42,49,59|20:02,09,18,21,30,40,53,54|21:09,20,30,42,54,58|22:11,24,40,41,52,53|23:09,24,40,52,53|24:12",
    we:"5:00,15,35,56|6:13,16,34,35,50|7:05,18,30,40,52,56|8:07,19,20,38,50,51,56|9:09,18,30,40,51|10:01,11,21,31,41,51|11:01,11,21,31,41,51|12:00,11,21,31,41,51|13:01,11,21,31,41,51|14:01,11,21,31,41,51|15:01,11,21,31,41,51|16:01,11,21,31,41,51|17:01,11,21,31,41,51|18:01,11,21,31,41,52|19:01,11,21,31,44,47,59|20:13,14,30,44,47,57|21:13,14,25,28,41,54|22:08,10,23,34,51|23:03,18,20,36,52,53|24:12"}
 ];
+// 全国の駅の時刻表（tt/g/ に約0.5度の区画ごと）。今いる区画とまわり8区画だけ読む（全部読むと重い。12/10 パールさん「日本全国はしないの？」）
+const STN_AREA={}; let STN_IDX=null;
+async function stnArea(pos){ if(!pos||!isFinite(pos.lat)) return; try{
+  if(!STN_IDX){ const r=await fetch("tt/g/index.json",{cache:"no-cache"}); if(!r.ok) return; STN_IDX=(await r.json()).cells||{}; }
+  const a=Math.floor(pos.lat*2), o=Math.floor(pos.lng*2);
+  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const k=(a+i)+"_"+(o+j); if(STN_AREA[k]||!STN_IDX[k]) continue; STN_AREA[k]=1;
+    try{ const r=await fetch("tt/g/"+k+".json",{cache:"no-cache"}); if(r.ok){ const d=await r.json(); stnLoad((d&&d.stations)||[]); } else STN_AREA[k]=0; }catch(e){ STN_AREA[k]=0; } }
+}catch(e){} }
 function stnTimes(s){ return s.split("|").flatMap(g=>{ const [h,ms]=g.split(":"); return ms.split(",").map(m=>Number(h)*60+Number(m)); }); }
 STN.forEach(s=>{ s.WD=stnTimes(s.wd); s.WE=stnTimes(s.we); });
 // 今の時刻から「運行日」と分を出す（深夜0〜3時は前の日の続き）
@@ -2496,7 +2504,7 @@ function appNotifyAsk(){ if(LN_ASKED) return; LN_ASKED=true; try{ const LN=windo
 function stnCheck(){ try{
   if(localStorage.getItem("stnOff")==="1") return;
   if(S.shift) appNotifyAsk();
-  if(!S.shift||!S.pos||Date.now()-S.pos.at>120000) return; const st=currentState(); if(st==="hired"||st==="dispatch"||st==="arrived"||st==="off") return;
+  if(!S.shift||!S.pos||Date.now()-S.pos.at>120000) return; stnArea(S.pos); const st=currentState(); if(st==="hired"||st==="dispatch"||st==="arrived"||st==="off") return;
   // 終電・最終バスが着いたあと10分以内に1回：ここからタクシーの出番
   stnNear(S.pos,1.5).forEach(({s})=>{ const t=stnNow(Date.now()), L=stnList(s,t), last=L[L.length-1]-1; if(!(t.min>=last&&t.min<=last+10)) return; const key="end"+s.name+t.base; if(STN_SEEN[key]) return; STN_SEEN[key]=1;
     const m=s.name+(s.bus?"の最終バス":"の終電")+"（"+minHm(last)+"ごろ着）が終わりました。ここからはタクシーの出番です"; toast(m,true); try{ ssSpeak(m); }catch(e){} appNotify(s.bus?"最終バス":"終電",m); });
@@ -2786,9 +2794,9 @@ async function refOpen(){ const c=await refMine(), url=refLink(c);
   bx.append(mk("h2","font-size:22px;margin:4px 0","同僚に紹介する"), mk("div","font-size:16px;line-height:1.5","相手のスマホのカメラで、このQRを読んでもらってください。iPhone・Android に合った入れ方が開きます。","note"));
   bx.append(refQr(url,300));
   bx.append(mk("div","font-size:16px","紹介コード","note"), mk("div","font-size:34px;font-weight:700;letter-spacing:.18em;margin:2px 0 6px",c.toUpperCase()));
-  bx.append(mk("div","font-size:15px;line-height:1.5;text-align:left","アプリを入れた相手には、最初の設定の「紹介コード」にこのコードを入れてもらってください。同じ会社なら、会社名もそのまま入ります（名前は出ません）。","note"));
-  const sh=btn("LINE などでリンクを送る","ghost",async()=>{ const t="タクシーの乗務記録アプリ（無料）です。日報を撮るだけで「どこ行く？」「粘る？」に答えてくれます。紹介コード "+c.toUpperCase();
-    try{ if(navigator.share){ await navigator.share({title:"みんなびドライバー",text:t,url}); return; } }catch(e){ return; }
+  bx.append(mk("div","font-size:15px;line-height:1.5;text-align:left","相手には、みんなびを入れて 👤マイページ →「仕事で使う：タクシー」→「③ 紹介コードを入れる」に、このコードを入れてもらってください。QRから入れた人は「貼り付け」を押すだけです。同じ会社なら、会社名もそのまま入ります（名前は出ません）。","note"));
+  const sh=btn("LINE などでリンクを送る","ghost",async()=>{ const t="みんなび（無料のナビアプリ）のタクシー機能です。過去の日報を撮るだけで「どこ行く？」「粘る？」に答えてくれます。入れたら 👤マイページ →「仕事で使う：タクシー」→「③ 紹介コードを入れる」に、紹介コード "+c.toUpperCase()+" を入れてください。";
+    try{ if(navigator.share){ await navigator.share({title:"みんなびのタクシー機能",text:t,url}); return; } }catch(e){ return; }
     try{ await navigator.clipboard.writeText(t+"\n"+url); toast("✓ リンクをコピーしました"); }catch(e){ toast(url,true); } });
   sh.dataset.free="1"; sh.style.cssText="width:100%;margin-top:10px"; bx.append(sh);
   const stat=mk("div","font-size:17px;line-height:1.6;margin-top:14px","紹介した人の数を読み込み中…"); bx.append(stat);
@@ -3746,6 +3754,7 @@ function rulesListOpen(){ rulesSync(true); const pos=S.pos&&Date.now()-S.pos.at<
 async function stnSync(){
   /* 公式の区間時刻表から作った途中駅の時刻（tt/stations.json。12/10 パールさん「志紀の着が出てこない」）。足した駅のほうが新しければそちらを使う */
   if(!stnSync.tt){ stnSync.tt=1; try{ const r=await fetch("tt/stations.json",{cache:"no-cache"}); if(r.ok){ const j=await r.json(); stnLoad((j&&j.stations)||[]); } }catch(e){ stnSync.tt=0; } }
+  stnArea(S.pos);
   try{ stnLoad(JSON.parse(localStorage.getItem("myStations")||"[]")); }catch(e){}
   try{ const api=await window.claude.use("stations"); if(!api) return; const list=await api.list(); stnLoad(list); }catch(e){} }
 let ANS_T=0;
