@@ -3743,7 +3743,10 @@ function rulesListOpen(){ rulesSync(true); const pos=S.pos&&Date.now()-S.pos.at<
         c.append(mk("div","font-size:15px;color:var(--muted)",[o.me?"自分 "+o.me+"回":"",o.all?"みんな "+o.all+"回":"",o.wait!=null?"並んでから乗るまで 平均"+o.wait+"分":""].filter(Boolean).join("・")));
         const b=btn("ここのルールを書く","ghost",()=>{ ov.remove(); ruleOpen({name:o.name,lat:o.lat,lng:o.lng,auto:1}); }); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:6px;min-height:44px;font-size:16px"; c.append(b); bx.append(c); }); } }
   const cb=btn("閉じる","ghost wide",()=>ov.remove()); cb.dataset.free="1"; cb.style.cssText="width:100%;margin-top:12px"; bx.append(cb); }
-async function stnSync(){ try{ stnLoad(JSON.parse(localStorage.getItem("myStations")||"[]")); }catch(e){}
+async function stnSync(){
+  /* 公式の区間時刻表から作った途中駅の時刻（tt/stations.json。12/10 パールさん「志紀の着が出てこない」）。足した駅のほうが新しければそちらを使う */
+  if(!stnSync.tt){ stnSync.tt=1; try{ const r=await fetch("tt/stations.json",{cache:"no-cache"}); if(r.ok){ const j=await r.json(); stnLoad((j&&j.stations)||[]); } }catch(e){ stnSync.tt=0; } }
+  try{ stnLoad(JSON.parse(localStorage.getItem("myStations")||"[]")); }catch(e){}
   try{ const api=await window.claude.use("stations"); if(!api) return; const list=await api.list(); stnLoad(list); }catch(e){} }
 let ANS_T=0;
 function answersAddBtn(box){ if(!window.OCR) return; const b=btn("駅・バス停の時刻表を足す（みんなの知らせに入ります）","ghost wide",stnAddOpen); b.dataset.free="1"; b.style.cssText="margin-top:8px;min-height:44px;font-size:16px"; box.append(b); }

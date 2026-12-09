@@ -20,7 +20,7 @@ for (const L of lines) {
   for (const name of L.stations) {
     const a = wd.find((s) => s.name === name), b = we.find((s) => s.name === name), p = geo[norm(name)];
     if (!a || !b || !p) { log.push('skip ' + name + ' wd=' + !!a + ' we=' + !!b + ' geo=' + !!p); continue; }
-    out.push({ name: norm(name), line: L.line, lat: Math.round(p.lat * 1e4) / 1e4, lng: Math.round(p.lng * 1e4) / 1e4, src: 'JR西日本 公式の区間時刻表（' + WD + '・' + WE + ' の表）', day: WD, wd: a.tt, we: b.tt });
+    out.push({ name: norm(name), line: L.line, lat: Math.round(p.lat * 1e4) / 1e4, lng: Math.round(p.lng * 1e4) / 1e4, src: 'JR西日本 公式時刻表（' + WD.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3') + ' の週）', day: WD, wd: a.tt, we: b.tt });
     log.push('ok ' + name + ' 平日' + a.n + '本 土休日' + b.n + '本 最後 ' + a.tt.split('|').slice(-1)[0]);
   }
 }
