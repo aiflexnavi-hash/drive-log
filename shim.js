@@ -16,6 +16,8 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   // 記録の番号（dev）と、合言葉のリンクで使っていた人はその設定を引き継ぐ。この端末に別の記録があれば、そちらにもまとめて送る
   let MOVED=false;
   /* みんなびの「別のスマホを足す」で同じIDにしたとき、タクシーの記録の番号もここで受け取る（12/9 パールさん「みんなびIDを統一したら？」） */
+  /* みんなびIDを保存した（Google など）ブラウザで、タクシーの画面から直接開いたとき：5分以上そろえていなければ、みんなびでそろえてから戻る（12/9 パールさん「ブラウザ版かできないな」） */
+  try{ if(/(^|\.)minnavi\.net$|^localhost$/.test(location.hostname)&&!h.get("move")&&(localStorage.getItem("minnavi.keySaved")==="1"||localStorage.getItem("minnavi.sync.on")==="1")&&Date.now()-(+localStorage.getItem("minnavi.sync.at")||0)>300000&&!sessionStorage.getItem("mnSyncHop")){ sessionStorage.setItem("mnSyncHop","1"); location.replace("/app/?then=taxi"); return; } }catch(e){}
   { let mm=null; try{ mm=localStorage.getItem("mnTaxiMove"); localStorage.removeItem("mnTaxiMove"); }catch(e){} if(mm&&!h.get("move")) h.set("move",mm); }
   if(h.get("move")){ try{ const m=JSON.parse(decodeURIComponent(escape(atob(h.get("move").replace(/-/g,"+").replace(/_/g,"/")))));
       if(m&&m.cfg&&m.cfg.u&&m.cfg.k) LS.set("cfg",{u:String(m.cfg.u),k:String(m.cfg.k)});

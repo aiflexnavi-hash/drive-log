@@ -27,7 +27,7 @@ window.TesterUI=(function(){
   function consent(ctx,done){
     const [o,b]=overlay();
     // みんなびの中（minnavi.net）では、みんなびの決まりに同意済み。タクシー機能で増える所だけを短く見せ、全文は「くわしく」に入れる（12/8 パールさん）
-    const inMn=/(^|\.)minnavi\.net$/.test(location.hostname);
+    const inMn=/(^|\.)minnavi\.net$|^localhost$/.test(location.hostname);   // localhost＝手元の試験
     let full=b;
     if(inMn){
       b.append(el("h2",{textContent:"タクシー機能を使う前に"}),
@@ -40,6 +40,13 @@ window.TesterUI=(function(){
         ].forEach(t=>u.append(el("li",{textContent:t}))); return u; })());
       full=el("details",{style:"margin:8px 0;font-size:15px;opacity:.85"}); full.append(el("summary",{textContent:"くわしく（全文）",style:"min-height:44px;line-height:44px"}));
       b.append(full);
+      // ほかのスマホ・アプリでもう使っている人：Google で続けると、記録・設定・確かめ済みがそのまま入る（12/9 パールさん「ブラウザ版かできないな」）
+      let saved=false; try{ saved=localStorage.getItem("minnavi.keySaved")==="1"; }catch(e){}
+      if(!saved){ const g=el("div",{style:"margin:14px 0 4px;padding:12px 14px;border:2px solid #4285F4;border-radius:14px"});
+        g.append(el("div",{textContent:"ほかのスマホ・アプリでもう使っている方",style:"font-weight:800;font-size:17px"}),
+          el("div",{textContent:"同じ Google で続けると、記録・設定・確かめ済みがそのまま入ります。",style:"font-size:15px;opacity:.85;margin:4px 0 10px"}));
+        const gb=el("button",{className:"sub",textContent:"Googleで続ける"}); gb.style.cssText="width:100%;min-height:52px;font-weight:800;background:#fff;color:#1f1f1f;border:1px solid #dadce0;border-radius:999px";
+        gb.onclick=()=>{ location.href="/app/?then=taxi&login=google"; }; g.append(gb); b.append(g); }
     }
     full.append(el("h2",{textContent:isCW()?"テスト版のご利用にあたって":"ご利用にあたって",style:inMn?"display:none":""}),
       el("p",{textContent:isCW()?"このアプリはテスト版です。使う前に、次の内容をご確認ください。":inMn?"使う前に、次の内容をご確認ください。":"このアプリは無料のお試し版です。使う前に、次の内容をご確認ください。"}),
