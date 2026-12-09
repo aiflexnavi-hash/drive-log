@@ -112,6 +112,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       j.docs.forEach(s=>{ if(s.c==="ocrlog") return; const k=s.c+"/"+s.i; seen.add(k); if(queue.includes(k)) return; const cur=store[k]; if(!cur||cur.u<s.u){ store[k]={c:s.c,i:s.i,u:s.u,d:s.x?null:s.d}; diff=true; } });
       save(); changed(); failed=false; oldServer=false; lastOk=Date.now();
       if(diff){ mergeShifts(); refreshAfter(); }
+      try{ if(reportsRehome()) refreshAfter(); }catch(e){}
       try{ pastDedup(); }catch(e){}
     }catch(e){ failed=true; if(e&&e.code==="bad_op") oldServer=true; }
     pill();
@@ -129,10 +130,22 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       Object.values(store).filter(s=>s.c==="events"&&s.d&&s.d.shift===b.i).forEach(s=>{ if(s.d.type==="shift_start"||s.d.type==="shift_end"){ write("events",s.i,null); return; } if(s.d.type==="dropoff") fares.push(Number(s.d.at)||0); lastAt=Math.max(lastAt,Number(s.d.at)||0); write("events",s.i,{...s.d,shift:host.i}); });
       // 「位置が取れる版の分のまとめ」行は、その時間までの本物の記録が来たら消す
       Object.values(store).filter(s=>s.c==="events"&&s.d&&s.d.shift===host.i&&String(s.i).startsWith("webversion-")).forEach(s=>{ if(fares.some(t=>t<=s.d.at+600000)) write("events",s.i,null); });
+      // 日報・走った道も、まとめる先の乗務へ移す（12/10 パールさん「iPhone で取り込んだ日報が、連携したら ✓ が消えた」：消した方の乗務に付いたままだった）
+      { const rb=store["reports/"+b.i]; if(rb&&rb.d){ const rh=store["reports/"+host.i]; if(!rh||!rh.d) write("reports",host.i,{...rb.d,shift:host.i}); write("reports",b.i,null); } }
+      Object.values(store).filter(s=>s.c==="tracks"&&s.d&&s.d.shift===b.i).forEach(s=>{ write("tracks",s.i,{...s.d,shift:host.i}); });
       const hd={...host.d}; if(!hd.car&&b.d.car) hd.car=b.d.car; if(hd.end) hd.end=Math.max(hd.end,b.d.end||0,lastAt);   // まとめる先がまだ乗務中なら、そのまま乗務中
       write("shifts",host.i,hd); write("shifts",b.i,null); did=true; });
     return did;
   }
+  // 乗務が消えて宙に浮いた日報（前の版でまとめたときに残った分）：日報の日付と出庫の時刻から、その乗務に付け直す。付け先にもう日報があれば触らない
+  function reportsRehome(){ let did=false; const sh=Object.values(store).filter(s=>s.c==="shifts"&&s.d&&s.d.start);
+    const ymd=(t)=>{ const d=new Date(t); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+    Object.values(store).forEach(r=>{ if(r.c!=="reports"||!r.d||r.i==="settings"||String(r.i).startsWith("past-")||(store["shifts/"+r.i]&&store["shifts/"+r.i].d)) return;
+      const dt=String(r.d.date||""); if(!/^\d{4}-\d\d-\d\d$/.test(dt)) return;
+      const hm=/^(\d{1,2}):(\d\d)/.exec(String(r.d.start||"")); const want=hm?(+hm[1])*60+(+hm[2]):null;
+      const cand=sh.filter(x=>(ymd(x.d.start)===dt||(ymd(x.d.start+86400000)===dt&&x.d.end&&ymd(x.d.end)===dt))&&!(store["reports/"+x.i]&&store["reports/"+x.i].d)).map(x=>{ const d=new Date(x.d.start), m=d.getHours()*60+d.getMinutes(); return {x,gap:want==null?0:Math.min(Math.abs(m-want),1440-Math.abs(m-want))}; }).filter(o=>o.gap<=90).sort((p,q)=>p.gap-q.gap);
+      if(!cand.length) return; const to=cand[0].x; write("reports",to.i,{...r.d,shift:to.i}); write("reports",r.i,null); did=true; });
+    return did; }
   function pill(){
     const el=document.getElementById("sync"); if(!el) return;
     if(!API){ el.textContent="保存：このスマホの中"; el.className="gps ok"; return; }
@@ -461,6 +474,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     }
     if("serviceWorker" in navigator){ /* なし：常に最新を読む */ }
   });
+  try{ if(reportsRehome()) save(); }catch(e){}
   pull().then(sync);
   if(!API) setTimeout(()=>{ try{ pastDedup(); }catch(e){} },3000);
   hit("open");
