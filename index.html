@@ -2679,10 +2679,10 @@ function myArea(set){ set=set||G.set||{}; if(set.indiv) return arNorm(set.area);
   const oi=(x[3]||[]).indexOf(set.office), ci=x[5]&&oi>=0?x[5][oi]:x[4], pref=CO_JP.p[x[2]]||"", city=CO_JP.y[ci]||"";
   return city?(KOTSU[pref+city]||pref+city):""; }
 const FS_ITEMS=[["band","よく乗せる時間帯"],["pl","よく乗せる所（駅名・町名など上位5つ。番地なし）"],["days","日ごとの営収と時間（直近10日）"]];
-// フォローした人に見せるもの。時間帯は最初から見せる、場所と日ごとの成績は本人が付けたときだけ
-function followShareBox(){ const set=G.set||{}, fs=Object.assign({band:true,pl:false,days:false},set.fShare||{});
+// フォローした人に見せるもの（11/28 決定・12-10 確認）：時間帯と乗せた所（町名まで）は最初から見せ、外せる。日ごとの成績は本人が付けたときだけ
+function followShareBox(){ const set=G.set||{}, fs=Object.assign({band:true,pl:true,days:false},set.fShare||{});
   const w=mk("div","margin:10px 0 4px;padding:10px;border:1px solid var(--line);border-radius:10px");
-  w.append(mk("div","font-size:17px;font-weight:700","フォローした人に見せるもの"),mk("div","font-size:14px;line-height:1.5;margin:2px 0 6px","ランキングには出ません。フォローした人だけが見られます。","note"));
+  w.append(mk("div","font-size:17px;font-weight:700","フォローした人に見せるもの"),mk("div","font-size:14px;line-height:1.5;margin:2px 0 6px","ランキングには出ません。フォローした人だけが見られます。見せたくないものは外してください。","note"));
   FS_ITEMS.forEach(([k,l])=>{ const lb=document.createElement("label"); lb.style.cssText="display:flex;gap:10px;align-items:center;min-height:44px;font-size:17px;cursor:pointer";
     const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=!!fs[k]; cb.style.cssText="width:24px;height:24px;flex:none";
     cb.addEventListener("change",async()=>{ const nf=Object.assign({},fs,{[k]:cb.checked}); try{ await settingsPatch({fShare:nf}); fs[k]=cb.checked; G.set=Object.assign({},G.set||{},{fShare:nf}); toast(cb.checked?"✓ 見せるようにしました（反映まで最大1時間）":"✓ 見せないようにしました（反映まで最大1時間）"); }catch(e){ cb.checked=!cb.checked; toast("保存できませんでした",false); } });
