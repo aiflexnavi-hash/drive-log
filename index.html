@@ -2640,12 +2640,12 @@ async function rankRender(fresh){ const box=$("rankIn"); if(!box) return; box.re
     try{ await settingsPatch(on?{rankOn:false}:{rankOn:true,nick:nv}); G.set=Object.assign({},G.set||{},on?{rankOn:false}:{rankOn:true,nick:nv}); toast(on?"✓ ランキングからはずれました":"✓ 参加しました（反映まで数分かかることがあります）"); RK.at=0; rankRender(true); }catch(e){ toast("保存できませんでした",false); } });
   jb.dataset.free="1"; jb.style.minHeight="48px"; row.append(ni,jb); box.append(row);
   if(on&&nick){ const sv=btn("ニックネームを変える","ghost",async()=>{ const nv=ni.value.trim().replace(/[<>"']/g,"").slice(0,12); if(!nv||nv===nick) return; try{ await settingsPatch({nick:nv}); G.set=Object.assign({},G.set||{},{nick:nv}); RK.at=0; rankRender(true); }catch(e){} }); sv.dataset.free="1"; sv.style.cssText="margin-top:6px"; box.append(sv); }
-  if(on) box.append(followShareBox());
   const rkAr=myArea(set);
   if(rkAr&&set.rkArea!==rkAr){ settingsPatch({rkArea:rkAr}).then(()=>{ G.set=Object.assign({},G.set||{},{rkArea:rkAr}); }).catch(()=>{}); }
   const co=set.indiv?"":(set.company||""), ch=mk("div","margin:10px 0 4px",null,"chips");
   [["all","全体"],["area","同じ地域"+(rkAr?"（"+arLabel(rkAr)+"）":"")],["co","同じ会社"+(co?"（"+co+"）":"")]].forEach(([k,l])=>{ const b=btn(l,"",()=>{ if(k==="co"&&!co){ toast("設定で会社を入れると選べます",false); return; } RK.scope=k; RK.at=0; rankRender(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(RK.scope===k)); ch.append(b); }); box.append(ch);
   const list=mk("div","margin-top:6px"); box.append(list);
+  if(on) box.append(followShareBox());   // 自分の見せ方・ひとことは、順位の下に置く
   const draw=r=>{ list.replaceChildren(); if(!r||!r.ok){ list.append(mk("div","font-size:16px","読み込めませんでした。電波のあるところで開き直してください","note")); return; }
     if(r.noArea){ list.append(mk("div","font-size:16px;line-height:1.5","設定で会社と営業所（個人タクシーは営業区域）を入れると、同じ区域の人だけで並べます","note")); list.append(followingBox()); return; }
     if(r.mine) list.append(mk("div","font-size:19px;font-weight:700;margin:4px 0 8px","あなたは "+r.total+"人中 "+r.mine.r+"位（営収/時 "+fmtYen(r.mine.perH)+"円）・フォローワー "+(r.mine.fc||0)+"人"));
@@ -2713,7 +2713,7 @@ function followingBox(){ const w=mk("div","margin-top:14px"); w.append(mk("div",
       (p.tips||[]).forEach(t=>c.append(mk("div","font-size:17px;line-height:1.6;margin-top:6px;padding:8px;border-radius:8px;background:rgba(46,139,255,.10)","💬 "+t.t+"　"+new Date(t.at).toLocaleDateString("ja-JP",{month:"numeric",day:"numeric"}))));
       if(!p.band&&!(p.pl&&p.pl.length)&&!(p.days&&p.days.length)&&!(p.tips&&p.tips.length)) c.append(mk("div","font-size:15px;margin-top:4px","この人は、いま順位と成績だけを見せています","note"));
       body.append(c); }); }
-    catch(e){ body.textContent="読み込めませんでした"; } })();
+    catch(e){ if(e&&e.code==="bad_op"){ w.remove(); return; } body.textContent="読み込めませんでした"; } })();
   return w; }
 /* ---------- 紹介（12/6 パールさん「乗員アプリに紹介機能を」） ---------- */
 // 紹介コードは人ごと（設定に入る＝引き継いだ端末でも同じ）。紹介した人に見えるのは「何人」「そのうち記録を始めた人数」だけ（名前は出さない）

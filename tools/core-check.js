@@ -172,7 +172,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await c.close(); }
   // 7) ランキングとフォロー
   console.log('7) ランキング（場所を出さない・フォロー・同じ地域は会社で決まる）');
-  { const docs = data().map(d => d.c === 'reports' && d.i === 'settings' ? { ...d, d: { company: '金沢第一交通', rankOn: true, nick: 'テスト' } } : d);
+  { const docs = data().map(d => d.c === 'reports' && d.i === 'settings' ? { ...d, d: { company: '金沢第一交通', office: '', rankOn: true, nick: 'テスト', cutoff: 15, rate: 0.55, ashi: 0, setupDone: 1 } } : d);
     const c = await ctx(b, () => docs); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(5000);
@@ -185,6 +185,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(RANKQ.some(q => q.scope === 'area' && q.ar === '石川金沢市'), '同じ地域で並べるとき、区域を保存先に送る');
     ok(/フォロー先/.test(t) && /西中島・新大阪駅/.test(t) && /雨の降りはじめ/.test(t), 'フォローした人の、見せていい分（場所・ひとこと）が出る');
     ok(/フォローした人に見せるもの/.test(t), '見せるものを本人が選べる');
+    if (process.env.SHOT) { await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').click()); await p.waitForTimeout(800); await p.evaluate(() => { document.getElementById('rankBox').open = true; document.getElementById('rankBox').scrollIntoView(); }); await p.waitForTimeout(600); const bb = await (await p.$('#rankBox')).boundingBox(); await p.setViewportSize({ width: 390, height: Math.ceil(bb.height) + 40 }); await p.evaluate(() => document.getElementById('rankBox').scrollIntoView()); await p.waitForTimeout(300); await (await p.$('#rankBox')).screenshot({ path: process.env.SHOT }); }
     const fb = await p.$('#rankIn button:has-text("フォローする")'); ok(!!fb, '他の人の行に「フォローする」がある');
     if (fb) { await fb.evaluate(e => e.click()); await p.waitForTimeout(800); ok(FOLLOWQ.some(q => q.fid === 'aaaaaaaaaaaa' && q.on === true), '「フォローする」で保存先にフォローが届く'); }
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
