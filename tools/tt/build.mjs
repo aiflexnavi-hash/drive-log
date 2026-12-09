@@ -41,6 +41,7 @@ log('stations ' + ST.size);
 const geoC = {};
 async function geo(name) { if (geoC[name] !== undefined) return geoC[name]; let a = [];
   try { const j = JSON.parse(await get('https://express.heartrails.com/api/json?method=getStations&name=' + encodeURIComponent(name))); a = ((j.response || {}).station || []).map((s) => ({ lat: +s.y, lng: +s.x, line: s.line || '' })); } catch (e) {}
+  if (!a.length && /ケ/.test(name)) { geoC[name] = undefined; const r = await geo(name.replace(/ケ/g, 'ヶ')); a = r; }
   return (geoC[name] = a); }
 const byLine = {}; for (const o of ST.values()) (byLine[o.line] = byLine[o.line] || []).push(o);
 const km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 91);
