@@ -1,26 +1,19 @@
-# 駅の時刻表（鉄道会社の公式ページ）を取ってきて、作業用の成果物（artifact）に置く。公開のリポジトリなので無料で動く。
-# .github/tt-urls.txt を変えて push すると動く。1ページずつ2秒あけて取る（相手のサーバーに負担をかけない）。
+# 駅の着の時刻表を、鉄道会社の公式の区間時刻表から作る（tt/stations.json）。公開のリポジトリなので無料で動く。
+# .github/tt-lines.json か tools/tt/ を変えて push すると動く（ダイヤ改正のときは手で動かす）。1ページずつ2秒あける。
 name: tt-fetch
 on:
   push:
-    paths: ['.github/tt-urls.txt', '.github/workflows/tt-fetch.yml', 'tools/tt/**']
+    paths: ['.github/tt-lines.json', '.github/workflows/tt-fetch.yml', 'tools/tt/**']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
-  fetch:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: node tools/tt/build.mjs
       - run: |
-          mkdir -p out
-          i=0
-          while read -r u; do
-            [ -z "$u" ] && continue; i=$((i+1))
-            curl -sSL -A "Mozilla/5.0 (compatible; minnavi-timetable/1.0)" --max-time 60 -o "out/p$i.html" -w "$i %{http_code} %{size_download} $u\n" "$u" | tee -a out/index.txt
-            sleep 2
-          done < .github/tt-urls.txt
-          if [ -f tools/tt/parse.mjs ]; then node tools/tt/parse.mjs out > out/result.json || true; fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tt
-          path: out
-          retention-days: 3
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tt/stations.json
+          git diff --cached --quiet || (git commit -m "駅の時刻表を作り直す（公式の区間時刻表から）" && git push)
