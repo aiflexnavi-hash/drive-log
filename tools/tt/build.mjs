@@ -33,7 +33,8 @@ const fmt = (ms) => { const g = {}; [...new Set(ms)].sort((a, b) => a - b).forEa
 const ST = new Map(); // key line|name
 for (const p of pages) {
   const L = lineKey(p.name);
-  p.wd.forEach((s, order) => { const k = L + '|' + norm(s.name); const o = ST.get(k) || { line: L, name: norm(s.name), wd: [], we: [], order, pid: p.id }; o.wd.push(...toMin(s.tt)); ST.set(k, o); });
+  const sq = [];
+  p.wd.forEach((s, order) => { const k = L + '|' + norm(s.name); const o = ST.get(k) || { line: L, name: norm(s.name), wd: [], we: [], order, pid: p.id, seqs: [] }; o.wd.push(...toMin(s.tt)); ST.set(k, o); sq.push(o); o.seqs.push(sq); });
   p.we.forEach((s) => { const k = L + '|' + norm(s.name); const o = ST.get(k); if (o) o.we.push(...toMin(s.tt)); });
 }
 log('stations ' + ST.size);
@@ -47,10 +48,15 @@ const byLine = {}; for (const o of ST.values()) (byLine[o.line] = byLine[o.line]
 const km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 91);
 for (const [L, list] of Object.entries(byLine)) {
   for (const o of list) { const c = (await geo(o.name)).filter((x) => /^JR/.test(x.line)); o.cands = c.length ? c : await geo(o.name); }
-  // 候補が1つの駅で路線の中心を出し、複数あるときは中心に近いほうを選ぶ（2回まわす）
-  for (let k = 0; k < 2; k++) { const fix = list.filter((o) => o.pos || (o.cands && o.cands.length === 1)).map((o) => o.pos || o.cands[0]);
-    const cen = fix.length ? { lat: fix.reduce((a, b) => a + b.lat, 0) / fix.length, lng: fix.reduce((a, b) => a + b.lng, 0) / fix.length } : null;
-    list.forEach((o) => { if (!o.cands || !o.cands.length) return; o.pos = cen ? o.cands.slice().sort((a, b) => km(a, cen) - km(b, cen))[0] : o.cands[0]; }); }
+  // 同じ名前の駅がほかにもあるとき（柏原＝大阪と兵庫など）：時刻表の並びで前後の駅（場所が1つに決まる駅）に近いほうを選ぶ。前後で決まらなければ路線の中心に近いほう
+  const one = (o) => o.pos || (o.cands && o.cands.length === 1 ? o.cands[0] : null);
+  for (let k = 0; k < 3; k++) for (const o of list) { if (!o.cands || o.cands.length < 2 || o.fixed) continue;
+    let best = null;
+    for (const sq of o.seqs) { const i = sq.indexOf(o); for (let d = 1; d <= 3 && !best; d++) { for (const nb of [sq[i - d], sq[i + d]]) { const q = nb && one(nb); if (q && (!nb.cands || nb.cands.length === 1 || nb.fixed)) { best = q; break; } } } if (best) break; }
+    if (best) { o.pos = o.cands.slice().sort((a, b) => km(a, best) - km(b, best))[0]; o.fixed = true; } }
+  const fix = list.filter((o) => o.fixed || (o.cands && o.cands.length === 1)).map((o) => o.pos || o.cands[0]);
+  const cen = fix.length ? { lat: fix.reduce((a, b) => a + b.lat, 0) / fix.length, lng: fix.reduce((a, b) => a + b.lng, 0) / fix.length } : null;
+  list.forEach((o) => { if (!o.cands || !o.cands.length) return; if (o.cands.length === 1) o.pos = o.cands[0]; else if (!o.fixed) o.pos = cen ? o.cands.slice().sort((a, b) => km(a, cen) - km(b, cen))[0] : o.cands[0]; });
 }
 // 4) 同じ駅（名前が同じで 1km 以内）は路線をまとめて1つにする（アプリは同じ名前の駅を1つとして扱う。乗り換え駅の着が全部出るように）
 const short = (L) => L.split(/[・(（]/)[0].trim();
@@ -73,5 +79,5 @@ fs.rmSync('tt/g', { recursive: true, force: true }); fs.mkdirSync('tt/g', { recu
 for (const [k, v] of Object.entries(cells)) fs.writeFileSync('tt/g/' + k + '.json', JSON.stringify({ day: DAY, stations: v }));
 fs.writeFileSync('tt/g/index.json', JSON.stringify({ day: DAY, at: new Date().toISOString(), cells: Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, v.length])) }));
 log('written ' + ok + ' / no position ' + nog + ' / cells ' + Object.keys(cells).length);
-for (const n of ['志紀', '八尾', '天王寺', '京都', '三ノ宮', '広島', '王寺', '奈良']) { merged.filter((o) => o.name === n).forEach((o) => log('check ' + n + ' [' + o.lines.join('・') + '] pos=' + o.pos.lat.toFixed(3) + ',' + o.pos.lng.toFixed(3) + ' wd=' + new Set(o.wd).size + ' we=' + new Set(o.we).size + ' last=' + fmt(o.wd).split('|').slice(-2).join('|'))); }
+for (const n of ['志紀', '柏原', '京都', '三ノ宮', '広島', '王寺', '奈良', '大久保']) { merged.filter((o) => o.name === n).forEach((o) => log('check ' + n + ' [' + o.lines.join('・') + '] pos=' + o.pos.lat.toFixed(3) + ',' + o.pos.lng.toFixed(3) + ' wd=' + new Set(o.wd).size + ' we=' + new Set(o.we).size + ' last=' + fmt(o.wd).split('|').slice(-2).join('|'))); }
 log('no-pos: ' + [...ST.values()].filter((o) => !o.pos).map((o) => o.name + '(' + o.line.slice(0, 8) + ')').join(' '));
