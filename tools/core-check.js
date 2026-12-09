@@ -33,7 +33,12 @@ function data() { const docs = []; let u = 1;
 const CROWD = { ok: true, people: 6, items: [{ lb: '新大阪駅', lat: 34.7335, lng: 135.5003, n: 9, avg: 2900, wait: 16, kd: '乗り場' }, { lb: '北区曽根崎', lat: 34.7005, lng: 135.5012, n: 4, avg: 1900 }] };
 // ランキングとフォロー（12-10 パールさん：ランキングは載る人が目立ってフォローワーを増やす所。場所は出さない。動き方を参考にするのはフォローで、見せるものは本人が選ぶ。営業区域は会社・営業所で決まり、選ばせない）
 const RANK = { ok: true, total: 3, top: [{ r: 1, nick: 'トップ', perH: 4200, inc: 600000, n: 12, band: '22〜1時', me: false, fid: 'aaaaaaaaaaaa', fc: 3, fol: false }, { r: 2, nick: 'テスト', perH: 3000, inc: 300000, n: 8, band: '19〜22時', me: true, fid: 'bbbbbbbbbbbb', fc: 1, fol: false }], mine: { r: 2, perH: 3000, fc: 1 }, joined: true, at: 1 };
-const FOLLOWS = { ok: true, list: [{ fid: 'cccccccccccc', nick: 'フォロー先', r: 5, total: 40, perH: 3500, n: 10, inc: 400000, fc: 7, band: '23〜2時', pl: ['西中島', '新大阪駅'], days: null, tips: [{ id: 'x1', at: 1765000000000, t: '雨の降りはじめは住宅街' }], ref: true }] };
+const FOLLOWS = { ok: true, list: [{ fid: 'cccccccccccc', nick: 'フォロー先', r: 5, total: 40, perH: 3500, n: 10, inc: 400000, fc: 7, band: '23〜2時', pl: ['西中島', '新大阪駅'], days: null, tips: [{ id: 'x1', at: 1765000000000, t: '雨の降りはじめは住宅街' }], ref: true,
+  live: [{ id: 'L1765000300000', at: 1765000300000, k: 'off', km: 1.2, kk: 'donmai', ku: 0, mine: false }, { id: 'L1765000000000', at: 1765000000000, k: 'on', km: null, kk: 'ganbaro', ku: 2, mine: true }],
+  long: { d: '2025-12-06', on: '1:10', from: '西中島', to: '京都市', km: 45, fare: null, ku: 1, mine: false } },
+  { fid: 'dddddddddddd', nick: '紹介でつながった人', fc: 1, band: '', pl: null, days: null, tips: [], ref: true, live: [], long: null }],
+  got: [{ nick: '応援する人', k: 'ganbaro', w: '頑張ろう', d: 'L1765000000000', at: 1765000100000 }] };
+const KUDOQ = [], LIVEQ = [];
 const RANKQ = [], FOLLOWQ = [], TIPQ = [];
 const fails = []; const SIGHTS = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
 async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo', geolocation: { latitude: 34.705, longitude: 135.50 }, permissions: ['geolocation'], ...(more || {}) });
@@ -51,6 +56,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     if (q.op === 'crowd') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(CROWD) });
     if (q.op === 'rank') { RANKQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(RANK) }); }
     if (q.op === 'follow') { FOLLOWQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, fc: 4 }) }); }
+    if (q.op === 'kudo') { KUDOQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, k: 'donmai' }) }); }
+    if (q.op === 'live') { LIVEQ.push(q); return rt.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); }
     if (q.op === 'follows') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(FOLLOWS) });
     if (q.op === 'tip') { if (q.text) TIPQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, list: [] }) }); }
     rt.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
@@ -188,6 +195,19 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(/フォロー先/.test(t) && /西中島・新大阪駅/.test(t) && /雨の降りはじめ/.test(t), 'フォローした人の、見せていい分（場所・ひとこと）が出る');
     ok(/フォローした人に見せるもの/.test(t), '見せるものを本人が選べる');
     ok(/紹介でつながりました/.test(t) && /フォローを外す/.test(t), '紹介でつながった人は自動でフォロー中になり、外せる');
+    ok(/実車になりました/.test(t) && /降車（約1.2km）/.test(t) && !/西中島[^ロ]{0,6}実車/.test(t), '仲間の実車・降車がその場で出る（場所なし・距離だけ）');
+    ok(/今日のロング（12\/06 1:10）　西中島 → 京都市 付近・約45km/.test(t), '今日のロングが町名・市まで出る');
+    ok(/どんまい/.test(t) && /✓ 頑張ろう 2/.test(t) && /すごい 1/.test(t), '応援は出来事で決まる（短い＝どんまい・実車＝頑張ろう・ロング＝すごい）、押したものは✓');
+    ok(/届いた応援[\s\S]*応援する人 さんから 頑張ろう/.test(t), '届いた応援が、押した人の名前つきで出る');
+    ok(/紹介でつながった人\s*ランキングには出ていません/.test(t) && !/undefined/.test(t), 'ランキングに出ていない紹介相手も出る（順位の欄なし）');
+    ok(/実車・降車（その場で。場所は出さず、距離だけ）/.test(t), '実車・降車を見せるかを本人が選べる');
+    { const kb = await p.$('#rankIn button:has-text("どんまい")'); if (kb) { await kb.evaluate(e => e.click()); await p.waitForTimeout(800); } ok(KUDOQ.some(q => q.fid === 'cccccccccccc' && q.d === 'L1765000300000'), '応援を押すと保存先に届く'); }
+    await p.evaluate(() => { localStorage.setItem('taxiOk', JSON.stringify({ how: 'test', at: 1 })); return liveSend('pickup'); }); await p.waitForTimeout(800);
+    ok(LIVEQ.some(q => q.k === 'on'), '乗車を押すと、フォローした人に「実車」が届く');
+    ok(await p.evaluate(() => { const t0 = Math.round(Date.now() / 1000) - 600; TR.buf = { shift: 'x', pts: [[t0, 34.700, 135.500], [t0 + 120, 34.709, 135.500], [t0 + 240, 34.718, 135.500]] }; S.pos = null; const km = liveKm({ at: (t0 - 10) * 1000, lat: 34.700, lng: 135.500 }); TR.buf = undefined; return km > 1.8 && km < 2.2; }), '降車の距離を走った道から出す（約2km）');
+    await p.evaluate(() => refEnter()); await p.waitForTimeout(300);
+    { const rt2 = await p.evaluate(() => document.getElementById('refInOv').innerText); ok(/紹介してくれた人と、自動でフォローし合います/.test(rt2) && /営収は、自分で「見せる」にしたときだけ/.test(rt2) && /紹介でつながった人とフォローし合う/.test(rt2), '紹介コードを入れる所に、見えるものと外すスイッチがある'); }
+    await p.evaluate(() => document.getElementById('refInOv').remove());
     if (process.env.SHOT) { await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').click()); await p.waitForTimeout(800); await p.evaluate(() => { document.getElementById('rankBox').open = true; document.getElementById('rankBox').scrollIntoView(); }); await p.waitForTimeout(600); const bb = await (await p.$('#rankBox')).boundingBox(); await p.setViewportSize({ width: 390, height: Math.ceil(bb.height) + 40 }); await p.evaluate(() => document.getElementById('rankBox').scrollIntoView()); await p.waitForTimeout(300); await (await p.$('#rankBox')).screenshot({ path: process.env.SHOT }); }
     const fb = await p.$('#rankIn button:has-text("フォローする")'); ok(!!fb, '他の人の行に「フォローする」がある');
     if (fb) { await fb.evaluate(e => e.click()); await p.waitForTimeout(800); ok(FOLLOWQ.some(q => q.fid === 'aaaaaaaaaaaa' && q.on === true), '「フォローする」で保存先にフォローが届く'); }

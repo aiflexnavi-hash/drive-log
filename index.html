@@ -402,6 +402,7 @@ async function record(type, extra={}){
     }
     await S.db.collection("events").add(doc);
     toast("✓ 記録しました："+(TYPE[type]||type)+(extra.src==="auto"?"（自動）":""));
+    if(type==="pickup"||type==="dropoff") liveSend(type);
     if(SIGHT.includes(type)) sightSend(doc); else if(type==="pickup"){ const st=[...S.events].reverse().find(e=>e.at<doc.at&&["dropoff","stand","wait","shift_start","rest_end"].includes(e.type)&&e.shift===doc.shift);   // 空車になってから乗せるまで（乗り場の枯渇の自動の見分け・統計に使う）
       sightSend({...doc,type:doc.kind==="手上げ"?"took_hail":doc.kind==="乗り場"?"took_rank":"took_ride",gap:st?Math.round((doc.at-st.at)/1000):null}); }   // 乗せた：手上げならその辺りの「手上げのお客様」の知らせを消す。どれでも、枯渇の報告が本当だったかの確かめ・統計に使う
     if(type==="shift_end" && S.shift){ if(extra.late){ const b=trackBuf(); if(b&&b.pts){ b.pts=b.pts.filter(x=>x[0]*1000<=doc.at+60000); try{ localStorage.setItem("trkbuf",JSON.stringify(b)); }catch(e){} } } trackSave(true); if(extra.late){ const sid=S.shift.id, lim=doc.at+60000; // 入庫のあとに記録された走行（家での移動など）を消す
@@ -664,7 +665,7 @@ function setupOpen(only){
             if(!r||!r.found){ msg.textContent="このコードは見つかりませんでした（入れたばかりのコードは、1時間ほどで使えるようになります）"; return; }
             st.refMsg="✓ 紹介コードを確かめました"+(r.co&&!st.indiv&&!st.co?"。会社名も入れました":""); if(r.co&&!st.indiv&&!st.co){ st.co=r.co; draw(); } else msg.textContent=st.refMsg; }catch(e){} });
         const paste=btn("貼り付け","ghost",async()=>{ try{ const t=await navigator.clipboard.readText(); const v=String(t||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,6); if(v){ inp.value=v.toUpperCase(); inp.dispatchEvent(new Event("input")); } else msg.textContent="コピーされたコードがありません"; }catch(e){ msg.textContent="貼り付けできませんでした。入力欄を長押しして「貼り付け」を選んでください"; } });
-        paste.dataset.free="1"; paste.style.cssText="min-height:48px;margin-top:6px"; bx.append(inp,paste,msg); }
+        paste.dataset.free="1"; paste.style.cssText="min-height:48px;margin-top:6px"; bx.append(inp,paste,msg,refFollowBox("in",()=>st.rf,on=>{ st.rf=on; })); }
       h("締め日");
       { const v=[10,15,20,25,31]; const c=chips(v,st.cut,x=>x===31?"末日":x+"日",x=>st.cut=x); other(c,"締め日（日）",st.cut,v,x=>st.cut=Math.min(31,x)); }
       if(!st.indiv){ h("歩合率","税抜の営収に掛ける率");
@@ -703,7 +704,7 @@ function setupOpen(only){
     const ok=btn("保存する","vacant",async()=>{
       if(!only&&(!st.cut||(!st.indiv&&!st.rate))){ err.textContent=st.indiv?"締め日を選んでください":"締め日と歩合率を選んでください"; return; }
       const patch={workDays:[...st.days].sort(), setupDone:true};
-      if(!only){ Object.assign(patch,{cutoff:st.cut,rate:st.indiv?null:st.rate/100,ashi:st.indiv?0:(st.ashi||0),monthTarget:st.mt||null,indiv:st.indiv,area:st.indiv?(st.area||null):null,company:st.indiv?null:(st.co||null),...(st.ref&&REF_RE.test(st.ref)&&!(G.set&&G.set.refBy)&&st.ref!==(G.set&&G.set.refCode)?{refBy:st.ref}:{}),office:st.indiv?null:(st.of||null),duty:st.indiv?null:(st.duty||null)}); N.rate=st.indiv?null:st.rate/100; N.cutoff=st.cut; N.ashi=st.indiv?0:(st.ashi||0); }
+      if(!only){ Object.assign(patch,{cutoff:st.cut,rate:st.indiv?null:st.rate/100,ashi:st.indiv?0:(st.ashi||0),monthTarget:st.mt||null,indiv:st.indiv,area:st.indiv?(st.area||null):null,company:st.indiv?null:(st.co||null),...(st.ref&&REF_RE.test(st.ref)&&!(G.set&&G.set.refBy)&&st.ref!==(G.set&&G.set.refCode)?{refBy:st.ref,...(st.rf===false?{refFollow:false}:{})}:{}),office:st.indiv?null:(st.of||null),duty:st.indiv?null:(st.duty||null)}); N.rate=st.indiv?null:st.rate/100; N.cutoff=st.cut; N.ashi=st.indiv?0:(st.ashi||0); }
       try{ await settingsPatch(patch); toast("✓ 保存しました"); ov.remove(); G.monthFor=null; render(); viewRefresh(); }catch(e){ err.textContent="保存できませんでした。電波のあるところでもう一度押してください"; } });
     ok.dataset.free="1"; ok.style.cssText="width:100%;margin-top:16px";
     bx.append(err,ok);
@@ -2678,11 +2679,11 @@ function myArea(set){ set=set||G.set||{}; if(set.indiv) return arNorm(set.area);
   const x=CO_JP.c[CO_IX[set.company]]; if(!x||x[4]==null) return "";
   const oi=(x[3]||[]).indexOf(set.office), ci=x[5]&&oi>=0?x[5][oi]:x[4], pref=CO_JP.p[x[2]]||"", city=CO_JP.y[ci]||"";
   return city?(KOTSU[pref+city]||pref+city):""; }
-const FS_ITEMS=[["band","よく乗せる時間帯"],["pl","よく乗せる所（駅名・町名など上位5つ。番地なし）"],["days","日ごとの営収と時間（直近10日）"]];
+const FS_ITEMS=[["live","実車・降車（その場で。場所は出さず、距離だけ）"],["band","よく乗せる時間帯"],["pl","よく乗せる所（駅名・町名など上位5つ。番地なし）"],["days","日ごとの営収と時間（直近10日）"]];
 // フォローした人に見せるもの（11/28 決定・12-10 確認）：時間帯と乗せた所（町名まで）は最初から見せ、外せる。日ごとの成績は本人が付けたときだけ
-function followShareBox(){ const set=G.set||{}, fs=Object.assign({band:true,pl:true,days:false},set.fShare||{});
+function followShareBox(){ const set=G.set||{}, fs=Object.assign({live:true,band:true,pl:true,days:false},set.fShare||{});
   const w=mk("div","margin:10px 0 4px;padding:10px;border:1px solid var(--line);border-radius:10px");
-  w.append(mk("div","font-size:17px;font-weight:700","フォローした人に見せるもの"),mk("div","font-size:14px;line-height:1.5;margin:2px 0 6px","ランキングには出ません。フォローした人だけが見られます。見せたくないものは外してください。","note"));
+  w.append(mk("div","font-size:17px;font-weight:700","フォローした人に見せるもの"),mk("div","font-size:14px;line-height:1.5;margin:2px 0 6px","ランキングには出ません。フォローした人（紹介でつながった人も）だけが見られます。見せたくないものは外してください。","note"));
   FS_ITEMS.forEach(([k,l])=>{ const lb=document.createElement("label"); lb.style.cssText="display:flex;gap:10px;align-items:center;min-height:44px;font-size:17px;cursor:pointer";
     const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=!!fs[k]; cb.style.cssText="width:24px;height:24px;flex:none";
     cb.addEventListener("change",async()=>{ const nf=Object.assign({},fs,{[k]:cb.checked}); try{ await settingsPatch({fShare:nf}); fs[k]=cb.checked; G.set=Object.assign({},G.set||{},{fShare:nf}); toast(cb.checked?"✓ 見せるようにしました（反映まで最大1時間）":"✓ 見せないようにしました（反映まで最大1時間）"); }catch(e){ cb.checked=!cb.checked; toast("保存できませんでした",false); } });
@@ -2715,23 +2716,50 @@ function followBtn(x){ const b=btn(x.fol?"フォロー中":"フォローする",
     try{ const api=await window.claude.use("follow"); if(!api) throw 0; const r=await api.set(x.fid,!x.fol); x.fol=!x.fol; x.fc=r.fc!=null?r.fc:x.fc; toast(x.fol?"✓ "+x.nick+" さんをフォローしました":"フォローを外しました"); RK.at=0; rankRender(true); }
     catch(e){ toast(e&&e.code==="too_many"?"フォローは50人までです":"できませんでした。電波のあるところでもう一度",false); b.disabled=false; } });
   b.dataset.free="1"; b.style.minHeight="44px"; return b; }
+// 仲間の動き（12-10 パールさん）：実車・降車をその場で。場所は出さない。応援は出来事ごとに1つ（ロング＝すごい・短い＝どんまい・ほか＝頑張ろう）
+const KUDO_W={sugoi:"すごい",donmai:"どんまい",ganbaro:"頑張ろう"};
+function hmd(t){ const d=new Date(t), n=new Date(); return (d.toDateString()===n.toDateString()?"":(d.getMonth()+1)+"/"+d.getDate()+" ")+d.getHours()+":"+p2(d.getMinutes()); }
+function kudoBtn(p,d,kk,ku,mine){ const w=KUDO_W[kk]||"頑張ろう", b=btn(mine?"✓ "+w+(ku?" "+ku:""):w+(ku?" "+ku:""),"ghost",async()=>{ b.disabled=true;
+    try{ const api=await window.claude.use("follow"); const r=await api.kudo(p.fid,d); b.textContent="✓ "+(KUDO_W[r.k]||w)+" "+(ku+(r.dup?0:1)); toast("✓ "+(p.nick||"相手")+" さんに「"+(KUDO_W[r.k]||w)+"」を届けました"); }
+    catch(e){ b.disabled=false; toast("届けられませんでした",false); } });
+  b.dataset.free="1"; b.disabled=!!mine; b.style.cssText="min-height:44px;margin-left:auto;flex:none"; return b; }
+function liveRow(p,e){ const row=mk("div","display:flex;gap:8px;align-items:center;margin-top:6px;font-size:17px");
+  row.append(mk("div","flex:1;line-height:1.5",hmd(e.at)+"　"+(e.k==="on"?"🚕 実車になりました":"降車"+(e.km!=null?"（約"+e.km+"km）":"")))); row.append(kudoBtn(p,e.id,e.kk,e.ku||0,e.mine)); return row; }
+function longRow(p){ const L=p.long, row=mk("div","display:flex;gap:8px;align-items:center;margin-top:6px;padding:8px;border-radius:8px;background:rgba(229,87,75,.10)");
+  const t=[L.from,L.to].filter(Boolean).join(" → ")+(L.to?" 付近":"");
+  row.append(mk("div","flex:1;font-size:17px;line-height:1.5","今日のロング（"+L.d.slice(5).replace("-","/")+(L.on?" "+L.on:"")+"）"+(t?"　"+t:"")+(L.km?"・約"+L.km+"km":"")+(L.fare?"・"+fmtYen(L.fare)+"円":"")));
+  row.append(kudoBtn(p,L.d,"sugoi",L.ku||0,L.mine)); return row; }
+// 自分の実車・降車を、フォローした人に知らせる（見せない設定なら送らない）。降車の距離はスマホに残っている走った道から
+function liveKm(on){ if(!on) return null; const b=trackBuf(), pts=((b&&b.pts)||[]).filter(x=>x[0]*1000>=on.at-30000); let km=0; const R=6371, rad=x=>x*Math.PI/180, hv=(a,b2)=>{ const dl=rad(b2[0]-a[0]), dg=rad(b2[1]-a[1]); const h=Math.sin(dl/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b2[0]))*Math.sin(dg/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+  for(let i=1;i<pts.length;i++){ const d=hv([pts[i-1][1],pts[i-1][2]],[pts[i][1],pts[i][2]]); if(d<=5) km+=d; }
+  if(on.lat!=null&&(!pts.length||pts[0][0]*1000-on.at>120000)) km+=hv([on.lat,on.lng],pts.length?[pts[0][1],pts[0][2]]:(S.pos?[S.pos.lat,S.pos.lng]:[on.lat,on.lng]))*1.25;
+  if(S.pos&&pts.length) { const l=pts[pts.length-1]; const d=hv([l[1],l[2]],[S.pos.lat,S.pos.lng]); if(d<=5) km+=d; }
+  return Math.round(km*10)/10; }
+async function liveSend(type){ try{ const fs=(G.set&&G.set.fShare)||{};
+    if(fs.live===false||!txOk()||!window.claude||!window.claude.use) return; const api=await window.claude.use("follow"); if(!api||!api.live) return;
+    if(type==="pickup") await api.live("on"); else { const on=[...S.events].reverse().find(e=>e.type==="pickup"); await api.live("off",liveKm(on)); } }catch(e){} }
 // フォローしている人：その人が見せていいと決めた分だけ
 function followingBox(){ const w=mk("div","margin-top:14px"); w.append(mk("div","font-size:18px;font-weight:700;margin-bottom:4px","フォローしている人"));
   const body=mk("div","font-size:16px","読み込み中…","note"); w.append(body);
   (async()=>{ try{ const api=await window.claude.use("follow"); if(!api){ body.textContent="保存先につないだときに使えます"; return; } const r=await api.list(); body.replaceChildren(); body.className="";
     if(!r.list||!r.list.length){ body.append(mk("div","font-size:16px;line-height:1.5","まだいません。上のランキングで「フォローする」を押すと、その人のひとことや、見せていいと決めた時間帯・場所がここに出ます。","note")); return; }
+    if(r.got&&r.got.length){ const g=mk("div","padding:10px;margin:6px 0;border-radius:10px;background:rgba(63,182,127,.12)"); g.append(mk("div","font-size:17px;font-weight:700","届いた応援"));
+      r.got.forEach(x=>g.append(mk("div","font-size:17px;line-height:1.6",x.nick+" さんから "+x.w+"　"+hmd(x.at)))); body.append(g); }
     r.list.forEach(p=>{ const c=mk("div","padding:10px;margin:6px 0;border:1px solid var(--line);border-radius:10px");
       if(p.hidden){ c.append(mk("div","font-size:17px",(p.nick||"この人")+" さんの記録は見られません","note")); body.append(c); return; }
       if(p.gone){ c.append(mk("div","font-size:17px",(p.nick||"この人")+" さんは、いまランキングに出ていません","note")); body.append(c); return; }
-      c.append(mk("div","font-size:18px;font-weight:700",p.nick+"　"+p.r+"位（"+p.total+"人中）　"+fmtYen(p.perH)+"円/時"));
-      c.append(mk("div","font-size:15px","フォローワー "+(p.fc||0)+"人・"+p.n+"乗務・30日で "+man(p.inc)+"円","note"));
+      if(p.r){ c.append(mk("div","font-size:18px;font-weight:700",p.nick+"　"+p.r+"位（"+p.total+"人中）　"+fmtYen(p.perH)+"円/時"));
+        c.append(mk("div","font-size:15px","フォローワー "+(p.fc||0)+"人・"+p.n+"乗務・30日で "+man(p.inc)+"円","note")); }
+      else { c.append(mk("div","font-size:18px;font-weight:700",p.nick||"紹介でつながった人")); c.append(mk("div","font-size:15px","ランキングには出ていません・フォローワー "+(p.fc||0)+"人","note")); }
       if(p.ref) c.append(mk("div","font-size:14px;margin-top:2px","紹介でつながりました（外せます）","note"));
+      (p.live||[]).forEach(e=>c.append(liveRow(p,e)));
+      if(p.long) c.append(longRow(p));
       if(p.band) c.append(mk("div","font-size:17px;margin-top:4px","よく乗せる時間　"+p.band));
       if(p.pl&&p.pl.length) c.append(mk("div","font-size:17px;margin-top:4px","よく乗せる所　"+p.pl.join("・")));
       if(p.days&&p.days.length){ c.append(mk("div","font-size:16px;margin-top:6px;font-weight:700","日ごとの成績")); p.days.forEach(d=>c.append(mk("div","font-size:16px",d.d.slice(5).replace("-","/")+"　"+man(d.inc)+"円・"+d.h+"時間"))); }
       (p.tips||[]).forEach(t=>c.append(mk("div","font-size:17px;line-height:1.6;margin-top:6px;padding:8px;border-radius:8px;background:rgba(46,139,255,.10)","💬 "+t.t+"　"+new Date(t.at).toLocaleDateString("ja-JP",{month:"numeric",day:"numeric"}))));
       const off=btn("フォローを外す","ghost",async()=>{ off.disabled=true; try{ const api=await window.claude.use("follow"); await api.set(p.fid,false); toast("フォローを外しました"); c.remove(); }catch(e){ off.disabled=false; toast("できませんでした",false); } }); off.dataset.free="1"; off.style.cssText="margin-top:8px;min-height:44px";
-      if(!p.band&&!(p.pl&&p.pl.length)&&!(p.days&&p.days.length)&&!(p.tips&&p.tips.length)) c.append(mk("div","font-size:15px;margin-top:4px","この人は、いま順位と成績だけを見せています","note"));
+      if(!p.band&&!(p.pl&&p.pl.length)&&!(p.days&&p.days.length)&&!(p.tips&&p.tips.length)&&!(p.live&&p.live.length)&&!p.long) c.append(mk("div","font-size:15px;margin-top:4px",p.r?"この人は、いま順位と成績だけを見せています":"まだ見せられる記録がありません","note"));
       c.append(off);
       body.append(c); }); }
     catch(e){ if(e&&e.code==="bad_op"){ w.remove(); return; } body.textContent="読み込めませんでした"; } })();
@@ -2752,6 +2780,13 @@ async function qrRead(file){
   for(const W of [1000,1600,700,2400,500]){ const k=Math.min(1,W/Math.max(bmp.width,bmp.height)); const c=document.createElement("canvas"); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
     const x=c.getContext("2d"); x.drawImage(bmp,0,0,c.width,c.height); const im=x.getImageData(0,0,c.width,c.height); const r=window.jsQR(im.data,c.width,c.height,{inversionAttempts:"attemptBoth"}); if(r&&r.data) return r.data; }
   return ""; }
+// 紹介でつながった2人は、自動でフォローし合う（12-10 パールさん）。入れる前に何が見えるかを出し、外すスイッチもその場に置く。外すと、紹介でつながった全員とのフォローし合いが止まる
+function refFollowBox(side,get,setv){ const w=mk("div","margin-top:10px;padding:10px;border-radius:10px;background:rgba(46,139,255,.10);text-align:left");
+  w.append(mk("div","font-size:16px;line-height:1.6",side==="in"?"紹介してくれた人と、自動でフォローし合います。おたがいに、実車・降車（場所なし・距離だけ）、よく乗せる時間帯、乗せた所（町名まで）、今日のロングが見えて、「頑張ろう」などの応援を押せます。営収は、自分で「見せる」にしたときだけ見えます。":"コードを入れた人とは、自動でフォローし合います。おたがいに、実車・降車（場所なし・距離だけ）、よく乗せる時間帯、乗せた所（町名まで）、今日のロングが見えます。営収は「見せる」にしたときだけです。"));
+  const lb=document.createElement("label"); lb.style.cssText="display:flex;gap:10px;align-items:center;min-height:44px;font-size:17px;cursor:pointer";
+  const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=get()!==false; cb.style.cssText="width:24px;height:24px;flex:none"; cb.addEventListener("change",()=>setv(cb.checked,cb));
+  lb.append(cb,document.createTextNode("紹介でつながった人とフォローし合う")); w.append(lb,mk("div","font-size:14px;line-height:1.5","あとからでも、ランキングの下の「フォローした人に見せるもの」で、見せるものを外したり、相手ごとにブロックしたりできます。","note")); return w; }
+async function refFollowSave(on,cb){ try{ await settingsPatch({refFollow:on}); G.set=Object.assign({},G.set||{},{refFollow:on}); toast(on?"✓ 紹介でつながった人とフォローし合います":"✓ 紹介でつながった人とのフォローし合いを止めました（反映まで最大1時間）"); }catch(e){ if(cb) cb.checked=!on; toast("保存できませんでした",false); } }
 function refEnter(){ const ov=mk("div","position:fixed;inset:0;z-index:4100;background:rgba(0,0,0,.55);display:flex;align-items:flex-end"); ov.id="refInOv";
   const pn=mk("div","background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:18px 18px 0 0;padding:16px;padding-bottom:calc(16px + var(--sab,0px));font-size:18px");
   const x=btn("✕","ghost",()=>ov.remove()); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px;float:right";
@@ -2774,7 +2809,7 @@ function refEnter(){ const ov=mk("div","position:fixed;inset:0;z-index:4100;back
     try{ const t=await qrRead(f); const m=/(?:from=)?r-([a-z0-9]{6})/i.exec(t||"")||/^\s*([A-Za-z0-9]{6})\s*$/.exec(t||"");
       if(!m){ msg.textContent=t?"紹介のQRではないようです":"QRが読めませんでした。光が映り込まないよう少し斜めから、QRを大きく撮ってください"; return; }
       inp.value=m[1].toUpperCase(); check(); }catch(e){ msg.textContent="QRが読めませんでした。6文字を手で入れてください"; } });
-  pn.append(x,mk("div","font-size:20px;font-weight:700;margin-top:6px","紹介コードを入れる"),mk("div","font-size:15px;line-height:1.5;margin-top:4px","紹介してくれた人のアプリに出ている6文字です。QRを撮っても入ります。入れられるのは一度だけです。","note"),inp,paste,qr,qf,msg,save);
+  pn.append(x,mk("div","font-size:20px;font-weight:700;margin-top:6px","紹介コードを入れる"),mk("div","font-size:15px;line-height:1.5;margin-top:4px","紹介してくれた人のアプリに出ている6文字です。QRを撮っても入ります。入れられるのは一度だけです。","note"),inp,paste,qr,qf,msg,refFollowBox("in",()=>G.set&&G.set.refFollow,(on,cb)=>refFollowSave(on,cb)),save);
   ov.append(pn); ov.addEventListener("click",e=>{ if(e.target===ov) ov.remove(); }); document.body.append(ov); setTimeout(()=>inp.focus(),100); }
 /* ---------- タクシー乗務員だけ（12/7 パールさん「みんなび統合するにあたってタクシー機能を使えるのはタクシー運転手限定に」「123のどれか一つでOK」） ----------
    みんなびの中で開いたときだけ。確かめるまで、タクシーの画面は確かめ方だけを出す。自分で「乗務員です」と押すだけの道は作らない。
@@ -2877,6 +2912,7 @@ async function refOpen(){ const c=await refMine(), url=refLink(c);
   bx.append(refQr(url,300));
   bx.append(mk("div","font-size:16px","紹介コード","note"), mk("div","font-size:34px;font-weight:700;letter-spacing:.18em;margin:2px 0 6px",c.toUpperCase()));
   bx.append(mk("div","font-size:15px;line-height:1.5;text-align:left","相手には、みんなびを入れて 👤マイページ →「仕事で使う：タクシー」→「③ 紹介コードを入れる」に、このコードを入れてもらってください。QRから入れた人は「貼り付け」を押すだけです。同じ会社なら、会社名もそのまま入ります（名前は出ません）。","note"));
+  bx.append(refFollowBox("out",()=>G.set&&G.set.refFollow,(on,cb)=>refFollowSave(on,cb)));
   const sh=btn("LINE などでリンクを送る","ghost",async()=>{ const t="みんなび（無料のナビアプリ）のタクシー機能です。過去の日報を撮るだけで「どこ行く？」「粘る？」に答えてくれます。入れたら 👤マイページ →「仕事で使う：タクシー」→「③ 紹介コードを入れる」に、紹介コード "+c.toUpperCase()+" を入れてください。";
     try{ if(navigator.share){ await navigator.share({title:"みんなびのタクシー機能",text:t,url}); return; } }catch(e){ return; }
     try{ await navigator.clipboard.writeText(t+"\n"+url); toast("✓ リンクをコピーしました"); }catch(e){ toast(url,true); } });
