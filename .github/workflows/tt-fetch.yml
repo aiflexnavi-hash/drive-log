@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - if: ${{ github.event.inputs.job == 'discover' || contains(github.event.head_commit.message, '[discover]') }}
         run: node tools/tt/discover.mjs
       - if: ${{ !(github.event.inputs.job == 'discover' || contains(github.event.head_commit.message, '[discover]')) }}
