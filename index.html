@@ -2725,11 +2725,14 @@ function followingBox(){ const w=mk("div","margin-top:14px"); w.append(mk("div",
       if(p.gone){ c.append(mk("div","font-size:17px",(p.nick||"この人")+" さんは、いまランキングに出ていません","note")); body.append(c); return; }
       c.append(mk("div","font-size:18px;font-weight:700",p.nick+"　"+p.r+"位（"+p.total+"人中）　"+fmtYen(p.perH)+"円/時"));
       c.append(mk("div","font-size:15px","フォローワー "+(p.fc||0)+"人・"+p.n+"乗務・30日で "+man(p.inc)+"円","note"));
+      if(p.ref) c.append(mk("div","font-size:14px;margin-top:2px","紹介でつながりました（外せます）","note"));
       if(p.band) c.append(mk("div","font-size:17px;margin-top:4px","よく乗せる時間　"+p.band));
       if(p.pl&&p.pl.length) c.append(mk("div","font-size:17px;margin-top:4px","よく乗せる所　"+p.pl.join("・")));
       if(p.days&&p.days.length){ c.append(mk("div","font-size:16px;margin-top:6px;font-weight:700","日ごとの成績")); p.days.forEach(d=>c.append(mk("div","font-size:16px",d.d.slice(5).replace("-","/")+"　"+man(d.inc)+"円・"+d.h+"時間"))); }
       (p.tips||[]).forEach(t=>c.append(mk("div","font-size:17px;line-height:1.6;margin-top:6px;padding:8px;border-radius:8px;background:rgba(46,139,255,.10)","💬 "+t.t+"　"+new Date(t.at).toLocaleDateString("ja-JP",{month:"numeric",day:"numeric"}))));
+      const off=btn("フォローを外す","ghost",async()=>{ off.disabled=true; try{ const api=await window.claude.use("follow"); await api.set(p.fid,false); toast("フォローを外しました"); c.remove(); }catch(e){ off.disabled=false; toast("できませんでした",false); } }); off.dataset.free="1"; off.style.cssText="margin-top:8px;min-height:44px";
       if(!p.band&&!(p.pl&&p.pl.length)&&!(p.days&&p.days.length)&&!(p.tips&&p.tips.length)) c.append(mk("div","font-size:15px;margin-top:4px","この人は、いま順位と成績だけを見せています","note"));
+      c.append(off);
       body.append(c); }); }
     catch(e){ if(e&&e.code==="bad_op"){ w.remove(); return; } body.textContent="読み込めませんでした"; } })();
   return w; }
