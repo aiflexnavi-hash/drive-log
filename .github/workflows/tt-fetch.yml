@@ -5,6 +5,10 @@ on:
   push:
     paths: ['.github/tt-lines.json', '.github/workflows/tt-fetch.yml', 'tools/tt/**']
   workflow_dispatch:
+    inputs:
+      job:
+        description: 'build（時刻表を作る）か discover（路線を洗い出す）'
+        default: build
 permissions:
   contents: write
 jobs:
@@ -12,7 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: node tools/tt/build.mjs
+      - if: ${{ github.event.inputs.job == 'discover' || contains(github.event.head_commit.message, '[discover]') }}
+        run: node tools/tt/discover.mjs
+      - if: ${{ !(github.event.inputs.job == 'discover' || contains(github.event.head_commit.message, '[discover]')) }}
+        run: node tools/tt/build.mjs
       - run: |
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add tt/stations.json
