@@ -3621,7 +3621,8 @@ async function termListOpen(){
       if(x.n) c.append(mk("div","font-size:16px;margin-top:4px;font-weight:700;color:var(--ok,#4caf50)","あなたの記録：終電のころ "+x.n+"回乗せた・平均 "+fmtYen(x.avg)+"円"));
       if(!done) c.append(goChips([x.r]));
       list.append(c); });
-    list.append(mk("div","font-size:14px;color:var(--muted);line-height:1.5;margin-top:6px","時刻は、みんなで集めた終電の表と、足した時刻表から（1〜2分ずれることがあります）。ダイヤ改正や年末年始は変わります。違っていたら、乗り場ルールで直せます。")); };
+    list.append(mk("div","font-size:14px;color:var(--muted);line-height:1.5;margin-top:6px","時刻は、みんなで集めた終電の表と、足した時刻表から（1〜2分ずれることがあります）。ダイヤ改正や年末年始は変わります。違っていたら、乗り場ルールで直せます。"));
+    if(window.OCR){ const ab=btn("🚃 途中の駅の着も出したい：駅の時刻表をスクショで足す","ghost wide",stnAddOpen); ab.dataset.free="1"; ab.style.cssText="width:100%;margin:8px 0;min-height:48px;font-size:16px"; list.append(ab); } };
   draw(); }
 // 「そこへ行く」：みんなびに行き先（名前＋地図の場所）を渡す。みんなびの共有の入口（share_text）を使う
 // 場所が分からない（日報の乗車地の名前だけ）ときは名前だけ渡す。みんなびが名前で候補を出す
@@ -3796,6 +3797,8 @@ async function answersRender(force,tgt){
     if(n.done) sec(s.bus?"最終バスは？":"終電は？",s.name+"：今日の"+(s.bus?"最終バス":"終電")+"は終わりました。タクシーの出番です","最後は "+minHm(n.last)+" 発（"+n.day+"ダイヤ）。"+s.line+"・"+s.src);
     else sec(s.bus?"近くのバス停の着は？":"近くの駅の着は？",s.name+"：次は "+hhmm(n.at)+" ごろ着（あと"+(n.mins>=60?Math.floor(n.mins/60)+"時間"+(n.mins%60)+"分":n.mins+"分")+"）"+(n.isLast?"・これが"+(s.bus?"最終バス":"終電"):""),(n.next2?"その次 "+hhmm(n.next2)+"ごろ・":"")+(s.bus?"最終 ":"終電 ")+minHm(n.last)+" 発（"+n.day+"）・約"+km.toFixed(1)+"km。"+s.line+"・"+s.src+"の発車時刻の約1分前を着としています。駅の600m以内に入ると、着く5分前に知らせます"); }); }
   if(pos){ const ns=stnNear(pos,2).slice(0,2); if(ns.length) box.append(goChips(ns.map(x=>x.s))); }
+  /* 乗り場で並んでいて、近く（800m）に時刻表のある駅がないとき：その場で足せる（12/9 パールさん「志紀の電車の着が出てこない」。入れてあるのは終電の終着駅の表だけ） */
+  { const st1=currentState(); if(pos&&window.OCR&&(st1==="stand"||st1==="wait")&&!stnNear(pos,0.8).length){ const b=btn("🚃 この近くの駅の着がまだ出ません。時刻表のスクショで足す","ghost wide",stnAddOpen); b.dataset.free="1"; b.style.cssText="width:100%;margin:6px 0;min-height:52px;font-size:16px;text-align:left"; box.append(b); } }
   if(pos){ termAll().map(r=>({r,km:kmBetween(pos.lat,pos.lng,r.lat,r.lng)})).filter(x=>x.km<=3).sort((a,b)=>a.km-b.km).slice(0,1).forEach(({r,km})=>{ const tt=termTime(r,Date.now());
     const when=tt?(tt.tbl?(tt.other?"今日の曜日の時刻はまだ確かめていません。"+tt.day+"なら、":"")+"ここ止まりの終電は "+minHm(tt.m)+" ごろ着（"+tt.line+"）。終電の表から":tt.own?"この駅止まりの最終は "+minHm(tt.m)+" ごろ着":"終電は "+minHm(tt.m)+" ごろ着")+"（"+tt.day+"ダイヤ）。その前後が狙い目":"この駅止まりの時刻はまだ入っていません（終電の表に入りしだい出ます）";
     sec("終着駅は？",r.name.replace(/駅$/,"")+"：終電で終着になる駅"+kmTxt(km),when+"。"+(r.text||"帰れなかった方が出やすい駅です")); box.append(goChips([r])); }); }
