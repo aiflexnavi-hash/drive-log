@@ -51,16 +51,24 @@ for (const [L, list] of Object.entries(byLine)) {
     const cen = fix.length ? { lat: fix.reduce((a, b) => a + b.lat, 0) / fix.length, lng: fix.reduce((a, b) => a + b.lng, 0) / fix.length } : null;
     list.forEach((o) => { if (!o.cands || !o.cands.length) return; o.pos = cen ? o.cands.slice().sort((a, b) => km(a, cen) - km(b, cen))[0] : o.cands[0]; }); }
 }
-// 4) 区画ごとに書く
-const cells = {}; let ok = 0, nog = 0;
+// 4) 同じ駅（名前が同じで 1km 以内）は路線をまとめて1つにする（アプリは同じ名前の駅を1つとして扱う。乗り換え駅の着が全部出るように）
+const short = (L) => L.split(/[・(（]/)[0].trim();
+const merged = [];
 for (const o of ST.values()) {
-  if (!o.pos || !o.wd.length) { nog++; continue; }
+  if (!o.pos || !o.wd.length) continue;
+  const m = merged.find((x) => x.name === o.name && km(x.pos, o.pos) < 1);
   const we = o.we.length ? o.we : o.wd;
+  if (m) { m.wd.push(...o.wd); m.we.push(...we); if (!m.lines.includes(short(o.line))) m.lines.push(short(o.line)); }
+  else merged.push({ name: o.name, pos: o.pos, wd: [...o.wd], we: [...we], lines: [short(o.line)] });
+}
+const cells = {}; let ok = 0; const nog = [...ST.values()].filter((o) => !o.pos || !o.wd.length).length;
+for (const o of merged) {
   const ck = Math.floor(o.pos.lat * 2) + '_' + Math.floor(o.pos.lng * 2);
-  (cells[ck] = cells[ck] || []).push({ name: o.name, line: o.line.slice(0, 40), lat: Math.round(o.pos.lat * 1e4) / 1e4, lng: Math.round(o.pos.lng * 1e4) / 1e4, src: 'JR西日本 公式時刻表（' + DAY + ' の週）', wd: fmt(o.wd), we: fmt(we) }); ok++;
+  (cells[ck] = cells[ck] || []).push({ name: o.name, line: o.lines.slice(0, 4).join('・').slice(0, 40), lat: Math.round(o.pos.lat * 1e4) / 1e4, lng: Math.round(o.pos.lng * 1e4) / 1e4, src: 'JR西日本 公式時刻表（' + DAY + ' の週）', wd: fmt(o.wd), we: fmt(o.we) }); ok++;
 }
 fs.rmSync('tt/g', { recursive: true, force: true }); fs.mkdirSync('tt/g', { recursive: true });
 for (const [k, v] of Object.entries(cells)) fs.writeFileSync('tt/g/' + k + '.json', JSON.stringify({ day: DAY, stations: v }));
 fs.writeFileSync('tt/g/index.json', JSON.stringify({ day: DAY, at: new Date().toISOString(), cells: Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, v.length])) }));
 log('written ' + ok + ' / no position ' + nog + ' / cells ' + Object.keys(cells).length);
-for (const n of ['志紀', '八尾', '天王寺', '京都', '三ノ宮', '広島']) { const x = [...ST.values()].filter((o) => o.name === n); x.forEach((o) => log('check ' + n + ' ' + o.line + ' pos=' + (o.pos ? o.pos.lat.toFixed(3) + ',' + o.pos.lng.toFixed(3) : '-') + ' wd=' + new Set(o.wd).size + ' last=' + fmt(o.wd).split('|').slice(-1)[0])); }
+for (const n of ['志紀', '八尾', '天王寺', '京都', '三ノ宮', '広島', '王寺', '奈良']) { merged.filter((o) => o.name === n).forEach((o) => log('check ' + n + ' [' + o.lines.join('・') + '] pos=' + o.pos.lat.toFixed(3) + ',' + o.pos.lng.toFixed(3) + ' wd=' + new Set(o.wd).size + ' we=' + new Set(o.we).size + ' last=' + fmt(o.wd).split('|').slice(-2).join('|'))); }
+log('no-pos: ' + [...ST.values()].filter((o) => !o.pos).map((o) => o.name + '(' + o.line.slice(0, 8) + ')').join(' '));
