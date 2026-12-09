@@ -59,9 +59,11 @@ for (const o of ST.values()) {
   if (!o.pos || !o.wd.length) continue;
   const m = merged.find((x) => x.name === o.name && km(x.pos, o.pos) < 1);
   const we = o.we.length ? o.we : o.wd;
-  if (m) { m.wd.push(...o.wd); m.we.push(...we); if (!m.lines.includes(short(o.line))) m.lines.push(short(o.line)); }
-  else merged.push({ name: o.name, pos: o.pos, wd: [...o.wd], we: [...we], lines: [short(o.line)] });
+  const L = short(o.line), n = new Set(o.wd).size;
+  if (m) { m.wd.push(...o.wd); m.we.push(...we); m.cnt[L] = Math.max(m.cnt[L] || 0, n); }
+  else merged.push({ name: o.name, pos: o.pos, wd: [...o.wd], we: [...we], cnt: { [L]: n } });
 }
+merged.forEach((o) => { o.lines = Object.entries(o.cnt).sort((a, b) => b[1] - a[1]).map((x) => x[0]); }); // 本数の多い路線から
 const cells = {}; let ok = 0; const nog = [...ST.values()].filter((o) => !o.pos || !o.wd.length).length;
 for (const o of merged) {
   const ck = Math.floor(o.pos.lat * 2) + '_' + Math.floor(o.pos.lng * 2);
