@@ -388,6 +388,10 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       const dh=document.createElement("div"); dh.textContent="データとプライバシー"; dh.style.cssText="font-size:18px;padding:14px 2px 2px";
       const PG=document.createElement("div"); PG.style.cssText="border-bottom:1px solid var(--line);padding-bottom:8px";   // 引き継ぎ・バックアップ
       B2.append(dh,PG);
+      // 記録の番号（2台で同じなら、記録もそろう）。12/10 パールさん「iPhone で取り込んだのに、こっちでは統合できてない」：2台の番号を見比べられるように
+      const DV=document.createElement("div"); DV.style.cssText="font-size:15px;color:var(--muted);padding:10px 2px;border-bottom:1px solid var(--line);line-height:1.5";
+      const dvDraw=()=>{ const t=lastOk?new Date(lastOk):null; DV.textContent="記録の番号："+String(DEV||"なし").slice(-6).toUpperCase()+"　（ほかのスマホでも同じ番号なら、記録は1分ほどで両方に出ます）"+(t?"　最後に受け取った時刻 "+t.getHours()+":"+String(t.getMinutes()).padStart(2,"0"):"　まだ受け取れていません"); };
+      dvDraw(); setInterval(()=>{ if(!ov.hidden) dvDraw(); },5000); B2.append(DV);
       if(typeof window.fbOpen==="function"&&!MN_HOST) B2.append(row("おかしい所・ご意見","気づいたことを送る",()=>window.fbOpen("マイページ")));
       const LEGAL=document.createElement("div"); LEGAL.style.cssText="margin-top:16px";
       const tag=document.createElement("div"); tag.textContent="テスト版・特許出願中"; tag.style.cssText="display:inline-block;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted)";
