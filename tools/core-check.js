@@ -183,6 +183,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(!(await p.$('#rankIn input[placeholder*="区域"]')), '営業区域を選ばせない');
     ok(/同じ地域（金沢市）/.test(t), '同じ地域は会社・営業所の住所から決まる（金沢第一交通 → 金沢市）');
     ok(RANKQ.some(q => q.scope === 'area' && q.ar === '石川金沢市'), '同じ地域で並べるとき、区域を保存先に送る');
+    ok(await p.evaluate(() => myArea({ company: '日本城タクシー' }) === '大阪市域' && myArea({ indiv: true, area: '大阪市域交通圏' }) === '大阪市域'), '交通圏の表：大阪市の会社と、個人タクシーの「大阪市域交通圏」が同じ地域になる');
+    ok(/フォローワー（ブロックする）/.test(t), 'フォローワーを相手ごとにブロックできる');
     ok(/フォロー先/.test(t) && /西中島・新大阪駅/.test(t) && /雨の降りはじめ/.test(t), 'フォローした人の、見せていい分（場所・ひとこと）が出る');
     ok(/フォローした人に見せるもの/.test(t), '見せるものを本人が選べる');
     if (process.env.SHOT) { await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').click()); await p.waitForTimeout(800); await p.evaluate(() => { document.getElementById('rankBox').open = true; document.getElementById('rankBox').scrollIntoView(); }); await p.waitForTimeout(600); const bb = await (await p.$('#rankBox')).boundingBox(); await p.setViewportSize({ width: 390, height: Math.ceil(bb.height) + 40 }); await p.evaluate(() => document.getElementById('rankBox').scrollIntoView()); await p.waitForTimeout(300); await (await p.$('#rankBox')).screenshot({ path: process.env.SHOT }); }

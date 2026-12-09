@@ -246,7 +246,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     if(name==="rules") return API?{ list:async()=>{ const j=await call({op:"rules"},20000); return j.rules||[]; }, put:async rule=>{ const j=await call({op:"rule_put",rule},20000); if(!j.ok) throw new Error(j.error||"ng"); return j; } }:null;
     if(name==="crowd") return API?{ get:async q=>call({op:"crowd",...q},25000) }:null;
     if(name==="rank") return API?{ get:async q=>call(Object.assign({op:"rank"},q||{}),25000) }:null;
-    if(name==="follow") return API?{ set:async(fid,on)=>call({op:"follow",fid,on:!!on},25000), list:async()=>call({op:"follows"},25000), tips:async()=>call({op:"tip"},25000), tipPut:async text=>call({op:"tip",text},25000), tipDel:async id=>call({op:"tip",del:id},25000) }:null;
+    if(name==="follow") return API?{ set:async(fid,on)=>call({op:"follow",fid,on:!!on},25000), list:async()=>call({op:"follows"},25000), tips:async()=>call({op:"tip"},25000), tipPut:async text=>call({op:"tip",text},25000), tipDel:async id=>call({op:"tip",del:id},25000), fans:async()=>call({op:"followers"},25000), block:async(fid,on)=>call({op:"fblock",fid,on:!!on},25000) }:null;
     if(name==="ref") return API?{ get:async q=>{ const j=await call(Object.assign({op:"ref"},q||{}),20000); return j; } }:null;
     // タクシー乗務員かどうかの確かめ（12/7）。乗務員証の写真は縮めて送り、運営が見て決めたら消える
     if(name==="taxi") return API?{ get:async q=>call(Object.assign({op:"taxi_ok"},q||{}),25000),

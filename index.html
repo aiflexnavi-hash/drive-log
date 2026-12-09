@@ -2666,7 +2666,12 @@ async function rankRender(fresh){ const box=$("rankIn"); if(!box) return; box.re
 // 営業区域（ランキングの「同じ営業区域」用。個人タクシーは設定の区域をそのまま使う）。「〇〇交通圏」の「交通圏」は省いて比べる
 const arNorm=a=>String(a||"").normalize("NFKC").replace(/\s+/g,"").replace(/(営業区域|交通圏)$/,"").slice(0,30);
 // 営業区域は選ばせない（12-10 パールさん：最初の設定の会社・営業所で決まる設計）。営業所の住所の市区町村 → 交通圏の表（KOTSU、各運輸局の公式資料から）→ なければ同じ市区町村どうし
-const KOTSU={};
+const KOTSU=(()=>{ const t={}, put=(ar,pref,cs)=>cs.forEach(c=>t[pref+c]=ar);
+  // 近畿運輸局「準特定地域・営業区域」（2025-10-01 現在）で確かめた分。ほかの地域は運輸局の資料から順に足す。堺市は旧美原町を除くが、住所の区までは見ないので堺市は大阪市域に入れる
+  put("大阪市域","大阪",["大阪市","豊中市","吹田市","守口市","門真市","東大阪市","八尾市","堺市"]);
+  put("北摂","大阪",["池田市","箕面市","茨木市","高槻市","摂津市","島本町"]);
+  put("河北","大阪",["枚方市","寝屋川市","交野市","四條畷市","大東市"]);
+  return t; })();
 const arLabel=a=>{ const p=CO_JP.p.find(p=>a.startsWith(p)&&/[市区町村]$/.test(a.slice(p.length))&&a.length>p.length+1); return p?a.slice(p.length):a; };
 const CO_IX=Object.fromEntries(CO_JP.c.map((x,i)=>[x[0],i]));
 function myArea(set){ set=set||G.set||{}; if(set.indiv) return arNorm(set.area);
@@ -2693,6 +2698,18 @@ function followShareBox(){ const set=G.set||{}, fs=Object.assign({band:true,pl:f
     try{ const api=await window.claude.use("follow"); if(!api) throw 0; await api.tipPut(t); ta.value=""; toast("✓ フォローした人に届けました"); loadMine(); }
     catch(e){ toast(e&&e.code==="too_soon"?"ひとことは1時間に1回までです":"届けられませんでした",false); } send.disabled=false; });
   send.dataset.free="1"; send.style.cssText="margin-top:6px;min-height:48px"; w.append(ta,send,mineL); loadMine();
+  // フォローワーと、相手ごとのブロック（11/28 パールさん決定）。ブロックした人には、見せるものもひとことも出ない
+  const fd=document.createElement("details"); fd.style.marginTop="10px"; const fs2=document.createElement("summary"); fs2.textContent="フォローワー（ブロックする）"; fs2.style.cssText="font-size:17px;min-height:44px;display:flex;align-items:center;cursor:pointer"; fd.append(fs2);
+  const fl=mk("div","font-size:16px","開くと読み込みます","note"); fd.append(fl); let fLoaded=false;
+  fd.addEventListener("toggle",async()=>{ if(!fd.open||fLoaded) return; fLoaded=true; fl.textContent="読み込み中…";
+    try{ const api=await window.claude.use("follow"); const r=await api.fans(); fl.replaceChildren(); fl.className="";
+      if(!r.list||!r.list.length){ fl.append(mk("div","font-size:16px","まだいません","note")); return; }
+      r.list.forEach(f=>{ const row=mk("div","display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)");
+        row.append(mk("div","flex:1;font-size:17px",(f.nick||"ランキングに出ていない人")+(f.blocked?"（ブロック中）":"")));
+        const b=btn(f.blocked?"ブロックをやめる":"ブロック","ghost",async()=>{ try{ await api.block(f.fid,!f.blocked); f.blocked=!f.blocked; toast(f.blocked?"✓ ブロックしました。この人には何も見えません":"✓ ブロックをやめました"); fLoaded=false; fd.dispatchEvent(new Event("toggle")); }catch(e){ toast("できませんでした",false); } });
+        b.dataset.free="1"; b.style.minHeight="44px"; row.append(b); fl.append(row); }); }
+    catch(e){ fl.textContent="読み込めませんでした"; } });
+  w.append(fd);
   return w; }
 function followBtn(x){ const b=btn(x.fol?"フォロー中":"フォローする",x.fol?"ghost":"vacant",async()=>{ b.disabled=true;
     try{ const api=await window.claude.use("follow"); if(!api) throw 0; const r=await api.set(x.fid,!x.fol); x.fol=!x.fol; x.fc=r.fc!=null?r.fc:x.fc; toast(x.fol?"✓ "+x.nick+" さんをフォローしました":"フォローを外しました"); RK.at=0; rankRender(true); }
@@ -2704,6 +2721,7 @@ function followingBox(){ const w=mk("div","margin-top:14px"); w.append(mk("div",
   (async()=>{ try{ const api=await window.claude.use("follow"); if(!api){ body.textContent="保存先につないだときに使えます"; return; } const r=await api.list(); body.replaceChildren(); body.className="";
     if(!r.list||!r.list.length){ body.append(mk("div","font-size:16px;line-height:1.5","まだいません。上のランキングで「フォローする」を押すと、その人のひとことや、見せていいと決めた時間帯・場所がここに出ます。","note")); return; }
     r.list.forEach(p=>{ const c=mk("div","padding:10px;margin:6px 0;border:1px solid var(--line);border-radius:10px");
+      if(p.hidden){ c.append(mk("div","font-size:17px",(p.nick||"この人")+" さんの記録は見られません","note")); body.append(c); return; }
       if(p.gone){ c.append(mk("div","font-size:17px",(p.nick||"この人")+" さんは、いまランキングに出ていません","note")); body.append(c); return; }
       c.append(mk("div","font-size:18px;font-weight:700",p.nick+"　"+p.r+"位（"+p.total+"人中）　"+fmtYen(p.perH)+"円/時"));
       c.append(mk("div","font-size:15px","フォローワー "+(p.fc||0)+"人・"+p.n+"乗務・30日で "+man(p.inc)+"円","note"));
