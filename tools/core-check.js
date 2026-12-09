@@ -31,6 +31,10 @@ function data() { const docs = []; let u = 1;
   docs.push({ c: 'reports', i: 'settings', u: u++, d: { company: 'テスト交通' } });
   return docs; }
 const CROWD = { ok: true, people: 6, items: [{ lb: '新大阪駅', lat: 34.7335, lng: 135.5003, n: 9, avg: 2900, wait: 16, kd: '乗り場' }, { lb: '北区曽根崎', lat: 34.7005, lng: 135.5012, n: 4, avg: 1900 }] };
+// ランキングとフォロー（12-10 パールさん：ランキングは載る人が目立ってフォローワーを増やす所。場所は出さない。動き方を参考にするのはフォローで、見せるものは本人が選ぶ。営業区域は会社・営業所で決まり、選ばせない）
+const RANK = { ok: true, total: 3, top: [{ r: 1, nick: 'トップ', perH: 4200, inc: 600000, n: 12, band: '22〜1時', me: false, fid: 'aaaaaaaaaaaa', fc: 3, fol: false }, { r: 2, nick: 'テスト', perH: 3000, inc: 300000, n: 8, band: '19〜22時', me: true, fid: 'bbbbbbbbbbbb', fc: 1, fol: false }], mine: { r: 2, perH: 3000, fc: 1 }, joined: true, at: 1 };
+const FOLLOWS = { ok: true, list: [{ fid: 'cccccccccccc', nick: 'フォロー先', r: 5, total: 40, perH: 3500, n: 10, inc: 400000, fc: 7, band: '23〜2時', pl: ['西中島', '新大阪駅'], days: null, tips: [{ id: 'x1', at: 1765000000000, t: '雨の降りはじめは住宅街' }] }] };
+const RANKQ = [], FOLLOWQ = [], TIPQ = [];
 const fails = []; const SIGHTS = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
 async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo', geolocation: { latitude: 34.705, longitude: 135.50 }, permissions: ['geolocation'], ...(more || {}) });
   await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url());
@@ -45,6 +49,10 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   await c.route('https://script.google.com/**', rt => { let q = {}; try { q = JSON.parse(rt.request().postData() || '{}'); } catch (e) {}
     if (q.op === 'pull') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, v: 2, ocr: true, docs: docsFor(q.dev) }) });
     if (q.op === 'crowd') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(CROWD) });
+    if (q.op === 'rank') { RANKQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(RANK) }); }
+    if (q.op === 'follow') { FOLLOWQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, fc: 4 }) }); }
+    if (q.op === 'follows') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(FOLLOWS) });
+    if (q.op === 'tip') { if (q.text) TIPQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, list: [] }) }); }
     rt.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   return c; }
 (async () => { const b = await chromium.launch();
@@ -160,6 +168,25 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     const st = await p.evaluate(() => ({ dev: JSON.parse(localStorage.getItem('dev')), prev: JSON.parse(localStorage.getItem('devPrev') || 'null'), left: localStorage.getItem('mnTaxiMove'), ev: Object.keys(JSON.parse(localStorage.getItem('docs2') || '{}')).filter(k => /^events\//.test(k)).length }));
     ok(st.dev === OLD && st.prev === 'zz99yy88xx77ww66' && st.left === null, 'タクシーの記録の番号が、送った側の番号になる（前の番号は残してまとめる）');
     ok(st.ev >= 30, '送った側の押した記録が見える（' + st.ev + '件）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
+  // 7) ランキングとフォロー
+  console.log('7) ランキング（場所を出さない・フォロー・同じ地域は会社で決まる）');
+  { const docs = data().map(d => d.c === 'reports' && d.i === 'settings' ? { ...d, d: { company: '金沢第一交通', rankOn: true, nick: 'テスト' } } : d);
+    const c = await ctx(b, () => docs); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(5000);
+    await p.evaluate(() => { const d = document.getElementById('rankBox'); if (d) d.open = true; RK.scope = 'area'; rankRender(true); }); await p.waitForTimeout(2500);
+    const t = await p.evaluate(() => document.getElementById('rankIn').innerText);
+    ok(!/よく乗せる所 /.test(t.split('フォローしている人')[0]), 'ランキングに乗せた場所を出さない');
+    ok(/フォローワー 3人/.test(t) && /フォローワー 1人/.test(t), 'ランキングにフォローワーの数が出る（自分の分も）');
+    ok(!(await p.$('#rankIn input[placeholder*="区域"]')), '営業区域を選ばせない');
+    ok(/同じ地域（金沢市）/.test(t), '同じ地域は会社・営業所の住所から決まる（金沢第一交通 → 金沢市）');
+    ok(RANKQ.some(q => q.scope === 'area' && q.ar === '石川金沢市'), '同じ地域で並べるとき、区域を保存先に送る');
+    ok(/フォロー先/.test(t) && /西中島・新大阪駅/.test(t) && /雨の降りはじめ/.test(t), 'フォローした人の、見せていい分（場所・ひとこと）が出る');
+    ok(/フォローした人に見せるもの/.test(t), '見せるものを本人が選べる');
+    const fb = await p.$('#rankIn button:has-text("フォローする")'); ok(!!fb, '他の人の行に「フォローする」がある');
+    if (fb) { await fb.evaluate(e => e.click()); await p.waitForTimeout(800); ok(FOLLOWQ.some(q => q.fid === 'aaaaaaaaaaaa' && q.on === true), '「フォローする」で保存先にフォローが届く'); }
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();
