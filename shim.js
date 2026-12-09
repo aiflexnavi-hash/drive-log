@@ -15,6 +15,8 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   // みんなびへの一本化（12/7）：前のドライバーアプリの「みんなびへ移る」→ minnavi://taxi?m=… → ここに #move=… で来る。
   // 記録の番号（dev）と、合言葉のリンクで使っていた人はその設定を引き継ぐ。この端末に別の記録があれば、そちらにもまとめて送る
   let MOVED=false;
+  /* みんなびの「別のスマホを足す」で同じIDにしたとき、タクシーの記録の番号もここで受け取る（12/9 パールさん「みんなびIDを統一したら？」） */
+  { let mm=null; try{ mm=localStorage.getItem("mnTaxiMove"); localStorage.removeItem("mnTaxiMove"); }catch(e){} if(mm&&!h.get("move")) h.set("move",mm); }
   if(h.get("move")){ try{ const m=JSON.parse(decodeURIComponent(escape(atob(h.get("move").replace(/-/g,"+").replace(/_/g,"/")))));
       if(m&&m.cfg&&m.cfg.u&&m.cfg.k) LS.set("cfg",{u:String(m.cfg.u),k:String(m.cfg.k)});
       if(m&&/^[a-z0-9]{8,32}$/.test(m.dev||"")){ const cur=LS.get("dev",null); if(cur&&cur!==m.dev){ LS.set("devPrev",cur); MOVED=true; } LS.set("dev",m.dev); }

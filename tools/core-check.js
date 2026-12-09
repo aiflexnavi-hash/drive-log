@@ -151,5 +151,16 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await p.evaluate(() => fbOpen('ホーム', null)); await p.waitForTimeout(300); await swipe(8, 400, 200, 405); ok(await p.$('#fbOv') === null, '左の端から右へスワイプしても閉じる');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
+  // 6) みんなびの「別のスマホを足す」で同じIDにしたとき、タクシーの記録の番号もそろう（12/9 パールさん「みんなびIDを統一したら？」）
+  console.log('6) みんなびIDをそろえるとタクシーの記録もそろう');
+  { const c = await ctx(b, dev => dev === OLD ? data() : []); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript((old) => { if (sessionStorage.getItem('t6')) return; sessionStorage.setItem('t6', '1'); localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify('zz99yy88xx77ww66'));
+      localStorage.setItem('docs2', JSON.stringify({ 'events/here1': { c: 'events', i: 'here1', u: 1, d: { type: 'pickup', at: 1765000000000 } } })); localStorage.setItem('mnTaxiMove', btoa(JSON.stringify({ dev: old })).replace(/=+$/, '')); }, OLD);
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(6000);
+    const st = await p.evaluate(() => ({ dev: JSON.parse(localStorage.getItem('dev')), prev: JSON.parse(localStorage.getItem('devPrev') || 'null'), left: localStorage.getItem('mnTaxiMove'), ev: Object.keys(JSON.parse(localStorage.getItem('docs2') || '{}')).filter(k => /^events\//.test(k)).length }));
+    ok(st.dev === OLD && st.prev === 'zz99yy88xx77ww66' && st.left === null, 'タクシーの記録の番号が、送った側の番号になる（前の番号は残してまとめる）');
+    ok(st.ev >= 30, '送った側の押した記録が見える（' + st.ev + '件）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
   await b.close();
   console.log(fails.length ? '\n✗ ' + fails.length + '件 だめ' : '\n✓ 全部よし'); process.exit(fails.length ? 1 : 0); })();
