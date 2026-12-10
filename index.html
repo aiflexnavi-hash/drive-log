@@ -1942,7 +1942,12 @@ function nipRides(L,fareX){ const PL=/[一-龠ぁ-んァ-ヶ]{2,}/, TMg=/(\d{2})
   // 合計金額には配車アプリの手配料（お客様負担・営収に入らない）が入っている：GO 200円、Uber 100円（パールさん 11/26）
   return rows.map(r=>{ const o={on:r.on,off:r.off,from:r.from,to:r.to,fare:r.fare,pay:""}; if(r.app){ o.app=r.app; } if(r.disc) o.disc=1; if(r.y!=null){ Object.defineProperty(o,"_y",{value:r.y}); Object.defineProperty(o,"_h",{value:r.h||30}); if(r.fx!=null) Object.defineProperty(o,"_fx",{value:r.fx}); } return o; }); }
 // 日報の写真の、その乗車の行だけを切り出す（読み取りと同じ縮め方。写真は保存しない）
-async function nipStrip(o,x){ const fs=o._files; if(!fs||!fs.length||x._y==null) return null; const f=fs[0];
+// 行の場所が分からない乗車（AIが行の番号を返さなかった時など）は、読めた文字から金額の行を上から順に探して当てる（12/11 パールさん「画像でないみたい」）
+function nipRideY(o){ if(o._ry) return; Object.defineProperty(o,"_ry",{value:1}); const L=(o._L||[]).filter(l=>(l.pg||0)===0&&l.h>0).slice().sort((a,b)=>a.y-b.y); if(!L.length) return;
+  let last=-1; (o.rides||[]).forEach(x=>{ if(x._y!=null){ last=x._y; return; } if(!(x.fare>0)) return; const re=new RegExp("(^|[^0-9,])"+String(x.fare).replace(/\B(?=(\d{3})+$)/g,",?")+"(?![0-9])");
+    const l=L.find(l=>l.y+l.h/2>last&&re.test(String(l.text!=null?l.text:l.t||"").replace(/[，、]/g,",").replace(/\s/g,""))); if(!l) return;
+    Object.defineProperty(x,"_y",{value:l.y+l.h/2,configurable:true}); Object.defineProperty(x,"_h",{value:l.h*1.6,configurable:true}); Object.defineProperty(x,"_fx",{value:l.x+l.w/2,configurable:true}); last=x._y; }); }
+async function nipStrip(o,x){ if(x._y==null) nipRideY(o); const fs=o._files; if(!fs||!fs.length||x._y==null) return null; const f=fs[0];
   let src=o._bm; if(!src){ try{ src=await createImageBitmap(f,{imageOrientation:"from-image"}); }catch(e){ try{ src=await new Promise((ok,ng)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=ng; im.src=URL.createObjectURL(f); }); }catch(e2){ return null; } } Object.defineProperty(o,"_bm",{value:src,configurable:true}); }
   const W=src.width||src.naturalWidth, H=src.height||src.naturalHeight; if(!W||!H) return null; const k=Math.min(1,2200/Math.max(W,H)), h=Math.max(24,x._h||30);
   const y0=Math.max(0,x._y-h*0.9), y1=Math.min(H*k,x._y+h*0.9); if(y1-y0<10) return null;
@@ -2001,6 +2006,8 @@ function nippoParse(rs){ const L=nipLines(rs), all=L.map(l=>l.t).join("\n"), o={
   o.disc=nipFind(L,/(障\s*害\s*者?|身\s*障|障)\s*割\s*引?(\s*(額|金額|計))?/,t=>{ const v=nipNum(nipYenFix(t)); return v!=null&&v>=10&&v<200000?Math.round(v):null; },/回\s*数|件\s*数|[市区町村]|\d{1,2}\s*[:：]\s*\d{2}/);
   o.discN=nipFind(L,/(障\s*害\s*者?|身\s*障|障)\s*割\s*引?\s*(回\s*数|件\s*数|回)/,t=>{ const v=nipNum(t); return v!=null&&v>=1&&v<=99&&Number.isInteger(v)?v:null; },/[市区町村]|\d{1,2}\s*[:：]\s*\d{2}/);
   if(o.discN==null){ const n=(o.rides||[]).filter(x=>x.disc).length; if(n) o.discN=n; }
+  // 障害者割引は運賃の1割なので、割引の合計は営収の約1/9まで。それより大きいのは別の数字を読んだもの（12/11 パールさん「障害者割おかしい」営収33,810円に7,242円）→ 入れずに知らせる
+  if(o.disc!=null&&o.total>0&&o.disc>o.total*0.12){ o.discOdd=o.disc; o.disc=null; }
   // 総営収が読めず、明細が乗車回数どおり全部読めたときは、明細の合計を営収にする（確認画面で知らせる）
   if(o.total==null&&o.rides.length>=2&&o.count===o.rides.length&&o.rides.every(x=>x.fare>0)){ o.total=o.rides.reduce((a,x)=>a+x.fare,0); o.totalFromRides=true; }
   nipFeeFix(o); if(o.rides.length>=2&&(o.count==null||o.rides.length>o.count)) o.count=o.rides.length;
@@ -2115,7 +2122,8 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
   const st=row("出庫","time",o.start), en=row("入庫","time",o.end), km=row("走行km","number",o.km), hr=row("実車率（%）","number",o.hired_rate);
   const err=mk("div","font-size:16px",null,"err");
   if(o.restDropped) w.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)","「休」などの行（"+o.restDropped+"）は乗車ではないので外しました。乗車だった場合は撮り直すか、営収と回数を直してください。"));
-  const dsA=row("障害者割引の額","number",o.disc,"なければ空のまま"), dsN=row("障害者割引の回数","number",o.discN,"なければ空のまま"); [dsA,dsN].forEach(i=>{ if(o.disc==null&&o.discN==null) i.style.borderColor="var(--line)"; });
+  if(o.discOdd) w.append(mk("div","font-size:15px;line-height:1.5;color:var(--cruise);margin:4px 0","障害者割引の欄で読めた "+fmtYen(o.discOdd)+"円 は、営収に比べて大きすぎる（割引は運賃の1割）ので入れていません。日報に障害者割引があれば、下に入れてください"));
+    const dsA=row("障害者割引の額","number",o.disc,"なければ空のまま"), dsN=row("障害者割引の回数","number",o.discN,"なければ空のまま"); [dsA,dsN].forEach(i=>{ if(o.disc==null&&o.discN==null) i.style.borderColor="var(--line)"; });
   if(o.totalFromRides) w.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)","営収の欄が読めなかったので、乗車の合計を入れました。日報の総営収と同じか確かめてください。"));
   tot.addEventListener("input",sumUpd); dt.addEventListener("change",()=>{ o.date=dt.value; drawRides(); }); drawRides();
   const ok=btn("この内容で保存する","vacant",async()=>{
