@@ -97,6 +97,10 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
         return { t, sent, pin: r && r.pin, text: r && r.text, near: rulesNear({ lat: 34.62812, lng: 135.61998 }, 0.3).length }; });
       ok(/場所を直しました/.test(pin.t) && pin.sent && pin.sent.text === '（場所だけ直しました。ルールはまだ）' && pin.sent.lat === 34.62812, '場所のずれを直す：地図で合わせるだけで、ルールなしで送れる');
       ok(pin.pin === 1 && pin.text === '' && pin.near === 0, '場所だけ直した乗り場は「ルールがあります」と出さない'); }
+    { const top = await p.evaluate(async () => { ruleOpen({ name: 'テスト', lat: 34.6, lng: 135.5 }); await new Promise(r => setTimeout(r, 100)); [...document.querySelectorAll('button')].find(b => b.textContent === 'みんなに共有する').click(); await new Promise(r => setTimeout(r, 100));
+        const t = document.getElementById('toast'), r = t.getBoundingClientRect(), el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const ok = t.classList.contains('show') && (el === t || t.contains(el) || getComputedStyle(t).pointerEvents === 'none' && +getComputedStyle(t).zIndex > 5000);
+        [...document.querySelectorAll('button')].filter(b => b.textContent === 'やめる').forEach(b => b.click()); return ok; });
+      ok(top, '全画面の上でも、お知らせ（「ルールかリンクを入れてください」など）が見える（12/11 パールさん「ボタン押しても画面が変わらない」）'); }
     ok(!/時刻表を足す/.test(all), '「時刻表を足す」はホームに出さない（12/8）');
     { const vis = all + '\n' + await p.evaluate(() => document.body.innerText); ok(!/(?<![お旅乗顧来集])客(?!様|単価)/.test(vis), '画面に「客」と書かない（お客様・方。12/9 パールさん）'); }
     const nN = await p.evaluate(async () => { let n = 0; for (let i = 0; i < 20; i++) { const d = await dayData(); n = Object.values(d).flat().filter(x => x.inc === 49860).length; if (n) break; await new Promise(r => setTimeout(r, 300)); } return n; });   // 保存先からの読み込みが済むまで待つ（読み込み前に数えると0件になる）
