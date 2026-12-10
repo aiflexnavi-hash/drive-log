@@ -421,6 +421,8 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       meTxt(); mnUi.add(meTxt); me.addEventListener("click",()=>{ if(MN_HOST){ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi#me"; return; } cardDraw(); ov.hidden=false; ov.scrollTop=0; });
       if(MN_HOST&&location.hash==="#taxiset"){ history.replaceState(null,"",location.pathname+location.search); setTimeout(()=>{ cardDraw(); ov.hidden=false; },300); }
       // みんなびのマイページ「同僚に紹介する」から来たとき（/driver/app/#ref）：設定が読めてから紹介の画面を開く（読む前だと別のコードを作ってしまう）
+      // マイページ「仲間」から来たとき（/driver/app/#nakama）：仲間の画面を開く
+      if(location.hash==="#nakama"){ history.replaceState(null,"",location.pathname+location.search); let k=0; const w=setInterval(()=>{ if(++k>40){ clearInterval(w); return; } try{ if(typeof nakamaOpen==="function"&&S.db&&G.set&&txOk()){ clearInterval(w); nakamaOpen(); } }catch(e){} },300); }
       if(location.hash==="#ref"){ history.replaceState(null,"",location.pathname+location.search); let k=0; const w=setInterval(()=>{ if(++k>40){ clearInterval(w); return; } try{ if(typeof refOpen==="function"&&S.db&&G.set&&txOk()){ clearInterval(w); refOpen(); } }catch(e){} },300); }
       if(head){ head.style.position="relative"; head.style.paddingRight="52px"; head.append(me); }
       window.myPageOpen=()=>{ ov.hidden=false; };

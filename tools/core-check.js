@@ -185,23 +185,34 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(5000);
     await p.evaluate(() => { const d = document.getElementById('rankBox'); if (d) d.open = true; RK.scope = 'area'; rankRender(true); }); await p.waitForTimeout(2500);
     const t = await p.evaluate(() => document.getElementById('rankIn').innerText);
+    ok(/仲間を開く/.test(t), 'ランキングから「仲間」を開ける');
+    await p.evaluate(() => { localStorage.setItem('taxiOk', JSON.stringify({ how: 'test', at: 1 })); localStorage.removeItem('nkSeen'); return nakamaCard(); }); await p.waitForTimeout(1500);
+    { const cd = await p.evaluate(() => document.getElementById('nakamaCard').innerText + '|' + document.querySelector('#tabs [data-v="ana"]').textContent);
+      ok(/👥 仲間/.test(cd) && /フォロー中 2人・フォロワー/.test(cd) && /応援が1件/.test(cd) && /分析 ●/.test(cd), '分析タブの一番上に「👥 仲間」と人数・届いた応援、タブに印'); }
+    await p.evaluate(() => nakamaOpen()); await p.waitForTimeout(1500);
+    ok(await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').textContent === '分析'), '仲間を開いたら印が消える');
+    if (process.env.SHOTN) { await p.setViewportSize({ width: 390, height: 1500 }); await p.waitForTimeout(1200); await p.screenshot({ path: process.env.SHOTN }); await p.evaluate(() => { const o = document.getElementById('nakamaOv'); o.style.display = 'none'; document.querySelector('#tabs [data-v="ana"]').click(); }); await p.setViewportSize({ width: 390, height: 700 }); await p.waitForTimeout(800); await p.evaluate(() => { localStorage.removeItem('nkSeen'); nkDot(); return nakamaCard(); }); await p.waitForTimeout(800); await p.screenshot({ path: process.env.SHOTN.replace('.png', '-入口.png') }); await p.evaluate(() => { document.getElementById('nakamaOv').style.display = ''; }); await p.setViewportSize({ width: 1280, height: 800 }); }
+    let tn = await p.evaluate(() => document.getElementById('nakamaOv').innerText);
+    for (const k of ['fa', 'me']) { await p.evaluate(k => document.querySelector('#nakamaOv [data-k="' + k + '"]').click(), k); await p.waitForTimeout(800); tn += '\n' + await p.evaluate(() => document.getElementById('nakamaOv').innerText); }
+    await p.evaluate(() => document.querySelector('#nakamaOv [data-k="fo"]').click()); await p.waitForTimeout(800);
     ok(!/よく乗せる所 /.test(t.split('フォローしている人')[0]), 'ランキングに乗せた場所を出さない');
     ok(/フォローワー 3人/.test(t) && /フォローワー 1人/.test(t), 'ランキングにフォローワーの数が出る（自分の分も）');
     ok(!(await p.$('#rankIn input[placeholder*="区域"]')), '営業区域を選ばせない');
     ok(/同じ地域（金沢市）/.test(t), '同じ地域は会社・営業所の住所から決まる（金沢第一交通 → 金沢市）');
     ok(RANKQ.some(q => q.scope === 'area' && q.ar === '石川金沢市'), '同じ地域で並べるとき、区域を保存先に送る');
     ok(await p.evaluate(() => myArea({ company: '日本城タクシー' }) === '大阪市域' && myArea({ indiv: true, area: '大阪市域交通圏' }) === '大阪市域'), '交通圏の表：大阪市の会社と、個人タクシーの「大阪市域交通圏」が同じ地域になる');
-    ok(/フォローワー（ブロックする）/.test(t), 'フォローワーを相手ごとにブロックできる');
-    ok(/フォロー先/.test(t) && /西中島・新大阪駅/.test(t) && /雨の降りはじめ/.test(t), 'フォローした人の、見せていい分（場所・ひとこと）が出る');
-    ok(/フォローした人に見せるもの/.test(t), '見せるものを本人が選べる');
-    ok(/紹介でつながりました/.test(t) && /フォローを外す/.test(t), '紹介でつながった人は自動でフォロー中になり、外せる');
-    ok(/実車になりました/.test(t) && /降車（約1.2km）/.test(t) && !/西中島[^ロ]{0,6}実車/.test(t), '仲間の実車・降車がその場で出る（場所なし・距離だけ）');
-    ok(/今日のロング（12\/06 1:10）　西中島 → 京都市 付近・約45km/.test(t), '今日のロングが町名・市まで出る');
-    ok(/どんまい/.test(t) && /✓ 頑張ろう 2/.test(t) && /すごい 1/.test(t), '応援は出来事で決まる（短い＝どんまい・実車＝頑張ろう・ロング＝すごい）、押したものは✓');
-    ok(/届いた応援[\s\S]*応援する人 さんから 頑張ろう/.test(t), '届いた応援が、押した人の名前つきで出る');
-    ok(/紹介でつながった人\s*ランキングには出ていません/.test(t) && !/undefined/.test(t), 'ランキングに出ていない紹介相手も出る（順位の欄なし）');
-    ok(/実車・降車（その場で。場所は出さず、距離だけ）/.test(t), '実車・降車を見せるかを本人が選べる');
-    { const kb = await p.$('#rankIn button:has-text("どんまい")'); if (kb) { await kb.evaluate(e => e.click()); await p.waitForTimeout(800); } ok(KUDOQ.some(q => q.fid === 'cccccccccccc' && q.d === 'L1765000300000'), '応援を押すと保存先に届く'); }
+    ok(/ブロックした人には/.test(tn) || /まだいません/.test(tn), 'フォローワーの欄がある（相手ごとにブロック）');
+    ok(/フォロー先/.test(tn) && /西中島・新大阪駅/.test(tn) && /雨の降りはじめ/.test(tn), 'フォローした人の、見せていい分（場所・ひとこと）が出る');
+    ok(/フォローした人に見せるもの/.test(tn), '見せるものを本人が選べる');
+    ok(/紹介でつながりました/.test(tn) && /フォローを外す/.test(tn), '紹介でつながった人は自動でフォロー中になり、外せる');
+    ok(/実車になりました/.test(tn) && /降車（約1.2km）/.test(tn) && !/西中島[^ロ]{0,6}実車/.test(tn), '仲間の実車・降車がその場で出る（場所なし・距離だけ）');
+    ok(/今日のロング（12\/06 1:10）　西中島 → 京都市 付近・約45km/.test(tn), '今日のロングが町名・市まで出る');
+    ok(/どんまい/.test(tn) && /✓ 頑張ろう 2/.test(tn) && /すごい 1/.test(tn), '応援は出来事で決まる（短い＝どんまい・実車＝頑張ろう・ロング＝すごい）、押したものは✓');
+    ok(/届いた応援[\s\S]*応援する人 さんから 頑張ろう/.test(tn), '届いた応援が、押した人の名前つきで出る');
+    ok(/紹介でつながった人\s*ランキングには出ていません/.test(tn) && !/undefined/.test(tn), 'ランキングに出ていない紹介相手も出る（順位の欄なし）');
+    ok(/実車・降車（その場で。場所は出さず、距離だけ）/.test(tn), '実車・降車を見せるかを本人が選べる');
+    { const kb = await p.$('#nakamaOv button:has-text("どんまい")'); if (kb) { await kb.evaluate(e => e.click()); await p.waitForTimeout(800); } ok(KUDOQ.some(q => q.fid === 'cccccccccccc' && q.d === 'L1765000300000'), '応援を押すと保存先に届く'); }
+    await p.evaluate(() => document.getElementById('nakamaOv').remove());
     await p.evaluate(() => { localStorage.setItem('taxiOk', JSON.stringify({ how: 'test', at: 1 })); return liveSend('pickup'); }); await p.waitForTimeout(800);
     ok(LIVEQ.some(q => q.k === 'on'), '乗車を押すと、フォローした人に「実車」が届く');
     ok(await p.evaluate(() => { const t0 = Math.round(Date.now() / 1000) - 600; TR.buf = { shift: 'x', pts: [[t0, 34.700, 135.500], [t0 + 120, 34.709, 135.500], [t0 + 240, 34.718, 135.500]] }; S.pos = null; const km = liveKm({ at: (t0 - 10) * 1000, lat: 34.700, lng: 135.500 }); TR.buf = undefined; return km > 1.8 && km < 2.2; }), '降車の距離を走った道から出す（約2km）');
