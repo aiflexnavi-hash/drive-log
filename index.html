@@ -2620,8 +2620,8 @@ function stnAddOpen(){
   const ft=mk("div","display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))");
   let m=null; const end=()=>{ try{ m&&m.remove(); }catch(x){} ov.remove(); };
   const cc=btn("やめる","ghost",end), ok=btn("ここにする","vacant",()=>{ const p=m.getCenter(); end(); cb({lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)}); });
-  cc.dataset.free=ok.dataset.free="1"; ft.append(cc,ok); ov.append(hd,wrap,ft); document.body.append(ov);
-  m=L.map(el,{zoomControl:true}).setView(c,17); L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",{maxZoom:18,attribution:"地理院タイル"}).addTo(m); setTimeout(()=>m.invalidateSize(),100);
+  cc.dataset.free=ok.dataset.free="1"; /* 場所を選ぶ地図だけは OpenStreetMap 本家の絵（タクシー乗り場の🚕が出る。たまにしか開かないので軽い。12/11 パールさん） */ ft.append(cc,ok); ov.append(hd,wrap,ft); document.body.append(ov);
+  m=L.map(el,{zoomControl:true}).setView(c,17); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(m); setTimeout(()=>m.invalidateSize(),100);
 }).catch(()=>toast("地図を読めませんでした（電波を確認）",false)); }
 
 // 足した駅（自分の分は端末にも残す。みんなの分は保存先から取る）
