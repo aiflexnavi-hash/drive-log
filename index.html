@@ -4452,7 +4452,8 @@ function moveFlag(body){ const mm=/minnavi:\s*on(?:\s+(\d{4}-\d{2}-\d{2}))?/.exe
   /* 右へのスワイプで閉じる。端からでなくても、画面のどこからでも（12/9 パールさん iPhone「スワイプで消えません」：端40pxだけだった）。
      指について画面が右へ動く。横に動かせる所（チップの列・地図・入力欄）から始めたときは何もしない */
   let sx=null, sy=0, sdx=0, side=false, sov=null;
-  const hScroll=el=>{ for(let n=el;n&&n!==document.body;n=n.parentElement){ if(/^(INPUT|TEXTAREA|SELECT|CANVAS)$/.test(n.tagName)) return true; if(n.scrollWidth>n.clientWidth+4){ const o=getComputedStyle(n).overflowX; if(o==="auto"||o==="scroll") return true; } } return false; };
+  // 地図（Leaflet・MapLibre）の上は、横に動かすと地図が動く。閉じない（12-11 パールさん「この画面スワイプ有効だと左に動かせない」：場所を選ぶ画面）
+  const hScroll=el=>{ for(let n=el;n&&n!==document.body;n=n.parentElement){ if(/^(INPUT|TEXTAREA|SELECT|CANVAS)$/.test(n.tagName)) return true; if(n.classList&&(n.classList.contains("leaflet-container")||n.classList.contains("maplibregl-map")||n.classList.contains("noswipe"))) return true; if(n.scrollWidth>n.clientWidth+4){ const o=getComputedStyle(n).overflowX; if(o==="auto"||o==="scroll") return true; } } return false; };
   addEventListener("touchstart",e=>{ sx=null; if(!st.length||e.touches.length!==1) return; while(st.length&&!st[st.length-1].isConnected) st.pop(); sov=st[st.length-1]; if(!sov||!sov.contains(e.target)||hScroll(e.target)) return;
     const t=e.touches[0]; sx=t.clientX; sy=t.clientY; sdx=0; side=false; sov.style.transition="none"; },{passive:true});
   addEventListener("touchmove",e=>{ if(sx==null) return; const t=e.touches[0], mx=t.clientX-sx, my=t.clientY-sy;

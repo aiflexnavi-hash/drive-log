@@ -167,6 +167,9 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await swipe(200, 300, 205, 600); ok(await p.$('#fbOv') !== null, '縦に動かしただけでは閉じない');
     await swipe(150, 400, 330, 410); ok(await p.$('#fbOv') === null, '画面の真ん中から右へスワイプすると閉じる');
     await p.evaluate(() => fbOpen('ホーム', null)); await p.waitForTimeout(300); await swipe(8, 400, 200, 405); ok(await p.$('#fbOv') === null, '左の端から右へスワイプしても閉じる');
+    await p.evaluate(() => { const ov = document.createElement('div'); ov.id = 'mapOvT'; ov.style.cssText = 'position:fixed;inset:0;z-index:5000;background:#fff'; const x = document.createElement('button'); x.textContent = '✕'; const m = document.createElement('div'); m.className = 'leaflet-container'; m.style.cssText = 'position:absolute;top:80px;left:0;right:0;bottom:80px'; ov.append(x, m); document.body.append(ov); }); await p.waitForTimeout(300);
+    await swipe(300, 400, 60, 405); await swipe(60, 400, 330, 405); ok(await p.$('#mapOvT') !== null, '地図の上では左右に動かしても閉じない（場所を選ぶ画面）');
+    await p.evaluate(() => document.getElementById('mapOvT').remove());
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   // 6) みんなびの「別のスマホを足す」で同じIDにしたとき、タクシーの記録の番号もそろう（12/9 パールさん「みんなびIDを統一したら？」）
