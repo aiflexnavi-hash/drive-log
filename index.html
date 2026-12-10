@@ -596,7 +596,8 @@ function goalMonthRow(box,sales){
       if(mt&&w.left>0){ const need=Math.max(0,mt-m.inc), per=Math.round(need/w.left/1000)*1000;
         const c2=document.createElement("div"); c2.className="yen"; c2.textContent=need>0?"月の目標まで あと "+fmtYen(need)+"円 → 1回あたり 約"+fmtYen(per)+"円":"月の目標 達成！";
         r.append(c2);
-        if(need>0&&G.target!==per&&per>0){ const u=btn("今日の目標を "+fmtYen(per)+"円にする","ghost",()=>goalSave(per)); u.dataset.free="1"; u.style.cssText="min-height:40px;font-size:15px;padding:0 10px;margin-top:4px"; r.append(u); } } }
+        // 今日の目標より上げるときだけ出す（12-11 パールさん：月の目標がほぼ届いていて「今日の目標を1,000円にする」が出ていた。下げる提案や小さすぎる額は出さない）
+        if(need>0&&per>=5000&&(!G.target||per>G.target)&&mt-(m.inc+sales)>0){ const u=btn("今日の目標を "+fmtYen(per)+"円にする","ghost",()=>goalSave(per)); u.dataset.free="1"; u.style.cssText="min-height:40px;font-size:15px;padding:0 10px;margin-top:4px"; r.append(u); } } }
     else { const u=btn("出番の予定を入れる（残り回数と1回の目安が出ます）","ghost",()=>setupOpen(true)); u.dataset.free="1"; u.style.cssText="min-height:40px;font-size:15px;padding:0 10px;margin-top:4px"; r.append(u); } }
   box.append(r);
 }
