@@ -2684,6 +2684,12 @@ const FS_ITEMS=[["live","実車・降車（その場で。場所は出さず、�
 // フォローした人に見せるもの（11/28 決定・12-10 確認）：時間帯と乗せた所（町名まで）は最初から見せ、外せる。日ごとの成績は本人が付けたときだけ
 function followShareBox(){ const set=G.set||{}, fs=Object.assign({live:true,band:true,pl:true,days:false},set.fShare||{});
   const w=mk("div","margin:10px 0 4px;padding:10px;border:1px solid var(--line);border-radius:10px");
+  { const set0=G.set||{}; w.append(mk("div","font-size:17px;font-weight:700","ニックネーム（ランキングと仲間で同じ）"));
+    const nr=mk("div","display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0"); const ni=document.createElement("input"); ni.value=set0.nick||""; ni.placeholder="ニックネーム（12文字まで）"; ni.maxLength=12; ni.style.cssText="flex:1;min-width:160px;font-size:18px;min-height:48px;box-sizing:border-box";
+    const ns=btn("決める","vacant",async()=>{ const nv=ni.value.trim().replace(/[<>"']/g,"").slice(0,12); if(!nv){ toast("ニックネームを入れてください",false); return; } try{ await settingsPatch({nick:nv}); G.set=Object.assign({},G.set||{},{nick:nv}); toast("✓ ニックネームを「"+nv+"」にしました（探せるまで最大1時間）"); }catch(e){ toast("保存できませんでした",false); } }); ns.dataset.free="1"; ns.style.minHeight="48px"; nr.append(ni,ns); w.append(nr);
+    const lb=document.createElement("label"); lb.style.cssText="display:flex;gap:10px;align-items:center;min-height:44px;font-size:17px;cursor:pointer"; const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=set0.findMe!==false; cb.style.cssText="width:24px;height:24px;flex:none";
+    cb.addEventListener("change",async()=>{ try{ await settingsPatch({findMe:cb.checked}); G.set=Object.assign({},G.set||{},{findMe:cb.checked}); toast(cb.checked?"✓ ニックネームで探せるようにしました":"✓ ニックネームで探せないようにしました（反映まで最大1時間）"); }catch(e){ cb.checked=!cb.checked; toast("保存できませんでした",false); } });
+    lb.append(cb,document.createTextNode("ニックネームで探せるようにする")); w.append(lb,mk("div","font-size:14px;line-height:1.5;margin-bottom:8px","探せるのはタクシー乗務員の確かめが済んだ人だけです。","note")); }
   w.append(mk("div","font-size:17px;font-weight:700","フォローした人に見せるもの"),mk("div","font-size:14px;line-height:1.5;margin:2px 0 6px","ランキングには出ません。フォローした人（紹介でつながった人も）だけが見られます。見せたくないものは外してください。","note"));
   FS_ITEMS.forEach(([k,l])=>{ const lb=document.createElement("label"); lb.style.cssText="display:flex;gap:10px;align-items:center;min-height:44px;font-size:17px;cursor:pointer";
     const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=!!fs[k]; cb.style.cssText="width:24px;height:24px;flex:none";
@@ -2707,7 +2713,8 @@ function fansBox(){ const fl=mk("div","font-size:16px","読み込み中…","not
       if(!r.list||!r.list.length){ fl.append(mk("div","font-size:16px;line-height:1.5","まだいません。ランキングに参加したり、紹介コードで仲間を呼んだりすると増えます。","note")); return; }
       fl.append(mk("div","font-size:15px;margin-bottom:4px","ブロックした人には、あなたの見せるものもひとことも出ません。","note"));
       r.list.forEach(f=>{ const row=mk("div","display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)");
-        row.append(mk("div","flex:1;font-size:17px",(f.nick||"ランキングに出ていない人")+(f.blocked?"（ブロック中）":"")));
+        row.append(mk("div","flex:1;font-size:17px",(f.nick||"ニックネームなし")+(f.blocked?"（ブロック中）":"")));
+        if(!f.blocked&&!f.fol){ const fb=btn("フォローし返す","vacant",async()=>{ fb.disabled=true; try{ await api.set(f.fid,true); toast("✓ フォローしました"); load(); }catch(e){ fb.disabled=false; toast(e&&e.code==="too_many"?"フォローは50人までです":"できませんでした",false); } }); fb.dataset.free="1"; fb.style.minHeight="44px"; row.append(fb); }
         const b=btn(f.blocked?"ブロックをやめる":"ブロック","ghost",async()=>{ try{ await api.block(f.fid,!f.blocked); toast(!f.blocked?"✓ ブロックしました。この人には何も見えません":"✓ ブロックをやめました"); load(); }catch(e){ toast("できませんでした",false); } });
         b.dataset.free="1"; b.style.minHeight="44px"; row.append(b); fl.append(row); }); }
     catch(e){ fl.textContent="読み込めませんでした"; } };
@@ -2731,9 +2738,9 @@ function nakamaOpen(tab){ const ov=mk("div","position:fixed;inset:0;z-index:4050
   const x=btn("✕","ghost",()=>{ ov.remove(); nakamaCard(); }); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px"; top.append(x); bx.append(top);
   bx.append(mk("div","font-size:15px;line-height:1.5;margin-bottom:6px","フォローした人・紹介でつながった人どうしで、実車・降車（場所なし）や今日のロングが見えて、応援を送り合えます。","note"));
   const ch=mk("div","margin:6px 0",null,"chips"), body=mk("div",""); bx.append(ch,body);
-  const T=[["fo","フォロー中"],["fa","フォロワー"],["me","自分が見せるもの"]]; let cur=tab||"fo";
-  const show=k=>{ cur=k; [...ch.children].forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k))); body.replaceChildren(k==="fo"?followingBox():k==="fa"?fansBox():followShareBox());
-    if(k==="fo"){ body.append(mk("div","font-size:15px;line-height:1.5;margin-top:8px","フォローする人は、分析タブの「ランキング」から探せます。","note")); } };
+  const T=[["fo","フォロー中"],["fa","フォロワー"],["fi","🔍 探す"],["me","自分が見せるもの"]]; let cur=tab||"fo";
+  const show=k=>{ cur=k; [...ch.children].forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k))); body.replaceChildren(k==="fo"?followingBox():k==="fa"?fansBox():k==="fi"?findBox():followShareBox());
+    if(k==="fo"){ const fb=btn("🔍 ニックネームで探してフォローする","ghost",()=>show("fi")); fb.dataset.free="1"; fb.style.cssText="width:100%;min-height:48px;margin-top:10px"; body.append(fb); } };
   T.forEach(([k,l])=>{ const b=btn(l,"",()=>show(k)); b.dataset.free="1"; b.dataset.k=k; ch.append(b); }); show(cur);
   try{ localStorage.setItem("nkSeen",String(Date.now())); }catch(e){} nkDot(); nkLoad(true); }
 function followBtn(x){ const b=btn(x.fol?"フォロー中":"フォローする",x.fol?"ghost":"vacant",async()=>{ b.disabled=true;
@@ -2762,11 +2769,29 @@ function liveKm(on){ if(!on) return null; const b=trackBuf(), pts=((b&&b.pts)||[
 async function liveSend(type){ try{ const fs=(G.set&&G.set.fShare)||{};
     if(fs.live===false||!txOk()||!window.claude||!window.claude.use) return; const api=await window.claude.use("follow"); if(!api||!api.live) return;
     if(type==="pickup") await api.live("on"); else { const on=[...S.events].reverse().find(e=>e.type==="pickup"); await api.live("off",liveKm(on)); } }catch(e){} }
+// ニックネームで探す（12-10 パールさん「その人を探すすべがない」「Xと同じで」）
+function findBox(){ const w=mk("div",""), inp=document.createElement("input"); inp.placeholder="ニックネームで探す"; inp.autocomplete="off"; inp.maxLength=12; inp.style.cssText="width:100%;box-sizing:border-box;font-size:20px;min-height:52px;margin-top:4px";
+  const res=mk("div","margin-top:6px"); let tm=null, seq=0;
+  const go=async()=>{ const q=inp.value.trim(); const my=++seq; if(!q){ res.replaceChildren(); return; } res.replaceChildren(mk("div","font-size:16px","探しています…","note"));
+    try{ const api=await window.claude.use("follow"); const r=await api.find(q); if(my!==seq) return; res.replaceChildren();
+      if(!r.list||!r.list.length){ res.append(mk("div","font-size:16px;line-height:1.5","見つかりませんでした。相手がニックネームを決めていないか、探せないようにしているかもしれません。紹介コードでつながると、自動でフォローし合えます。","note")); return; }
+      r.list.forEach(x=>{ const row=mk("div","display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)");
+        const nm=mk("div","flex:1"); nm.append(mk("div","font-size:17px",x.nick+(x.r?"　"+x.r+"位":"")),mk("div","font-size:14px","フォロワー "+(x.fc||0)+"人","note")); row.append(nm);
+        const b=btn(x.fol?"フォロー中":"フォローする",x.fol?"ghost":"vacant",async()=>{ b.disabled=true; try{ const api2=await window.claude.use("follow"); await api2.set(x.fid,!x.fol); x.fol=!x.fol; b.textContent=x.fol?"フォロー中":"フォローする"; b.className=x.fol?"ghost":"vacant"; toast(x.fol?"✓ "+x.nick+" さんをフォローしました":"フォローを外しました"); }catch(e){ toast(e&&e.code==="too_many"?"フォローは50人までです":"できませんでした",false); } b.disabled=false; });
+        b.dataset.free="1"; b.style.minHeight="44px"; row.append(b); res.append(row); }); }
+    catch(e){ if(my===seq) res.replaceChildren(mk("div","font-size:16px","探せませんでした。電波のあるところでもう一度","note")); } };
+  inp.addEventListener("input",()=>{ clearTimeout(tm); tm=setTimeout(go,500); });
+  w.append(inp,res); setTimeout(()=>inp.focus(),100); return w; }
+function refollowRow(f,w,just){ const row=mk("div","display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)");
+  row.append(mk("div","flex:1;font-size:17px",(f.nick||"この人")+" さん"+(just?"（外しました）":"")));
+  const b=btn("フォローし直す","vacant",async()=>{ b.disabled=true; try{ const api=await window.claude.use("follow"); await api.set(f.fid,true); toast("✓ "+(f.nick||"この人")+" さんをフォローし直しました"); if(w&&w.isConnected) w.replaceWith(followingBox()); else row.remove(); }catch(e){ b.disabled=false; toast(e&&e.code==="too_many"?"フォローは50人までです":"できませんでした。電波のあるところでもう一度",false); } });
+  b.dataset.free="1"; b.style.minHeight="44px"; row.append(b); return row; }
 // フォローしている人：その人が見せていいと決めた分だけ
 function followingBox(){ const w=mk("div","margin-top:14px"); w.append(mk("div","font-size:18px;font-weight:700;margin-bottom:4px","フォローしている人"));
   const body=mk("div","font-size:16px","読み込み中…","note"); w.append(body);
   (async()=>{ try{ const api=await window.claude.use("follow"); if(!api){ body.textContent="保存先につないだときに使えます"; return; } const r=await api.list(); NK.r=r; NK.at=Date.now(); body.replaceChildren(); body.className="";
-    if(!r.list||!r.list.length){ body.append(mk("div","font-size:16px;line-height:1.5","まだいません。ランキングで「フォローする」を押すか、紹介コードで仲間とつながると、その人の実車・降車や今日のロング、ひとことがここに出ます。","note")); return; }
+    const offBox=()=>{ if(!r.off||!r.off.length) return; const ob=mk("div","margin-top:12px"); ob.append(mk("div","font-size:17px;font-weight:700","外した人（フォローし直せます）")); r.off.forEach(f=>ob.append(refollowRow(f,w))); body.append(ob); };
+    if(!r.list||!r.list.length){ body.append(mk("div","font-size:16px;line-height:1.5","まだいません。ランキングで「フォローする」を押すか、紹介コードで仲間とつながると、その人の実車・降車や今日のロング、ひとことがここに出ます。","note")); offBox(); return; }
     if(r.got&&r.got.length){ const g=mk("div","padding:10px;margin:6px 0;border-radius:10px;background:rgba(63,182,127,.12)"); g.append(mk("div","font-size:17px;font-weight:700","届いた応援"));
       r.got.forEach(x=>g.append(mk("div","font-size:17px;line-height:1.6",x.nick+" さんから "+x.w+"　"+hmd(x.at)))); body.append(g); }
     r.list.forEach(p=>{ const c=mk("div","padding:10px;margin:6px 0;border:1px solid var(--line);border-radius:10px");
@@ -2775,17 +2800,22 @@ function followingBox(){ const w=mk("div","margin-top:14px"); w.append(mk("div",
       if(p.r){ c.append(mk("div","font-size:18px;font-weight:700",p.nick+"　"+p.r+"位（"+p.total+"人中）　"+fmtYen(p.perH)+"円/時"));
         c.append(mk("div","font-size:15px","フォローワー "+(p.fc||0)+"人・"+p.n+"乗務・30日で "+man(p.inc)+"円","note")); }
       else { c.append(mk("div","font-size:18px;font-weight:700",p.nick||"紹介でつながった人")); c.append(mk("div","font-size:15px","ランキングには出ていません・フォローワー "+(p.fc||0)+"人","note")); }
-      if(p.ref) c.append(mk("div","font-size:14px;margin-top:2px","紹介でつながりました（外せます）","note"));
+      if(p.ref) c.append(mk("div","font-size:14px;margin-top:2px","紹介でつながりました","note"));
       (p.live||[]).forEach(e=>c.append(liveRow(p,e)));
       if(p.long) c.append(longRow(p));
       if(p.band) c.append(mk("div","font-size:17px;margin-top:4px","よく乗せる時間　"+p.band));
       if(p.pl&&p.pl.length) c.append(mk("div","font-size:17px;margin-top:4px","よく乗せる所　"+p.pl.join("・")));
       if(p.days&&p.days.length){ c.append(mk("div","font-size:16px;margin-top:6px;font-weight:700","日ごとの成績")); p.days.forEach(d=>c.append(mk("div","font-size:16px",d.d.slice(5).replace("-","/")+"　"+man(d.inc)+"円・"+d.h+"時間"))); }
       (p.tips||[]).forEach(t=>c.append(mk("div","font-size:17px;line-height:1.6;margin-top:6px;padding:8px;border-radius:8px;background:rgba(46,139,255,.10)","💬 "+t.t+"　"+new Date(t.at).toLocaleDateString("ja-JP",{month:"numeric",day:"numeric"}))));
-      const off=btn("フォローを外す","ghost",async()=>{ off.disabled=true; try{ const api=await window.claude.use("follow"); await api.set(p.fid,false); toast("フォローを外しました"); c.remove(); }catch(e){ off.disabled=false; toast("できませんでした",false); } }); off.dataset.free="1"; off.style.cssText="margin-top:8px;min-height:44px";
+      // 外す前に確かめる。外したあとも、その場で「フォローし直す」を出す（12-10 パールさん「外したけど、どうやって戻すの？」「選択できなかった」）
+      const off=btn("フォローを外す","ghost",()=>{ off.hidden=true; const q=mk("div","display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px");
+        q.append(mk("div","font-size:17px;flex:1;min-width:150px",(p.nick||"この人")+" さんのフォローを外しますか？相手には知らせません"));
+        const yes=btn("外す","ghost",async()=>{ yes.disabled=true; try{ const api=await window.claude.use("follow"); await api.set(p.fid,false); toast("フォローを外しました"); c.replaceWith(refollowRow({fid:p.fid,nick:p.nick},w,true)); }catch(e){ yes.disabled=false; toast("できませんでした",false); } });
+        const no=btn("やめる","ghost",()=>{ q.remove(); off.hidden=false; }); yes.dataset.free=no.dataset.free="1"; yes.style.minHeight=no.style.minHeight="44px"; q.append(yes,no); c.append(q); });
+      off.dataset.free="1"; off.style.cssText="margin-top:8px;min-height:44px";
       if(!p.band&&!(p.pl&&p.pl.length)&&!(p.days&&p.days.length)&&!(p.tips&&p.tips.length)&&!(p.live&&p.live.length)&&!p.long) c.append(mk("div","font-size:15px;margin-top:4px",p.r?"この人は、いま順位と成績だけを見せています":"まだ見せられる記録がありません","note"));
       c.append(off);
-      body.append(c); }); }
+      body.append(c); }); offBox(); }
     catch(e){ if(e&&e.code==="bad_op"){ w.remove(); return; } body.textContent="読み込めませんでした"; } })();
   return w; }
 /* ---------- 紹介（12/6 パールさん「乗員アプリに紹介機能を」） ---------- */

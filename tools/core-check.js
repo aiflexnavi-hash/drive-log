@@ -37,8 +37,9 @@ const FOLLOWS = { ok: true, list: [{ fid: 'cccccccccccc', nick: 'フォロー先
   live: [{ id: 'L1765000300000', at: 1765000300000, k: 'off', km: 1.2, kk: 'donmai', ku: 0, mine: false }, { id: 'L1765000000000', at: 1765000000000, k: 'on', km: null, kk: 'ganbaro', ku: 2, mine: true }],
   long: { d: '2025-12-06', on: '1:10', from: '西中島', to: '京都市', km: 45, fare: null, ku: 1, mine: false } },
   { fid: 'dddddddddddd', nick: '紹介でつながった人', fc: 1, band: '', pl: null, days: null, tips: [], ref: true, live: [], long: null }],
+  off: [{ fid: 'eeeeeeeeeeee', nick: '外した人A' }],
   got: [{ nick: '応援する人', k: 'ganbaro', w: '頑張ろう', d: 'L1765000000000', at: 1765000100000 }] };
-const KUDOQ = [], LIVEQ = [];
+const KUDOQ = [], LIVEQ = [], FINDQ = [];
 const RANKQ = [], FOLLOWQ = [], TIPQ = [];
 const fails = []; const SIGHTS = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
 async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo', geolocation: { latitude: 34.705, longitude: 135.50 }, permissions: ['geolocation'], ...(more || {}) });
@@ -56,6 +57,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     if (q.op === 'crowd') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(CROWD) });
     if (q.op === 'rank') { RANKQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(RANK) }); }
     if (q.op === 'follow') { FOLLOWQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, fc: 4 }) }); }
+    if (q.op === 'find') { FINDQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, list: [{ fid: 'ffffffffffff', nick: 'みつけた人', fc: 3, fol: false, r: null }] }) }); }
+    if (q.op === 'followers') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, list: [{ fid: '111111111111', nick: 'ファンA', blocked: false, fol: false }] }) });
     if (q.op === 'kudo') { KUDOQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, k: 'donmai' }) }); }
     if (q.op === 'live') { LIVEQ.push(q); return rt.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); }
     if (q.op === 'follows') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(FOLLOWS) });
@@ -193,7 +196,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').textContent === '分析'), '仲間を開いたら印が消える');
     if (process.env.SHOTN) { await p.setViewportSize({ width: 390, height: 1500 }); await p.waitForTimeout(1200); await p.screenshot({ path: process.env.SHOTN }); await p.evaluate(() => { const o = document.getElementById('nakamaOv'); o.style.display = 'none'; document.querySelector('#tabs [data-v="ana"]').click(); }); await p.setViewportSize({ width: 390, height: 700 }); await p.waitForTimeout(800); await p.evaluate(() => { localStorage.removeItem('nkSeen'); nkDot(); return nakamaCard(); }); await p.waitForTimeout(800); await p.screenshot({ path: process.env.SHOTN.replace('.png', '-入口.png') }); await p.evaluate(() => { document.getElementById('nakamaOv').style.display = ''; }); await p.setViewportSize({ width: 1280, height: 800 }); }
     let tn = await p.evaluate(() => document.getElementById('nakamaOv').innerText);
-    for (const k of ['fa', 'me']) { await p.evaluate(k => document.querySelector('#nakamaOv [data-k="' + k + '"]').click(), k); await p.waitForTimeout(800); tn += '\n' + await p.evaluate(() => document.getElementById('nakamaOv').innerText); }
+    for (const k of ['fa', 'fi', 'me']) { await p.evaluate(k => document.querySelector('#nakamaOv [data-k="' + k + '"]').click(), k); await p.waitForTimeout(800); tn += '\n' + await p.evaluate(() => document.getElementById('nakamaOv').innerText); }
     await p.evaluate(() => document.querySelector('#nakamaOv [data-k="fo"]').click()); await p.waitForTimeout(800);
     ok(!/よく乗せる所 /.test(t.split('フォローしている人')[0]), 'ランキングに乗せた場所を出さない');
     ok(/フォローワー 3人/.test(t) && /フォローワー 1人/.test(t), 'ランキングにフォローワーの数が出る（自分の分も）');
@@ -212,6 +215,18 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(/紹介でつながった人\s*ランキングには出ていません/.test(tn) && !/undefined/.test(tn), 'ランキングに出ていない紹介相手も出る（順位の欄なし）');
     ok(/実車・降車（その場で。場所は出さず、距離だけ）/.test(tn), '実車・降車を見せるかを本人が選べる');
     { const kb = await p.$('#nakamaOv button:has-text("どんまい")'); if (kb) { await kb.evaluate(e => e.click()); await p.waitForTimeout(800); } ok(KUDOQ.some(q => q.fid === 'cccccccccccc' && q.d === 'L1765000300000'), '応援を押すと保存先に届く'); }
+    ok(/ファンA/.test(tn) && /フォローし返す/.test(tn), 'フォロワーをフォローし返せる（外すことはできず、ブロックだけ）');
+    ok(!/フォロワーを外す/.test(tn), 'フォロワーは外せない（X と同じ）');
+    ok(/ニックネームで探せるようにする/.test(tn) && /ニックネーム（ランキングと仲間で同じ）/.test(tn), 'ニックネームと、探せるかどうかを自分で決められる');
+    { await p.evaluate(() => document.querySelector('#nakamaOv [data-k="fi"]').click()); await p.waitForTimeout(300); await p.fill('#nakamaOv input[placeholder="ニックネームで探す"]', 'みつ'); await p.waitForTimeout(1500);
+      const ft = await p.evaluate(() => document.getElementById('nakamaOv').innerText); ok(FINDQ.some(q => q.q === 'みつ') && /みつけた人/.test(ft) && /フォローする/.test(ft), 'ニックネームで探して、フォローできる');
+      await p.evaluate(() => document.querySelector('#nakamaOv [data-k="fo"]').click()); await p.waitForTimeout(800); }
+    ok(/外した人（フォローし直せます）/.test(tn) && /外した人A さん/.test(tn), '外した人が残り、フォローし直せる');
+    { const n0 = FOLLOWQ.length; const rb = await p.$('#nakamaOv button:has-text("フォローし直す")'); if (rb) { await rb.evaluate(e => e.click()); await p.waitForTimeout(800); } ok(FOLLOWQ.slice(n0).some(q => q.fid === 'eeeeeeeeeeee' && q.on === true), '「フォローし直す」で保存先にフォローが届く'); }
+    { const n0 = FOLLOWQ.length; await p.evaluate(() => [...document.querySelectorAll('#nakamaOv button')].find(b => b.textContent === 'フォローを外す').click()); await p.waitForTimeout(300);
+      const q1 = await p.evaluate(() => document.getElementById('nakamaOv').innerText); ok(/フォローを外しますか？/.test(q1) && FOLLOWQ.length === n0, '「フォローを外す」はすぐ外さず、確かめる');
+      await p.evaluate(() => [...document.querySelectorAll('#nakamaOv button')].find(b => b.textContent === '外す').click()); await p.waitForTimeout(800);
+      const q2 = await p.evaluate(() => document.getElementById('nakamaOv').innerText); ok(FOLLOWQ.slice(n0).some(q => q.on === false) && /（外しました）/.test(q2) && /フォローし直す/.test(q2), '外したあとも、その場でフォローし直せる'); }
     await p.evaluate(() => document.getElementById('nakamaOv').remove());
     await p.evaluate(() => { localStorage.setItem('taxiOk', JSON.stringify({ how: 'test', at: 1 })); return liveSend('pickup'); }); await p.waitForTimeout(800);
     ok(LIVEQ.some(q => q.k === 'on'), '乗車を押すと、フォローした人に「実車」が届く');
