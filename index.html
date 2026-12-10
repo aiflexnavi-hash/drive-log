@@ -405,9 +405,15 @@ async function rkDbArea(pos){ if(!pos||!isFinite(pos.lat)) return; try{
   for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const k=(a+i)+"_"+(o+j); if(RKDB.cells[k]||!RKDB.idx[k]) continue; RKDB.cells[k]=1;
     try{ const r=await fetch("ranks/"+k+".json",{cache:"no-cache"}); if(r.ok){ const d=await r.json(); (d||[]).forEach(x=>RKDB.list.push({name:x[2]||"",lat:x[0],lng:x[1],cap:x[3]||0,osm:1})); standsShare(); } else RKDB.cells[k]=0; }catch(e){ RKDB.cells[k]=0; } }
 }catch(e){} }
-setInterval(()=>{ if(S.pos) rkDbArea(S.pos); },60000); setTimeout(()=>{ if(S.pos) rkDbArea(S.pos); },5000);
+// みんなが「乗り場に並ぶ」を押した位置（2人以上・30m以内のまとまり）＝実際に並ぶ場所。10分ごとに近く（約10km）を取り直す
+async function rkCrowd(pos){ if(!pos||Date.now()-(RKDB.crAt||0)<600000) return; RKDB.crAt=Date.now();
+  try{ const r=await sightPost("ranks",{lat:pos.lat,lng:pos.lng}); if(r&&Array.isArray(r.spots)){ RKDB.crowd=r.spots.map(x=>({name:"",lat:x.lat,lng:x.lng,dir:x.dir||"",people:x.people,crowd:1})); standsShare(); } }catch(e){} }
+// 並んだ位置と車の向き（走った跡の、30m以上前の点から）を送る
+function rkStandAt(doc){ if(doc.lat==null) return; let dir=null; try{ const b=trackBuf(); if(b&&b.pts){ for(let i=b.pts.length-1;i>=0;i--){ const [t,la,ln]=b.pts[i]; const d=kmBetween(la,ln,doc.lat,doc.lng)*1000; if(d>=30&&d<400){ dir=Math.round((Math.atan2((doc.lng-ln)*Math.cos(doc.lat*Math.PI/180),doc.lat-la)*180/Math.PI+360)%360); break; } } } }catch(e){}
+  sightPost("sight",{kind:"stand_at",lat:doc.lat,lng:doc.lng,at:doc.at,dk:sightDk(doc.at),n:dir}).catch(()=>{}); }
+setInterval(()=>{ if(S.pos){ rkDbArea(S.pos); rkCrowd(S.pos); } },60000); setTimeout(()=>{ if(S.pos) rkCrowd(S.pos); },9000); setTimeout(()=>{ if(S.pos) rkDbArea(S.pos); },5000);
 function rkRanks(){ const out=[]; const add=(name,lat,lng,src)=>{ if(!isFinite(lat)||!isFinite(lng)) return; const o=out.find(o=>kmBetween(o.lat,o.lng,lat,lng)<0.15); if(o){ if(!o.name&&name) o.name=String(name).trim(); return; } out.push({name:String(name||"").trim(),lat:+lat,lng:+lng,src}); };
-  RANK0.forEach(r=>add(r.name,r.lat,r.lng,"pin")); (RULES||[]).forEach(r=>add(r.name,r.lat,r.lng,"rule")); RKDB.list.forEach(r=>add(r.name,r.lat,r.lng,"osm")); try{ standsAuto().forEach(r=>add(r.name,r.lat,r.lng,"auto")); }catch(e){} return out; }
+  RANK0.forEach(r=>add(r.name,r.lat,r.lng,"pin")); (RULES||[]).forEach(r=>add(r.name,r.lat,r.lng,"rule")); (RKDB.crowd||[]).forEach(r=>add(r.name,r.lat,r.lng,"crowd")); RKDB.list.forEach(r=>add(r.name,r.lat,r.lng,"osm")); try{ standsAuto().forEach(r=>add(r.name,r.lat,r.lng,"auto")); }catch(e){} return out; }
 // 名前の無い乗り場（地図データに名前が無い所が多い）は、近く（400m）の駅の名前で呼ぶ
 function rkLabel(r){ if(r.name) return r.name; let b=null,bk=0.4; (STN||[]).forEach(x=>{ if(!(Math.abs(x.lat)>0)) return; const k=kmBetween(r.lat,r.lng,x.lat,x.lng); if(k<bk){ bk=k; b=x; } }); return b?String(b.name).replace(/駅$/,"")+"駅前":""; }
 function rkName(r){ const n=rkLabel(r); return !n?"さっき通った乗り場":/乗り?場|のりば/.test(n)?"さっきの"+n:"さっきの"+n+"の乗り場"; }
@@ -478,7 +484,7 @@ async function record(type, extra={}){
     await S.db.collection("events").add(doc);
     toast("✓ 記録しました："+(TYPE[type]||type)+(extra.src==="auto"?"（自動）":""));
     if(type==="pickup"||type==="dropoff") liveSend(type);
-    if(type==="stand_pos") rkQueue(doc.n);
+    if(type==="stand_pos") rkQueue(doc.n); if(type==="stand_start") rkStandAt(doc);
     if(SIGHT.includes(type)) sightSend(doc); else if(type==="pickup"){ const st=[...S.events].reverse().find(e=>e.at<doc.at&&["dropoff","stand","wait","shift_start","rest_end"].includes(e.type)&&e.shift===doc.shift);   // 空車になってから乗せるまで（乗り場の枯渇の自動の見分け・統計に使う）
       sightSend({...doc,type:doc.kind==="手上げ"?"took_hail":doc.kind==="乗り場"?"took_rank":"took_ride",gap:st?Math.round((doc.at-st.at)/1000):null}); }   // 乗せた：手上げならその辺りの「手上げのお客様」の知らせを消す。どれでも、枯渇の報告が本当だったかの確かめ・統計に使う
     if(type==="shift_end" && S.shift){ if(extra.late){ const b=trackBuf(); if(b&&b.pts){ b.pts=b.pts.filter(x=>x[0]*1000<=doc.at+60000); try{ localStorage.setItem("trkbuf",JSON.stringify(b)); }catch(e){} } } trackSave(true); if(extra.late){ const sid=S.shift.id, lim=doc.at+60000; // 入庫のあとに記録された走行（家での移動など）を消す
@@ -3063,7 +3069,7 @@ function standsShare(){ if(!txIn()) return; try{ localStorage.setItem("minnavi.t
   rules:RULES.filter(r=>r.lat!=null).slice(0,600).map(r=>({name:r.name,lat:r.lat,lng:r.lng,tags:(r.tags||"").split(",").filter(Boolean).slice(0,2).join("・"),x:String(r.text||"").slice(0,90)})),
   auto:(()=>{ const a=standsAuto().slice(0,200).map(o=>({name:o.name,lat:o.lat,lng:o.lng,me:o.me,all:o.all,wait:o.wait}));
     // 正確な位置が分かっている乗り場（教えてもらった点・OpenStreetMap）を先に。近くの「記録から」の粗い点はそちらに寄せる（12/11）
-    const exact=(typeof RANK0!=="undefined"?RANK0:[]).concat(typeof RKDB!=="undefined"?RKDB.list:[]).filter(x=>!RULES.some(r=>kmBetween(r.lat,r.lng,x.lat,x.lng)<0.15));
+    const exact=(typeof RANK0!=="undefined"?RANK0:[]).concat(typeof RKDB!=="undefined"?(RKDB.crowd||[]).concat(RKDB.list):[]).filter(x=>!RULES.some(r=>kmBetween(r.lat,r.lng,x.lat,x.lng)<0.15));
     const keep=[]; exact.forEach(x=>{ if(!keep.some(k=>kmBetween(k.lat,k.lng,x.lat,x.lng)<0.15)) keep.push({name:x.name,lat:x.lat,lng:x.lng,exact:1,dir:x.dir||""}); });
     return keep.concat(a.filter(o=>!keep.some(k=>kmBetween(k.lat,k.lng,o.lat,o.lng)<0.3))).slice(0,300); })()})); }catch(e){} }
 // 地図から来たとき（/driver/app/?rule=…）：その場所のルールを開く。なければ、その場所を入れて書く画面
