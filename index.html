@@ -429,7 +429,7 @@ const CO_NEAR=["大阪","京都","兵庫","奈良","和歌山","滋賀"];
 let coSrv=null; try{ coSrv=JSON.parse(localStorage.getItem("coSrv")||"null"); }catch(e){}
 function coNorm(x){ return String(x||"").normalize("NFKC").replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).replace(/株式会社|\(株\)|（株）|有限会社|[\s・ー\-]/g,"").toLowerCase(); }
 function coCands(){ const m=new Map(); (coSrv||[]).slice().sort((a,b)=>b.n-a.n).forEach(x=>{ if(x&&x.co) m.set(x.co,{co:x.co,of:[...new Set([...(x.of||[]),...(CO_OF[x.co]||[])])],srv:1}); }); CO_JP.c.forEach(x=>{ if(!m.has(x[0])) m.set(x[0],{co:x[0],of:x[3]||[]}); }); return [...m.values()]; }
-async function goalLoad(){ if(!S.db) return; let x=null; try{ const d=await S.db.collection("reports").doc("settings").get(); x=d.exists?d.data():{}; G.set=x; G.target=x.target||null; G.hours=x.planHours||null; G.end=/^(\d{1,2}:\d\d|\+\d{2,4})$/.test(x.planEnd||"")?x.planEnd:null; if(x.cutoff) N.cutoff=x.cutoff; if(x.rate) N.rate=x.rate; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate; if(x.rest) N.rest=x.rest; }catch(e){} G.loaded=true; render(); viewRefresh(); nickSync();
+async function goalLoad(){ if(!S.db) return; let x=null; try{ const d=await S.db.collection("reports").doc("settings").get(); x=d.exists?d.data():{}; G.set=x; G.target=x.target||null; G.hours=x.planHours||null; G.end=/^(\d{1,2}:\d\d|\+\d{2,4})$/.test(x.planEnd||"")?x.planEnd:null; if(x.cutoff) N.cutoff=x.cutoff; if(x.rate) N.rate=x.rate; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate; if(x.rest) N.rest=x.rest; }catch(e){} G.loaded=true; render(); viewRefresh(); nickSync(); standsShare();
   // 初めて使う人（設定がまだ何もない人）には、はじめの設定を出す
   if(x&&!x.setupDone&&!x.rate&&!x.cutoff&&!document.getElementById("setupOv")&&!TX.gate) setupOpen(false); }
 // 入庫の時刻（12/7 パールさん：時間数より「何時に入庫」）。出庫から30分より後で、いちばん近いその時刻。未設定なら前の「乗務の長さ」
@@ -3005,7 +3005,9 @@ let RULES_T=0;
 async function rulesSync(force){ if(!force&&Date.now()-RULES_T<1800000) return; RULES_T=Date.now();
   try{ const api=window.claude&&window.claude.use?await window.claude.use("rules"):null; if(!api) return; const l=await api.list(); if(Array.isArray(l)){ RULES=rulesNorm(l); try{ localStorage.setItem("rulesCache",JSON.stringify(l)); }catch(e){} standsShare(); } }catch(e){} }
 // みんなびの地図に乗り場（ルールあり・記録から見つかった所）を出すために、同じ端末に書き残す（12/8 パールさん「地図からルールとか入れれる？」。送らない）
-function standsShare(){ if(!txIn()) return; try{ localStorage.setItem("minnavi.taxi.stands",JSON.stringify({at:Date.now(),
+// 地図（みんなび）で乗り場を自分の営業区域の中だけ出すために、区域（会社・営業所から）と交通圏の表も渡す。個人で書いた区域は表にある名前のときだけ（12/11 パールさん）
+function standsAr(){ try{ const set=G.set||{}, a=myArea(set); if(!a) return ""; if(set.indiv&&!Object.values(KOTSU).includes(a)) return ""; return a; }catch(e){ return ""; } }
+function standsShare(){ if(!txIn()) return; try{ localStorage.setItem("minnavi.taxi.stands",JSON.stringify({at:Date.now(),ar:standsAr(),kotsu:KOTSU,
   rules:RULES.filter(r=>r.lat!=null).slice(0,600).map(r=>({name:r.name,lat:r.lat,lng:r.lng,tags:(r.tags||"").split(",").filter(Boolean).slice(0,2).join("・"),x:String(r.text||"").slice(0,90)})),
   auto:standsAuto().slice(0,200).map(o=>({name:o.name,lat:o.lat,lng:o.lng,me:o.me,all:o.all,wait:o.wait}))})); }catch(e){} }
 // 地図から来たとき（/driver/app/?rule=…）：その場所のルールを開く。なければ、その場所を入れて書く画面
