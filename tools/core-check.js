@@ -46,7 +46,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url());
     if (u.pathname.startsWith('/api/taxi/')) { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} const op = u.pathname.split('/').pop(), now = Date.now();
       if (op === 'sight') { SIGHTS.push({ ...q, at: q.at || now }); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); }
-      if (op === 'near') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: SIGHTS.filter(x => x.dev !== q.dev && now - x.at < 20 * 60000 && Math.abs(x.lat - q.lat) < 0.03).map(x => ({ at: x.at, r: 600000, kind: x.kind, lat: x.lat, lng: x.lng, pl: x.pl || '', ...(x.kind === 'taxi_out' ? { np: 2, area: 1 } : {}) })) }) });
+      if (op === 'ranks') { const st = SIGHTS.filter(x => x.kind === 'stand_at'), devs = new Set(st.map(x => x.dev)); return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ spots: devs.size >= 2 ? [{ lat: st[0].lat, lng: st[0].lng, people: devs.size, dir: '南向き' }] : [] }) }); }
+      if (op === 'near') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: SIGHTS.filter((x, i, a) => x.kind !== 'rank_count' || !a.some((y, j) => j > i && y.kind === 'rank_count' && y.pl === x.pl)).filter(x => x.dev !== q.dev && now - x.at < 20 * 60000 && Math.abs(x.lat - q.lat) < 0.03).map(x => ({ at: x.at, r: x.kind === 'rank_count' ? 2700000 : 600000, kind: x.kind, lat: x.lat, lng: x.lng, pl: x.pl || '', ...(x.kind === 'taxi_out' ? { np: 2, area: 1 } : {}), ...(x.kind === 'rank_count' ? { n: x.n, o: x.o == null ? undefined : x.o, q: x.q, usual: { n: 5, days: 4 } } : {}) })) }) });
       const devs = new Set(SIGHTS.map(x => x.dev)); return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ cells: devs.size >= 2 ? [{ lat: 34.7005, lng: 135.5012, people: devs.size, hail: SIGHTS.filter(x => x.kind === 'seen_hail').length, rank: 0, peopleMany: SIGHTS.filter(x => x.kind === 'people_many').length, taxiFew: 0, taxiMany: 0, others: null, pl: '北区曽根崎' }] : [] }) }); }
     if (u.pathname.startsWith('/api/')) return r.fulfill({ contentType: 'application/json', body: '{}' });
     const f = path.join(ROOT, u.pathname.replace(/^\/driver\/app\/?/, '') || 'index.html'); return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: '' }); });
@@ -263,6 +264,57 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     if (process.env.SHOT) { await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').click()); await p.waitForTimeout(800); await p.evaluate(() => { document.getElementById('rankBox').open = true; document.getElementById('rankBox').scrollIntoView(); }); await p.waitForTimeout(600); const bb = await (await p.$('#rankBox')).boundingBox(); await p.setViewportSize({ width: 390, height: Math.ceil(bb.height) + 40 }); await p.evaluate(() => document.getElementById('rankBox').scrollIntoView()); await p.waitForTimeout(300); await (await p.$('#rankBox')).screenshot({ path: process.env.SHOT }); }
     const fb = await p.$('#rankIn button:has-text("フォローする")'); ok(!!fb, '他の人の行に「フォローする」がある');
     if (fb) { await fb.evaluate(e => e.click()); await p.waitForTimeout(800); ok(FOLLOWQ.some(q => q.fid === 'aaaaaaaaaaaa' && q.on === true), '「フォローする」で保存先にフォローが届く'); }
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
+  // 8) 乗り場の台数を通りがかりに（12/10 パールさん「乗り場の横を通過した時にどれぐらいいましたか？きくのは？」）
+  console.log('8) 乗り場の横を通ったら台数を聞く → みんなに出る');
+  { SIGHTS.length = 0; const c = await ctx(b, () => []); const errs = [];
+    const mkp = async (dev) => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message));
+      await p.addInitScript(d => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify(d)); localStorage.setItem('minnavi.app.did', '0123456789abcdef'); }, dev);
+      await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(3500);
+      await p.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.remove(); }); }); return p; };
+    const A = await mkp('aaaaaaaa55556666'); await A.evaluate(() => record('shift_start')); await A.waitForTimeout(800);
+    const drive = (p, pts) => p.evaluate((pts) => { RULES = [{ name: '新大阪', lat: 34.7335, lng: 135.5003, text: '', at: 1, ver: 1 }]; for (const [la, ln] of pts) { S.pos = { lat: la, lng: ln, acc: 10, at: Date.now() }; rkTick(); } return !!document.getElementById('rankAsk'); }, pts);
+    const PASS = [[34.7312, 135.5003], [34.7327, 135.5003], [34.7335, 135.5004], [34.7344, 135.5003], [34.7352, 135.5003]];
+    ok(!(await drive(A, PASS.slice(0, 3))), '近づいている間は聞かない');
+    ok(await drive(A, PASS.slice(3)), '空車で乗り場の横（100m以内）を通り過ぎたら聞く');
+    const q = await A.evaluate(() => document.getElementById('rankAsk').innerText);
+    ok(/さっきの新大阪の乗り場、何台いた/.test(q) && /7〜9/.test(q) && /10〜/.test(q) && /見てない/.test(q), '「さっきの天満の乗り場、何台いた？」と5つの数・見てない');
+    const big = await A.evaluate(() => [...document.querySelectorAll('#rankAsk button')].every(b => b.getBoundingClientRect().height >= 52));
+    ok(big, '運転中でも押せる大きさ（高さ52px以上）');
+    if (process.env.SHOTS) await A.screenshot({ path: process.env.SHOTS + '/rank-ask.png' });
+    await A.click('#rankAsk button:has-text("7〜9")'); await A.waitForTimeout(1500);
+    const s1 = SIGHTS.find(x => x.kind === 'rank_count' && !x.q);
+    ok(s1 && s1.n === 8 && s1.pl === '新大阪' && s1.pd <= 100 && Math.abs(s1.lat - 34.7335) < 1e-4 && s1.did === '0123456789abcdef', '押した数が乗り場の位置・名前・近づいた距離つきでみんなの保存先に届く');
+    ok(/外にも/.test(await A.evaluate(() => document.getElementById('rankAsk').innerText)), '押したあと「外にも待ってた？」を聞く（わかれば）');
+    if (process.env.SHOTS) await A.screenshot({ path: process.env.SHOTS + '/rank-out.png' });
+    await A.click('#rankAsk button:has-text("1〜3")'); await A.waitForTimeout(1200);
+    ok(SIGHTS.some(x => x.kind === 'rank_count' && x.o === 2), '外の空車も届く');
+    ok(!(await A.evaluate(() => !!document.getElementById('rankAsk'))), '押したら閉じる');
+    ok(await A.evaluate(() => S.events.some(e => e.type === 'rank_seen' && e.cnt === 8)), '自分の記録にも残る（何曜日の何時のデータ）');
+    ok(!(await drive(A, PASS.slice().reverse())), '同じ乗り場は20分聞かない');
+    const B = await mkp('bbbbbbbb77778888'); await B.evaluate(() => record('shift_start')); await B.waitForTimeout(800);
+    await B.evaluate(async () => { S.pos = { lat: 34.730, lng: 135.50, acc: 10, at: Date.now() }; await sightPoll(true); });
+    const bt = await B.evaluate(() => { const x = document.getElementById('sightBox'); return x && !x.hidden ? x.innerText : ''; });
+    ok(/新大阪 8台/.test(bt) && /外にも2台/.test(bt) && /ふだんこの時間は5台くらい/.test(bt), 'ほかの乗務員の画面に「新大阪 8台（いま）・外にも2台・ふだん5台くらい」が出る');
+    if (process.env.SHOTS) await B.screenshot({ path: process.env.SHOTS + '/rank-other.png' });
+    await B.evaluate(() => record('pickup', { kind: '手上げ' })); await B.waitForTimeout(800);
+    ok(!(await drive(B, PASS)), '実車中は聞かない');
+    // 教えてもらった正確な点（天満＝天神橋筋の南向き・JRの線路のすぐ南。12/11 パールさん）：天神橋筋を南へ通ると聞く。東へ約100m の天満駅前の道では聞かない
+    const D = await mkp('dddddddd12121212'); await D.evaluate(() => record('shift_start')); await D.waitForTimeout(800);
+    const along = (lng) => D.evaluate((lng) => { RULES = []; RKP.asked = {}; RKP.lastAsk = 0; let got = ''; for (const la of [34.7075, 34.7062, 34.7053, 34.7044, 34.7035]) { S.pos = { lat: la, lng, acc: 10, at: Date.now() }; rkTick(); const e = document.getElementById('rankAsk'); if (e && !got) got = e.innerText; } rkClose(); return got; }, lng);
+    ok(/さっきの天満の乗り場/.test(await along(135.51098)), '天神橋筋（天満の乗り場の前）を通ると「天満」で聞く');
+    ok(!(await along(135.5135)), '東へ約200m 離れた道では聞かない');
+    // 地図データにも記録にも無い乗り場：2人が「乗り場に並ぶ」を押した位置から見つけて、次に通った人に聞く
+    for (const P2 of [B, D]) { await P2.evaluate(() => { const e = S.events.filter(x => x.type === 'pickup').pop(); return e ? record('dropoff', { amount: 1000 }) : null; }); await P2.waitForTimeout(500); await P2.evaluate(() => { S.pos = { lat: 34.6900, lng: 135.5300, acc: 10, at: Date.now() }; }); await P2.evaluate(() => record('stand_start')); await P2.waitForTimeout(800); }
+    ok(SIGHTS.filter(x => x.kind === 'stand_at' && Math.abs(x.lat - 34.69) < 1e-4).length >= 2, '「乗り場に並ぶ」を押した位置が送られる');
+    const nw = await D.evaluate(async () => { await record('stand_end', { why: '乗せずに' }); await new Promise(r => setTimeout(r, 600)); RKDB.crAt = 0; S.pos = { lat: 34.6880, lng: 135.5300, acc: 10, at: Date.now() }; await rkCrowd(S.pos); RULES = []; RKP.asked = {}; RKP.lastAsk = 0; let got = ''; for (const la of [34.6880, 34.6893, 34.6900, 34.6908, 34.6916]) { S.pos = { lat: la, lng: 135.5300, acc: 10, at: Date.now() }; rkTick(); const e = document.getElementById('rankAsk'); if (e && !got) got = e.innerText; } rkClose(); return got; });
+    ok(/何台いた/.test(nw), '2人が並んだ所は乗り場として見つかり、通った人に台数を聞く');
+    const C = await mkp('cccccccc99990000'); await C.evaluate(() => record('shift_start')); await C.waitForTimeout(800);
+    for (let i = 0; i < 3; i++) { await C.evaluate((i) => { RKP.asked = {}; RKP.lastAsk = 0; }, i); await drive(C, PASS); await C.click('#rankAsk button:has-text("見てない")'); }
+    await C.evaluate(() => { RKP.asked = {}; RKP.lastAsk = 0; }); ok(!(await drive(C, PASS)), '続けて3回「見てない」ならその乗務は聞かない（しつこくしない）');
+    await C.evaluate(() => { RKP.miss = 0; S.pos = { lat: 34.7335, lng: 135.5003, acc: 10, at: Date.now() }; }); await C.evaluate(() => record('stand_start')); await C.waitForTimeout(500); await C.evaluate(() => record('stand_pos', { n: '6' })); await C.waitForTimeout(1500);
+    ok(SIGHTS.some(x => x.kind === 'rank_count' && x.q === 1 && x.n === 6 && x.pl === '新大阪'), '並んで「今何台目」を押すと、その乗り場の台数としても届く');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();
