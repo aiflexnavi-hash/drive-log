@@ -248,6 +248,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     { await p.evaluate(() => document.querySelector('#nakamaOv [data-k="fi"]').click()); await p.waitForTimeout(300); await p.fill('#nakamaOv input[placeholder="ニックネームで探す"]', 'みつ'); await p.waitForTimeout(1500);
       const ft = await p.evaluate(() => document.getElementById('nakamaOv').innerText); ok(FINDQ.some(q => q.q === 'みつ') && /みつけた人/.test(ft) && /フォローする/.test(ft), 'ニックネームで探して、フォローできる');
       await p.evaluate(() => document.querySelector('#nakamaOv [data-k="fo"]').click()); await p.waitForTimeout(800); }
+    { const fq = await p.evaluate(async () => { const o = document.getElementById('nakamaOv'); const keep = o.style.display; o.style.display = 'none'; nakamaOpen(undefined, 'プロフの人'); await new Promise(r => setTimeout(r, 1500)); const all = [...document.querySelectorAll('#nakamaOv')]; const t = all[all.length - 1].innerText; all[all.length - 1].remove(); o.style.display = keep; return t; });
+      ok(FINDQ.some(q => q.q === 'プロフの人') && /みつけた人/.test(fq), 'みんなびのプロフィールから来たら（#nakama&find=名前）、🔍探す にその名前で出る'); }
     ok(/外した人（フォローし直せます）/.test(tn) && /外した人A さん/.test(tn), '外した人が残り、フォローし直せる');
     { const n0 = FOLLOWQ.length; const rb = await p.$('#nakamaOv button:has-text("フォローし直す")'); if (rb) { await rb.evaluate(e => e.click()); await p.waitForTimeout(800); } ok(FOLLOWQ.slice(n0).some(q => q.fid === 'eeeeeeeeeeee' && q.on === true), '「フォローし直す」で保存先にフォローが届く'); }
     { const n0 = FOLLOWQ.length; await p.evaluate(() => [...document.querySelectorAll('#nakamaOv button')].find(b => b.textContent === 'フォローを外す').click()); await p.waitForTimeout(300);

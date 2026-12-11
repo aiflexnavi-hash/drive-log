@@ -2842,14 +2842,14 @@ async function nakamaCard(){ const box=$("nakamaCard"); if(!box) return; if(!txO
     b.append(mk("div","font-size:20px;font-weight:700","👥 仲間"+(n?"　🎉 応援が"+n+"件":"")),mk("div","font-size:16px;margin-top:2px",fo==null?"フォロー中・フォロワー・届いた応援を見る":"フォロー中 "+fo+"人・フォロワー "+fc+"人　（押して開く）","note"));
     box.append(b); };
   draw(NK.r); const r=await nkLoad(); draw(r); }
-function nakamaOpen(tab){ const ov=mk("div","position:fixed;inset:0;z-index:4050;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); ov.id="nakamaOv";
+function nakamaOpen(tab,q){ if(q) tab="fi";  const ov=mk("div","position:fixed;inset:0;z-index:4050;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px))"); ov.id="nakamaOv";
   const bx=mk("div","max-width:560px;margin:0 auto;font-size:18px"); ov.append(bx); document.body.append(ov);
   const top=mk("div","display:flex;align-items:center;gap:8px"); top.append(mk("h2","font-size:22px;margin:4px 0;flex:1","👥 仲間"));
   const x=btn("✕","ghost",()=>{ ov.remove(); nakamaCard(); }); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px"; top.append(x); bx.append(top);
   bx.append(mk("div","font-size:15px;line-height:1.5;margin-bottom:6px","フォローした人・紹介でつながった人どうしで、実車・降車（場所なし）や今日のロングが見えて、応援を送り合えます。","note"));
   const ch=mk("div","margin:6px 0",null,"chips"), body=mk("div",""); bx.append(ch,body);
   const T=[["fo","フォロー中"],["fa","フォロワー"],["fi","🔍 探す"],["me","自分が見せるもの"]]; let cur=tab||"fo";
-  const show=k=>{ cur=k; [...ch.children].forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k))); body.replaceChildren(k==="fo"?followingBox():k==="fa"?fansBox():k==="fi"?findBox():followShareBox());
+  const show=k=>{ cur=k; [...ch.children].forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k))); body.replaceChildren(k==="fo"?followingBox():k==="fa"?fansBox():k==="fi"?findBox(k===tab?q:""):followShareBox());
     if(k==="fo"){ const fb=btn("🔍 ニックネームで探してフォローする","ghost",()=>show("fi")); fb.dataset.free="1"; fb.style.cssText="width:100%;min-height:48px;margin-top:10px"; body.append(fb); } };
   T.forEach(([k,l])=>{ const b=btn(l,"",()=>show(k)); b.dataset.free="1"; b.dataset.k=k; ch.append(b); }); show(cur);
   try{ localStorage.setItem("nkSeen",String(Date.now())); }catch(e){} nkDot(); nkLoad(true); }
@@ -2880,7 +2880,8 @@ async function liveSend(type){ try{ const fs=(G.set&&G.set.fShare)||{};
     if(fs.live===false||!txOk()||!window.claude||!window.claude.use) return; const api=await window.claude.use("follow"); if(!api||!api.live) return;
     if(type==="pickup") await api.live("on"); else { const on=[...S.events].reverse().find(e=>e.type==="pickup"); await api.live("off",liveKm(on)); } }catch(e){} }
 // ニックネームで探す（12-10 パールさん「その人を探すすべがない」「Xと同じで」）
-function findBox(){ const w=mk("div",""), inp=document.createElement("input"); inp.placeholder="ニックネームで探す"; inp.autocomplete="off"; inp.maxLength=12; inp.style.cssText="width:100%;box-sizing:border-box;font-size:20px;min-height:52px;margin-top:4px";
+// q：みんなびのプロフィールの「🚕 タクシーの立ち回りを見る」から来たときの名前（/driver/app/#nakama&find=…。12/12）
+function findBox(q0){ const w=mk("div",""), inp=document.createElement("input"); inp.placeholder="ニックネームで探す"; inp.autocomplete="off"; inp.maxLength=12; inp.style.cssText="width:100%;box-sizing:border-box;font-size:20px;min-height:52px;margin-top:4px";
   const res=mk("div","margin-top:6px"); let tm=null, seq=0;
   const go=async()=>{ const q=inp.value.trim(); const my=++seq; if(!q){ res.replaceChildren(); return; } res.replaceChildren(mk("div","font-size:16px","探しています…","note"));
     try{ const api=await window.claude.use("follow"); const r=await api.find(q); if(my!==seq) return; res.replaceChildren();
@@ -2891,7 +2892,7 @@ function findBox(){ const w=mk("div",""), inp=document.createElement("input"); i
         b.dataset.free="1"; b.style.minHeight="44px"; row.append(b); res.append(row); }); }
     catch(e){ if(my===seq) res.replaceChildren(mk("div","font-size:16px","探せませんでした。電波のあるところでもう一度","note")); } };
   inp.addEventListener("input",()=>{ clearTimeout(tm); tm=setTimeout(go,500); });
-  w.append(inp,res); setTimeout(()=>inp.focus(),100); return w; }
+  w.append(inp,res); if(q0){ inp.value=String(q0).slice(0,12); setTimeout(go,50); } else setTimeout(()=>inp.focus(),100); return w; }
 function refollowRow(f,w,just){ const row=mk("div","display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)");
   row.append(mk("div","flex:1;font-size:17px",(f.nick||"この人")+" さん"+(just?"（外しました）":"")));
   const b=btn("フォローし直す","vacant",async()=>{ b.disabled=true; try{ const api=await window.claude.use("follow"); await api.set(f.fid,true); toast("✓ "+(f.nick||"この人")+" さんをフォローし直しました"); if(w&&w.isConnected) w.replaceWith(followingBox()); else row.remove(); }catch(e){ b.disabled=false; toast(e&&e.code==="too_many"?"フォローは50人までです":"できませんでした。電波のあるところでもう一度",false); } });
