@@ -101,6 +101,9 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
         const t = document.getElementById('toast'), r = t.getBoundingClientRect(), el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const ok = t.classList.contains('show') && (el === t || t.contains(el) || getComputedStyle(t).pointerEvents === 'none' && +getComputedStyle(t).zIndex > 5000);
         [...document.querySelectorAll('button')].filter(b => b.textContent === 'やめる').forEach(b => b.click()); return ok; });
       ok(top, '全画面の上でも、お知らせ（「ルールかリンクを入れてください」など）が見える（12/11 パールさん「ボタン押しても画面が変わらない」）'); }
+    { const nk = await p.evaluate(async () => { localStorage.setItem('minnavi.nick', JSON.stringify({ n: 'テスト名', at: Date.now() + 1e6 })); await nickSync(); const a = (G.set || {}).nick;
+        await settingsPatch({ nick: 'タクシー名' }); const b = JSON.parse(localStorage.getItem('minnavi.nick')).n; return { a, b }; });
+      ok(nk.a === 'テスト名' && nk.b === 'タクシー名', 'ニックネームはみんなび全体で1つ（マイページで決めた名前がタクシーにも入り、タクシーで決めた名前もそろう）'); }
     ok(!/時刻表を足す/.test(all), '「時刻表を足す」はホームに出さない（12/8）');
     { const vis = all + '\n' + await p.evaluate(() => document.body.innerText); ok(!/(?<![お旅乗顧来集])客(?!様|単価)/.test(vis), '画面に「客」と書かない（お客様・方。12/9 パールさん）'); }
     const nN = await p.evaluate(async () => { let n = 0; for (let i = 0; i < 20; i++) { const d = await dayData(); n = Object.values(d).flat().filter(x => x.inc === 49860).length; if (n) break; await new Promise(r => setTimeout(r, 300)); } return n; });   // 保存先からの読み込みが済むまで待つ（読み込み前に数えると0件になる）
@@ -233,7 +236,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     { const kb = await p.$('#nakamaOv button:has-text("どんまい")'); if (kb) { await kb.evaluate(e => e.click()); await p.waitForTimeout(800); } ok(KUDOQ.some(q => q.fid === 'cccccccccccc' && q.d === 'L1765000300000'), '応援を押すと保存先に届く'); }
     ok(/ファンA/.test(tn) && /フォローし返す/.test(tn), 'フォロワーをフォローし返せる（外すことはできず、ブロックだけ）');
     ok(!/フォロワーを外す/.test(tn), 'フォロワーは外せない（X と同じ）');
-    ok(/ニックネームで探せるようにする/.test(tn) && /ニックネーム（ランキングと仲間で同じ）/.test(tn), 'ニックネームと、探せるかどうかを自分で決められる');
+    ok(/ニックネームで探せるようにする/.test(tn) && /ニックネーム（みんなび全体で1つ/.test(tn), 'ニックネームと、探せるかどうかを自分で決められる');
     { await p.evaluate(() => document.querySelector('#nakamaOv [data-k="fi"]').click()); await p.waitForTimeout(300); await p.fill('#nakamaOv input[placeholder="ニックネームで探す"]', 'みつ'); await p.waitForTimeout(1500);
       const ft = await p.evaluate(() => document.getElementById('nakamaOv').innerText); ok(FINDQ.some(q => q.q === 'みつ') && /みつけた人/.test(ft) && /フォローする/.test(ft), 'ニックネームで探して、フォローできる');
       await p.evaluate(() => document.querySelector('#nakamaOv [data-k="fo"]').click()); await p.waitForTimeout(800); }

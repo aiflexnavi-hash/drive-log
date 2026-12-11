@@ -429,7 +429,7 @@ const CO_NEAR=["大阪","京都","兵庫","奈良","和歌山","滋賀"];
 let coSrv=null; try{ coSrv=JSON.parse(localStorage.getItem("coSrv")||"null"); }catch(e){}
 function coNorm(x){ return String(x||"").normalize("NFKC").replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).replace(/株式会社|\(株\)|（株）|有限会社|[\s・ー\-]/g,"").toLowerCase(); }
 function coCands(){ const m=new Map(); (coSrv||[]).slice().sort((a,b)=>b.n-a.n).forEach(x=>{ if(x&&x.co) m.set(x.co,{co:x.co,of:[...new Set([...(x.of||[]),...(CO_OF[x.co]||[])])],srv:1}); }); CO_JP.c.forEach(x=>{ if(!m.has(x[0])) m.set(x[0],{co:x[0],of:x[3]||[]}); }); return [...m.values()]; }
-async function goalLoad(){ if(!S.db) return; let x=null; try{ const d=await S.db.collection("reports").doc("settings").get(); x=d.exists?d.data():{}; G.set=x; G.target=x.target||null; G.hours=x.planHours||null; G.end=/^(\d{1,2}:\d\d|\+\d{2,4})$/.test(x.planEnd||"")?x.planEnd:null; if(x.cutoff) N.cutoff=x.cutoff; if(x.rate) N.rate=x.rate; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate; if(x.rest) N.rest=x.rest; }catch(e){} G.loaded=true; render(); viewRefresh();
+async function goalLoad(){ if(!S.db) return; let x=null; try{ const d=await S.db.collection("reports").doc("settings").get(); x=d.exists?d.data():{}; G.set=x; G.target=x.target||null; G.hours=x.planHours||null; G.end=/^(\d{1,2}:\d\d|\+\d{2,4})$/.test(x.planEnd||"")?x.planEnd:null; if(x.cutoff) N.cutoff=x.cutoff; if(x.rate) N.rate=x.rate; if(x.ashi!=null) N.ashi=x.ashi; if(x.ashiRate!=null) N.ashiRate=x.ashiRate; if(x.rest) N.rest=x.rest; }catch(e){} G.loaded=true; render(); viewRefresh(); nickSync();
   // 初めて使う人（設定がまだ何もない人）には、はじめの設定を出す
   if(x&&!x.setupDone&&!x.rate&&!x.cutoff&&!document.getElementById("setupOv")&&!TX.gate) setupOpen(false); }
 // 入庫の時刻（12/7 パールさん：時間数より「何時に入庫」）。出庫から30分より後で、いちばん近いその時刻。未設定なら前の「乗務の長さ」
@@ -603,7 +603,14 @@ function goalMonthRow(box,sales){
 }
 /* ---------- はじめの設定（締め日・歩合・足切り・出番日・月の目標） ---------- */
 // 設定は reports/settings にまとめて入れる。ほかの項目を消さないよう、いつも今の中身に足して保存する
-async function settingsPatch(p){ const ref=S.db.collection("reports").doc("settings"); const d=await ref.get(); const x=d.exists?d.data():{}; const n={...x,...p}; await ref.set(n); G.set=n; return n; }
+// ニックネームはみんなび全体で1つ（12/11 パールさん「みんなび全体としてのユーザーネーム？」）。同じ端末のみんなび（マイページの👥 仲間）と、この端末の保存場所 minnavi.nick でそろえる。新しく決めたほうが勝つ
+const NICK_LS="minnavi.nick";
+function nickLs(){ try{ const x=JSON.parse(localStorage.getItem(NICK_LS)||"null"); return x&&typeof x.n==="string"?x:null; }catch(e){ return null; } }
+function nickLsSet(n,at){ try{ localStorage.setItem(NICK_LS,JSON.stringify({n:String(n||"").slice(0,12),at:at||Date.now()})); }catch(e){} }
+async function nickSync(){ const set=G.set||{}, L=nickLs();
+  if(L&&L.n&&L.n!==set.nick&&L.at>(set.nickAt||0)){ try{ await settingsPatch({nick:L.n,nickAt:L.at},true); }catch(e){} return; }
+  if(set.nick&&(!L||!L.n||(set.nickAt||0)>L.at)) nickLsSet(set.nick,set.nickAt||1); }
+async function settingsPatch(p,quiet){ if(p&&typeof p.nick==="string"&&!quiet){ p={...p,nickAt:Date.now()}; nickLsSet(p.nick,p.nickAt); } const ref=S.db.collection("reports").doc("settings"); const d=await ref.get(); const x=d.exists?d.data():{}; const n={...x,...p}; await ref.set(n); G.set=n; return n; }
 /* 日本の祝日（ネットを使わず計算。振替休日・国民の休日も） */
 const HOL={};
 function jpHolYear(y){ if(HOL[y]) return HOL[y]; const h={}, k=(m,d)=>y+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0");
@@ -2697,7 +2704,7 @@ const FS_ITEMS=[["live","実車・降車（その場で。場所は出さず、�
 // フォローした人に見せるもの（11/28 決定・12-10 確認）：時間帯と乗せた所（町名まで）は最初から見せ、外せる。日ごとの成績は本人が付けたときだけ
 function followShareBox(){ const set=G.set||{}, fs=Object.assign({live:true,band:true,pl:true,days:false},set.fShare||{});
   const w=mk("div","margin:10px 0 4px;padding:10px;border:1px solid var(--line);border-radius:10px");
-  { const set0=G.set||{}; w.append(mk("div","font-size:17px;font-weight:700","ニックネーム（ランキングと仲間で同じ）"));
+  { const set0=G.set||{}; w.append(mk("div","font-size:17px;font-weight:700","ニックネーム（みんなび全体で1つ。ランキング・タクシーの仲間・マイページの👥 仲間で同じ）"));
     const nr=mk("div","display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0"); const ni=document.createElement("input"); ni.value=set0.nick||""; ni.placeholder="ニックネーム（12文字まで）"; ni.maxLength=12; ni.style.cssText="flex:1;min-width:160px;font-size:18px;min-height:48px;box-sizing:border-box";
     const ns=btn("決める","vacant",async()=>{ const nv=ni.value.trim().replace(/[<>"']/g,"").slice(0,12); if(!nv){ toast("ニックネームを入れてください",false); return; } try{ await settingsPatch({nick:nv}); G.set=Object.assign({},G.set||{},{nick:nv}); toast("✓ ニックネームを「"+nv+"」にしました（探せるまで最大1時間）"); }catch(e){ toast("保存できませんでした",false); } }); ns.dataset.free="1"; ns.style.minHeight="48px"; nr.append(ni,ns); w.append(nr);
     const lb=document.createElement("label"); lb.style.cssText="display:flex;gap:10px;align-items:center;min-height:44px;font-size:17px;cursor:pointer"; const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=set0.findMe!==false; cb.style.cssText="width:24px;height:24px;flex:none";
