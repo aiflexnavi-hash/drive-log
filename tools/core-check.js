@@ -319,5 +319,36 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(SIGHTS.some(x => x.kind === 'rank_count' && x.q === 1 && x.n === 6 && x.pl === '新大阪'), '並んで「今何台目」を押すと、その乗り場の台数としても届く');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
+  // 9) 日報の合計欄と明細が合わないとき（12/12 パールさん「なんか合わない。よくわからない」：赤い文が3つ食い違っていた）
+  console.log('9) 日報の合計と明細が合わないときは1つの箱で、その場で直せる');
+  { const st = new Date(new Date(NOW - 3 * DAY + 9 * 3600000).toISOString().slice(0, 10) + 'T22:00:00+09:00').getTime();
+    const g = [], A = (i, d) => g.push({ c: 'events', i: 'shG-' + i, u: 900 + i, d: { shift: 'shG', ...d } });
+    g.push({ c: 'shifts', i: 'shG', u: 899, d: { start: st, end: st + 7 * 3600000 } });
+    A(1, { type: 'pickup', place: '北区曽根崎', at: st + 175 * M }); A(2, { type: 'dropoff', amount: 1700, at: st + 185 * M });
+    A(3, { type: 'pickup', place: '北区梅田', at: st + 195 * M }); A(4, { type: 'dropoff', amount: 1900, at: st + 201 * M });
+    A(5, { type: 'pickup', place: '北区天満', at: st + 300 * M }); A(6, { type: 'dropoff', amount: 1700, at: st + 311 * M });
+    // 日報：合計欄 5,300円。明細は 01:21 の行が読めておらず、05:11 の行を 2,000円 と読み違えた（足し算 3,700円・差 1,600円）
+    g.push({ c: 'reports', i: 'shG', u: 950, d: { shift: 'shG', date: new Date(st + 9 * 3600000).toISOString().slice(0, 10), start: '22:00', end: '05:00', total: 5300, verified: 'photo', rests: [], rides: [{ on: '00:55', off: '01:05', fare: 1700, from: '北区曽根崎', to: '北区西天満' }, { on: '03:00', off: '03:11', fare: 2000, from: '北区天満', to: '都島区' }] } });
+    const c = await ctx(b, () => data().concat(g)); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(2500);
+    const txt = async () => { await p.evaluate(() => nipShowSaved('shG')); await p.waitForTimeout(1200); return p.evaluate(() => ({ t: (document.getElementById('nipOut') || {}).textContent || '', box: !!document.getElementById('nipGap') })); };
+    await p.evaluate(() => { ['setupOv','geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); document.querySelector('#tabs [data-v="after"]').click(); }); await p.waitForTimeout(1500);
+    let r = await txt();
+    ok(r.box && /合計欄と 1,600円 合いません/.test(r.t), '合わないときは1つの箱で「合計欄と 1,600円 合いません」と出る');
+    ok(!/読み落としのようです/.test(r.t) && !/自動では直していません/.test(r.t) && !/行の足し算 3,700円 が合いません/.test(r.t), '前の食い違う赤い文（差と違う金額を「読み落とし」と言う等）は出ない');
+    ok(!/ぴったり同じです/.test(r.t), '差（1,600円）がアプリの乗車（1,900円）と違うときは「この行の読み落とし」と言わない');
+    await p.evaluate(() => { const i = document.querySelector('#nipGap input[aria-label="2件目の日報の金額"]'); i.value = '1700'; i.dispatchEvent(new Event('input')); });
+    const t2 = await p.evaluate(() => document.getElementById('nipGap').textContent);
+    ok(/1,900円 の乗車とぴったり同じです/.test(t2), '読み違いを直すと、残りの差がアプリの 1,900円 の乗車と同じだと教える');
+    await p.evaluate(() => [...document.querySelectorAll('#nipGap button')].find(x => /を日報の行に足す/.test(x.textContent)).click());
+    const t3 = await p.evaluate(() => document.getElementById('nipGap').textContent);
+    ok(/明細の足し算が合計欄と合いました/.test(t3), '1タップで行を足すと合計欄と合う');
+    ok(await p.evaluate(() => [...document.querySelectorAll('#nipGap button')].find(x => /直して保存/.test(x.textContent)).disabled === false), '直したら「直して保存」が押せる');
+    await p.evaluate(() => [...document.querySelectorAll('#nipGap button')].find(x => /直して保存/.test(x.textContent)).click()); await p.waitForTimeout(2500);
+    const rep = await p.evaluate(async () => { const d = (await S.db.collection('reports').doc('shG').get()).data(); return { n: d.rides.length, sum: d.rides.reduce((a, x) => a + x.fare, 0), box: !!document.getElementById('nipGap') }; });
+    ok(rep.n === 3 && rep.sum === 5300 && !rep.box, '保存すると日報の明細が3件・5,300円になり、箱が消える（' + rep.n + '件・' + rep.sum + '円）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
   await b.close();
   console.log(fails.length ? '\n✗ ' + fails.length + '件 だめ' : '\n✓ 全部よし'); process.exit(fails.length ? 1 : 0); })();

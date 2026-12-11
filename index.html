@@ -2294,6 +2294,54 @@ function nipCheck(w,doc,appRides,appSum,row){
   else { const m=[]; if(dc>0) m.push("日報の方が "+dc+" 回多い → 乗車の押し忘れがあるかもしれません"); if(dc<0) m.push("アプリの方が "+(-dc)+" 回多い → 押し間違い・二重の記録かもしれません"); if(d) m.push("営収の差 "+(d>0?"+":"")+fmtYen(d)+"円（日報−アプリ）");
     m.forEach(t=>w.append(mk("p","font-size:18px",t,"err"))); }
 }
+// 12-12 パールさん「なんか合わない。よくわからない」：合計欄と明細が合わないとき、赤い文が3つ並んで食い違っていた
+// （差 1,570円 を「1,900円の乗車の読み落とし」と言っていた）。1つの箱にまとめ、紙の日報を見ながらこの場で金額を直せるようにする。
+// 直して合計が合えば、保存したあと今までどおりアプリの記録を日報に合わせる。
+function nipGapBox(doc,repSum,pairs,extraEv,rid){
+  const box=mk("div","border:2px solid var(--warn,#ffb74d);border-radius:14px;padding:12px;margin:10px 0;display:flex;flex-direction:column;gap:8px"); box.id="nipGap";
+  const rides=doc.rides.map(x=>({...x})); let total=doc.total; const appOf=new Map(pairs.map(p=>[p.x,p.e])); rides.forEach((x,i)=>{ x._src=doc.rides[i]; });
+  const head=mk("div","font-size:19px;font-weight:700;color:var(--warn,#ffb74d);line-height:1.45"); box.append(head);
+  const why=mk("div","font-size:16px;line-height:1.55"); box.append(why);
+  const hitBox=mk("div","display:flex;flex-direction:column;gap:6px"); box.append(hitBox);
+  box.append(mk("div","font-size:16px;line-height:1.55","紙の日報と見比べて、違う金額だけ直してください。アプリと違う行に色を付けています。"));
+  const COLS="display:grid;grid-template-columns:1fr 6.4em 5.4em;gap:6px;align-items:center";
+  const hd=mk("div",COLS+";font-size:14px;color:var(--muted);font-weight:700"); hd.append(mk("div",null,"乗車"),mk("div","text-align:right","日報"),mk("div","text-align:right","アプリ")); box.append(hd);
+  const list=mk("div","display:flex;flex-direction:column"); box.append(list);
+  const sumL=mk("div","font-size:17px;font-weight:700;line-height:1.5"); 
+  const totL=mk("label","display:grid;grid-template-columns:1fr 7.4em;gap:8px;align-items:center;font-size:16px;margin-top:4px"); totL.append(mk("span",null,"日報の合計欄（総営収）"));
+  const totI=document.createElement("input"); totI.type="number"; totI.inputMode="numeric"; totI.value=total; totI.setAttribute("aria-label","日報の合計欄");
+  const IST="font-size:18px;padding:6px;text-align:right;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;min-width:0;width:100%;box-sizing:border-box;min-height:44px";
+  totI.style.cssText=IST; totL.append(totI);
+  const save=btn("直して保存","vacant",async()=>{ save.disabled=true;
+    try{ await S.db.collection("reports").doc(rid).update({rides:rides.map(x=>({on:x.on||"",off:x.off||"",from:x.from||"",to:x.to||"",fare:Number(x.fare)||0,pay:x.pay||""})),total,count:rides.length,handFixAt:Date.now()});
+      if(N.synced) N.synced[rid]=0; toast("✓ 日報の明細を直しました"); nipShowSaved(rid); }
+    catch(e){ save.disabled=false; showErr("保存できませんでした。電波の良い所でもう一度押してください。"); } });
+  const re=btn("日報を撮り直す","ghost",()=>{ const c=$("camBtn"); if(c){ c.scrollIntoView({behavior:"smooth",block:"center"}); c.focus(); } });
+  const draw=()=>{ list.replaceChildren(); hitBox.replaceChildren();
+    rides.forEach((x,i)=>{ const e=x._src?appOf.get(x._src):extraEv.find(z=>z.amount===x.fare&&hhmm(z.at)===x.off); const r=mk("div",COLS+";font-size:16px;border-bottom:1px solid var(--line);padding:6px 4px;border-radius:8px");
+      const inp=document.createElement("input"); inp.type="number"; inp.inputMode="numeric"; inp.value=x.fare||""; inp.style.cssText=IST; inp.setAttribute("aria-label",(i+1)+"件目の日報の金額");
+      const ap=mk("div","text-align:right;font-size:17px;font-weight:700");
+      const col=()=>{ const a=e?(e.amount||0):null, df=a==null||a!==(Number(x.fare)||0); ap.textContent=e?fmtYen(a):"なし"; ap.style.color=df?"var(--warn,#ffb74d)":"var(--ok,#4caf50)"; r.style.background=df?"rgba(255,183,77,.10)":""; };
+      inp.addEventListener("input",()=>{ x.fare=Number(inp.value)||0; col(); upd(); });
+      r.append(mk("div","line-height:1.35",(i+1)+". "+(x.on||"?")+(x.off?"〜"+x.off:"")+" "+(x.from||"")+(x.to?"→"+x.to:"")),inp,ap); col(); list.append(r); });
+    upd(); };
+  const upd=()=>{ const sum=rides.reduce((a,x)=>a+(Number(x.fare)||0),0), gap=total-sum, ok=gap===0;
+    head.textContent=ok?"✓ 明細の足し算が合計欄と合いました":"⚠ 日報の読み取りが、合計欄と "+fmtYen(Math.abs(gap))+"円 合いません";
+    head.style.color=ok?"var(--ok,#4caf50)":"var(--warn,#ffb74d)";
+    why.textContent=ok?"「直して保存」を押すと、アプリの記録を日報に合わせて直します。":"合計欄 "+fmtYen(total)+"円 ／ 明細の足し算 "+fmtYen(sum)+"円。どこかの行の読み違いか、行の読み落としです。合うまでは、アプリの記録は直しません。";
+    sumL.textContent="明細の足し算 "+fmtYen(sum)+"円"+(ok?"（合計欄と同じ ✓）":"（合計欄まで "+(gap>0?"あと ":"")+fmtYen(Math.abs(gap))+"円"+(gap<0?" 多い":"")+"）");
+    sumL.style.color=ok?"var(--ok,#4caf50)":"var(--warn,#ffb74d)";
+    // 差がアプリにだけある乗車の金額と同じ（±10円）なら、その行が丸ごと読めていない
+    hitBox.replaceChildren(); const hit=gap>0?extraEv.find(e=>e.amount>0&&Math.abs(gap-e.amount)<=10):null;
+    if(hit){ hitBox.append(mk("div","font-size:16px;line-height:1.55","差の "+fmtYen(gap)+"円 は、日報に無いアプリの "+hhmm(hit.at)+" "+fmtYen(hit.amount)+"円 の乗車とぴったり同じです。日報のこの行が読めていないようです。"));
+      hitBox.append(btn(hhmm(hit.at)+" の "+fmtYen(hit.amount)+"円 を日報の行に足す","",()=>{ rides.push({on:hhmm(hit.at),off:hhmm(hit.at),from:"",to:hit.place||"",fare:hit.amount,pay:""}); rides.sort((a,b)=>{ const f=t=>{ const m=toMin(t); return m==null?9999:(m<600?m+1440:m); }; return f(a.on||a.off)-f(b.on||b.off); }); draw(); })); }
+    const chg=total!==doc.total||rides.length!==doc.rides.length||rides.some(x=>!x._src||(Number(x.fare)||0)!==(Number(x._src.fare)||0));
+    save.disabled=!chg; save.style.opacity=chg?"":".45"; };
+  totI.addEventListener("input",()=>{ total=Number(totI.value)||0; upd(); });
+  const acts=mk("div","display:flex;gap:8px;flex-wrap:wrap"); acts.append(save,re);
+  box.append(sumL,totL,acts,mk("div","font-size:14px;color:var(--muted);line-height:1.5","行が丸ごと抜けている・読めない行が多いときは、明るい所で撮り直す方が早いです。"));
+  draw(); return box;
+}
 function nipShow(doc,evs){ if(TX.gate&&txRepOk(doc)) setTimeout(()=>txPass("nippo"),2500);
   const out=$("nipOut"); out.replaceChildren();
   const w=document.createElement("div"); w.className="cmp";
@@ -2331,7 +2379,8 @@ function nipShow(doc,evs){ if(TX.gate&&txRepOk(doc)) setTimeout(()=>txPass("nipp
   w.append(row("乗車回数",appRides.length+"回",doc.rides.length+"回",appRides.length===doc.rides.length));
   w.append(row("営収（運賃）",fmtYen(appSum)+"円",fmtYen(repSum)+"円",appSum===repSum));
   const msg=[];
-  if(doc.total!=null && doc.total!==repSum) msg.push("日報の合計欄 "+fmtYen(doc.total)+"円 と、行の足し算 "+fmtYen(repSum)+"円 が合いません。読み取りミスかもしれないので、写真で確かめてください。");
+  const gapBox=doc.total!=null&&doc.total!==repSum&&doc.rides.length>0&&!!(doc.shift||N.pick);
+  if(doc.total!=null && doc.total!==repSum && !gapBox) msg.push("日報の合計欄 "+fmtYen(doc.total)+"円 と、行の足し算 "+fmtYen(repSum)+"円 が合いません。読み取りミスかもしれないので、写真で確かめてください。");
   if(doc.unclear) msg.push("読み取りの自信がない所："+doc.unclear);
   // ride matching: by drop time (±10分) then fare
   const used=new Set(); const miss=[]; const diff=[]; const fixAmt=[], fixAdd=[], pairs=[];
@@ -2349,7 +2398,8 @@ function nipShow(doc,evs){ if(TX.gate&&txRepOk(doc)) setTimeout(()=>txPass("nipp
   const extraEv=appRides.filter(e=>!used.has(e.id)), sh0=(N.shifts||[]).find(z=>z.id===(doc.shift||N.pick));
   const extra=extraEv.map(e=>hhmm(e.at)+"　"+fmtYen(e.amount||0)+"円"+(!(e.amount>0)?"（金額なし：押し間違いかも）":sh0&&e.at<sh0.start?"（出庫より前）":""));
   // 合計欄と行の足し算の差が、日報に無いアプリの乗車で説明できるなら「その行の読み落とし」と伝える
-  if(doc.total!=null&&doc.total>repSum&&extraEv.length){ const gap=doc.total-repSum, hit=extraEv.filter(e=>e.amount>0&&Math.abs(gap-e.amount)<=500);
+  if(gapBox) w.append(nipGapBox(doc,repSum,pairs,extraEv,doc.shift||N.pick));
+  if(!gapBox&&doc.total!=null&&doc.total>repSum&&extraEv.length){ const gap=doc.total-repSum, hit=extraEv.filter(e=>e.amount>0&&Math.abs(gap-e.amount)<=10);
     if(hit.length) msg.push("合計の差 "+fmtYen(gap)+"円 は、日報の1行の読み落としのようです（アプリの "+hhmm(hit[0].at)+" "+fmtYen(hit[0].amount)+"円 の乗車に当たりそうです）。"); }
   const list=(title,arr)=>{ if(!arr.length) return; const h=document.createElement("h4"); h.textContent=title+"（"+arr.length+"）"; const ul=document.createElement("ul"); arr.forEach(t=>{ const li=document.createElement("li"); li.textContent=t; ul.append(li); }); w.append(h,ul); };
   list("アプリで押し忘れた乗車",miss);
@@ -2360,7 +2410,7 @@ function nipShow(doc,evs){ if(TX.gate&&txRepOk(doc)) setTimeout(()=>txPass("nipp
   const shId=doc.shift||(N.pick&&!String(N.pick).startsWith("past-")?N.pick:null), sh=shId&&N.shifts.find(z=>z.id===shId);
   const full=doc.rides.length>0&&(doc.count==null||doc.count===doc.rides.length)&&(doc.total==null||doc.total===repSum);
   const drop=full?appRides.filter(e=>!used.has(e.id)):[];
-  if(!full&&doc.rides.length&&(fixAmt.length||fixAdd.length)) msg.push("明細の読み取りが合計と合わないので、アプリの記録は自動では直していません。日報を明るい所で撮り直すと直ります。");
+  if(!gapBox&&!full&&doc.rides.length&&(fixAmt.length||fixAdd.length)) msg.push("明細の読み取りが合計と合わないので、アプリの記録は自動では直していません。日報を明るい所で撮り直すと直ります。");
   N.synced=N.synced||{};
   // 乗車・降車の時刻と場所も日報に合わせる（降りてから乗車と降車を続けて押した日など。パールさん 11/26）。
   // 時刻が2分より違えば日報の時刻に、場所は日報の住所に。位置（緯度経度）は走った跡から日報の時刻の点を使う
