@@ -815,7 +815,9 @@ function render(){
         const eb=btn(armed?"もう一度押すと入庫（乗務終了）":"入庫（乗務終了）",armed?"cruise wide":"ghost wide",()=>{ if(S.endArm&&Date.now()-S.endArm<5000){ S.endArm=0; record("shift_end"); return; } S.endArm=Date.now(); render(); setTimeout(()=>{ if(S.endArm&&Date.now()-S.endArm>=5000){ S.endArm=0; render(); } },5100); }); eb.dataset.free="1"; g.append(eb);
  }
       const last=S.events[S.events.length-1];
-      if(last && last.type!=="shift_start") g.prepend(btn("↩ ひとつ戻す："+(TYPE[last.type]||""),"ghost wide",async()=>{ try{ await S.db.collection("events").doc(last.id).delete(); }catch(x){ showErr("戻せませんでした。"); } }));
+      if(last && last.type!=="shift_start") g.prepend(btn("↩ ひとつ戻す："+(TYPE[last.type]||""),"ghost wide",async()=>{ const keep={...last}; delete keep.id; try{ await S.db.collection("events").doc(last.id).delete(); S.undone={id:last.id,data:keep,at:Date.now()}; toast("戻しました。間違えたときは「戻したのを取り消す」で元どおり"); setTimeout(()=>{ if(S.undone&&Date.now()-S.undone.at>=10*60000){ S.undone=null; render(); } },10*60000+500); render(); }catch(x){ showErr("戻せませんでした。"); } }));
+      // 「ひとつ戻す」の押し間違いを1タップで取り消す（10分のあいだ。12/12 パールさん「間違えて一つ戻るとかやっちゃった」「1700円のが消えた」）
+      if(S.undone&&Date.now()-S.undone.at<10*60000&&S.shift&&S.undone.data.shift===S.shift.id){ const u=S.undone; const rb=btn("↪ 戻したのを取り消す："+(TYPE[u.data.type]||"")+(Number(u.data.amount)>0?" "+fmtYen(Number(u.data.amount))+"円":""),"vacant wide",async()=>{ try{ await S.db.collection("events").doc(u.id).set(u.data); S.undone=null; toast("✓ 元に戻しました"); render(); }catch(x){ showErr("元に戻せませんでした。"); } }); rb.dataset.free="1"; g.prepend(rb); }
       // 入庫を押し忘れて乗務中のまま（最後の記録から4時間以上なにもない）：最後の記録の時刻で入庫したことにできる（11/30 パールさん）
       { const lt=last?last.at:(S.shift&&S.shift.start)||0;
         if(lt&&Date.now()-lt>4*3600000&&!moving()){ const d=new Date(lt), when=(d.getMonth()+1)+"/"+d.getDate()+" "+hhmm(lt);

@@ -145,6 +145,13 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(SIGHTS.some(x => x.kind === 'people_many'), '「人通り 多い」も届く');
     await A.evaluate(() => record('pickup', { kind: '手上げ' })); await A.waitForTimeout(3500);
     ok(SIGHTS.some(x => x.kind === 'took_hail' && x.n != null && x.n < 600), '乗せたら、空車から乗せるまでの秒数が届く（乗り場の枯渇の自動の見分け・統計）');
+    { await A.evaluate(() => record('dropoff', { amount: 1700, pay: '現金' })); await A.waitForTimeout(1500);
+      const n0 = await A.evaluate(() => S.events.filter(e => e.type === 'dropoff' && e.amount === 1700).length);
+      await A.evaluate(() => { setView('rec'); const b = [...document.querySelectorAll('button')].find(x => /^↩ ひとつ戻す/.test(x.textContent)); b && b.click(); }); await A.waitForTimeout(1500);
+      const mid = await A.evaluate(() => ({ n: S.events.filter(e => e.type === 'dropoff' && e.amount === 1700).length, redo: [...document.querySelectorAll('button')].some(x => /戻したのを取り消す.*1,700円/.test(x.textContent)) }));
+      await A.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => /戻したのを取り消す/.test(x.textContent)); b && b.click(); }); await A.waitForTimeout(1500);
+      const n2 = await A.evaluate(() => S.events.filter(e => e.type === 'dropoff' && e.amount === 1700).length);
+      ok(n0 === 1 && mid.n === 0 && mid.redo && n2 === 1, '「ひとつ戻す」を押し間違えても、「戻したのを取り消す」1タップで元どおり（1,700円の降車。12/12 パールさん）'); }
     const B = await mkp('bbbbbbbb33334444'); await B.evaluate(() => record('shift_start')); await B.waitForTimeout(800);
     await B.evaluate(async () => { S.pos = { lat: 34.705, lng: 135.50, acc: 10, at: Date.now() }; await sightPoll(true); });
     const bt = await B.evaluate(() => { const x = document.getElementById('sightBox'); return x && !x.hidden ? x.innerText : ''; });
