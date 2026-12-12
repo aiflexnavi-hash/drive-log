@@ -23,4 +23,16 @@ jobs:
           UA="minnavi-oneway-builder/0.1 (+https://minnavi.net)"
           curl -fsSL --retry 3 -A "$UA" -o j/page.html https://www.jartic.or.jp/service/opendata/
           grep -oiE 'href="[^"]+"' j/page.html | sed 's/href=//I;s/"//g' | sort -u > j/links.txt
-          for u in https://www.jartic.or.jp/d/opendata/opendata.json https://www.jartic.or.jp/opendata/opendata.json; do echo "== $u"; curl -fsSL -A "$UA" "$u" | head -c 5000 || true; echo; done
+          curl -fsSL -A "$UA" -o j/od.json https://www.jartic.or.jp/d/opendata/opendata.json
+          L=$(python3 -c "import json;d=json.load(open('j/od.json'));t=[x for x in d if x['type']=='typeD'][0];print([y['link'] for y in t['targetList'] if y['id']=='R27'][0])")
+          curl -fsSL -A "$UA" -o j/osaka.zip "https://www.jartic.or.jp/d/opendata$L"; ls -la j/osaka.zip; unzip -l j/osaka.zip | head -30
+          mkdir -p j/x && cd j/x && unzip -q ../osaka.zip && find . -type f | head; f=$(find . -name '*.csv' | head -1); iconv -f CP932 -t UTF-8 "$f" > o.csv || true
+          head -2 o.csv; echo; grep -c '' o.csv; python3 - <<'PY'
+          import csv,collections
+          r=list(csv.reader(open('o.csv',encoding='utf-8')))
+          h=r[0]; print(list(enumerate(h)))
+          ci=[i for i,x in enumerate(h) if '共通規制種別' in x][0]
+          c=collections.Counter(x[ci] for x in r[1:]); print(c.most_common(30))
+          ow=[x for x in r[1:] if x[ci]=='11']; print(len(ow))
+          for x in ow[:4]: print(x)
+          PY
