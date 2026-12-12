@@ -24,4 +24,4 @@ jobs:
           curl -fsSL --retry 3 -A "$UA" -o j/page.html https://www.jartic.or.jp/service/opendata/
           grep -oiE 'href="[^"]+"' j/page.html | sed 's/href=//I;s/"//g' | sort -u > j/links.txt
           curl -fsSL --retry 3 -A "$UA" -o j/od.js https://www.jartic.or.jp/js/opendata.js
-          wc -c j/od.js; head -c 6000 j/od.js
+          wc -c j/od.js; grep -oE '"[^"]*(/d/|opendata|\.csv|\.zip|\.json|kisei|typeD)[^"]*"' j/od.js | sort -u | head -80; grep -oE '.{200}openDataList.{600}' j/od.js | head -3
