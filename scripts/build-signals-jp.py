@@ -107,7 +107,7 @@ def merge(files, d):
     print(len(buckets), 'files', n, 'signals', file=sys.stderr)
 
 # ───── 警察の信号（JARTIC「交通規制情報」の共通規制種別コード 98＝信号機）─────
-# OpenStreetMap は描いてない信号が多い（八尾市 沼・太田あたりは0）。警察の表の信号の位置を、OSM の信号が 35m 以内に無い所だけ足す（5番目に 'p' の印）。
+# OpenStreetMap は描いてない信号が多い（八尾市 沼・太田あたりは0）。警察の表の信号の位置を、OSM の信号が 35m 以内に無い所だけ足す（6番目に 'p' の印。5番目はアプリで「みんなが書いた名前」の印なので 0）。
 # 名前は近く（60m）の名前つき交差点（jn/）から。無ければ空（地図で押すと、みんなで名前を書ける）。
 # 出典：「交通規制情報」（公益財団法人日本道路交通情報センター）を加工して作成
 def police_extract(zips, pd):
@@ -158,7 +158,7 @@ def police_extract(zips, pd):
         json.dump({'n': len(pts), 'files': len(cells), 'src': '「交通規制情報」（公益財団法人日本道路交通情報センター）を加工して作成'}, f, ensure_ascii=False)
 
 def police_add(d, pd, jd):
-    """sig/ の各マスに、警察の信号（sigp/）を足し直す。前に足した 'p' は一度消す（何度回しても同じになる）。"""
+    """sig/ の各マスに、警察の信号（sigp/）を足し直す。前に足した 'p'（6番目）は一度消す（何度回しても同じになる）。"""
     if not os.path.isdir(pd): print('no', pd, file=sys.stderr); return
     keys = {f[:-5] for f in os.listdir(pd) if f.endswith('.json') and f != 'index.json'}
     added = named = 0; ncell = 0
@@ -167,7 +167,7 @@ def police_add(d, pd, jd):
             with open(os.path.join(dd, k + '.json'), encoding='utf-8') as f: return json.load(f)
         except (FileNotFoundError, ValueError): return []
     for k in sorted(keys | {f[:-5] for f in os.listdir(d) if f.endswith('.json') and f != 'index.json'}):
-        cur = load(d, k); base = [s for s in cur if not (len(s) > 4 and s[4] == 'p')]
+        cur = load(d, k); base = [s for s in cur if not (len(s) > 5 and s[5] == 'p')]
         pol = load(pd, k)
         grid = {}
         for s in base: grid.setdefault((round(s[0] / 0.0005), round(s[1] / 0.0005)), []).append(s)
@@ -189,7 +189,7 @@ def police_add(d, pd, jd):
                         dd = dist(j, s)
                         if dd < best: best = dd; nm = j[2]
             if nm: named += 1
-            mine.append(s); out.append([la, ln, nm, '', 'p']); added += 1
+            mine.append(s); out.append([la, ln, nm, '', 0, 'p']); added += 1
         if out == cur: continue
         if not out:
             try: os.remove(os.path.join(d, k + '.json'))
