@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   schedule: [{ cron: "23 20 12 * *" }]
   push:
-    paths: [".github/workflows/oneway.yml", "scripts/build-oneway.py"]
+    paths: [".github/workflows/oneway.yml", "scripts/build-oneway.py", "scripts/check-oneway.py"]
 concurrency: { group: oneway, cancel-in-progress: true }
 permissions:
   contents: write
@@ -25,6 +25,9 @@ jobs:
           python3 -c "import json;d=json.load(open('od.json'));t=[x for x in d if x['type']=='typeD'][0];print(t['targetMonth'],t['releaseDay']);open('links.txt','w').write('\n'.join(y['link'] for y in t['targetList']))"
           while read L; do f="z/$(basename $L)"; curl -fsSL --retry 3 --retry-delay 10 -A "$UA" -o "$f" "https://www.jartic.or.jp/d/opendata$L" && unzip -tq "$f" >/dev/null && echo "$L $(stat -c%s $f)" || { echo "::warning::$L が取れませんでした"; rm -f "$f"; }; done < links.txt
           ls z | wc -l; du -sh z; rm -f od.json links.txt
+      - name: 向きの確かめ（OSM と比べる）
+        continue-on-error: true
+        run: python3 scripts/check-oneway.py
       - name: 0.05度ごとに分ける
         run: |
           rm -rf oneway
