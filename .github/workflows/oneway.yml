@@ -17,22 +17,23 @@ jobs:
       run: { shell: "bash -eo pipefail {0}" }
     steps:
       - uses: actions/checkout@v4
-      - name: 公開ページからリンクを探す
+      - name: 47都道府県の交通規制情報を取る
         run: |
-          mkdir -p j
+          mkdir -p z
           UA="minnavi-oneway-builder/0.1 (+https://minnavi.net)"
-          curl -fsSL --retry 3 -A "$UA" -o j/page.html https://www.jartic.or.jp/service/opendata/
-          grep -oiE 'href="[^"]+"' j/page.html | sed 's/href=//I;s/"//g' | sort -u > j/links.txt
-          curl -fsSL -A "$UA" -o j/od.json https://www.jartic.or.jp/d/opendata/opendata.json
-          L=$(python3 -c "import json;d=json.load(open('j/od.json'));t=[x for x in d if x['type']=='typeD'][0];print([y['link'] for y in t['targetList'] if y['id']=='R27'][0])")
-          curl -fsSL -A "$UA" -o j/osaka.zip "https://www.jartic.or.jp/d/opendata$L"; ls -la j/osaka.zip; unzip -l j/osaka.zip | head -30
-          mkdir -p j/x && cd j/x && unzip -q ../osaka.zip && find . -type f | head; f=$(find . -name '*.csv' | head -1); iconv -f CP932 -t UTF-8 "$f" > o.csv || true
-          head -2 o.csv; echo; grep -c '' o.csv; python3 - <<'PY'
-          import csv,collections
-          r=list(csv.reader(open('o.csv',encoding='utf-8')))
-          h=r[0]; print(list(enumerate(h)))
-          ci=[i for i,x in enumerate(h) if '共通規制種別' in x][0]
-          c=collections.Counter(x[ci] for x in r[1:]); print(c.most_common(30))
-          ow=[x for x in r[1:] if x[ci]=='11']; print(len(ow))
-          for x in ow[:4]: print(x)
-          PY
+          curl -fsSL --retry 3 -A "$UA" -o od.json https://www.jartic.or.jp/d/opendata/opendata.json
+          python3 -c "import json;d=json.load(open('od.json'));t=[x for x in d if x['type']=='typeD'][0];print(t['targetMonth'],t['releaseDay']);open('links.txt','w').write('\n'.join(y['link'] for y in t['targetList']))"
+          while read L; do f="z/$(basename $L)"; curl -fsSL --retry 3 --retry-delay 10 -A "$UA" -o "$f" "https://www.jartic.or.jp/d/opendata$L" && unzip -tq "$f" >/dev/null && echo "$L $(stat -c%s $f)" || { echo "::warning::$L が取れませんでした"; rm -f "$f"; }; done < links.txt
+          ls z | wc -l; du -sh z; rm -f od.json links.txt
+      - name: 0.05度ごとに分ける
+        run: |
+          rm -rf oneway
+          python3 scripts/build-oneway.py -d oneway z/*.zip
+          ls oneway | wc -l; du -sh oneway; cat oneway/index.json
+      - name: ブランチに入れる
+        run: |
+          git config user.name "minnavi-bot"; git config user.email "actions@users.noreply.github.com"
+          git add oneway
+          git diff --cached --quiet && { echo 変わりなし; exit 0; }
+          git commit -qm "一方通行の表を更新（JARTIC 交通規制情報）"
+          for i in 1 2 3; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && break; sleep 10; done
