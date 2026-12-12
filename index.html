@@ -1210,13 +1210,29 @@ async function plName(lat,lng){
   await plMuni(); const m=String((window.GSI&&GSI.MUNI_ARRAY[String(Number(x.muniCd))])||"").split(",");
   const city=(m[3]||"").replace(/[ 　]/g,""), town=x.lv01Nm&&x.lv01Nm!=="－"?x.lv01Nm:"";
   const name=(city||town)?(city+(town?" "+town:"")):null;
+  // 営業区域の印（12/13 パールさん「乗車地でフラグを立てて分ける。またぐ場合は2つの地域のフラグ」）：都道府県＋市（政令市は区を外す）→ 交通圏、なければ都道府県＋市
+  if(m[1]&&city){ const pf=m[1]==="北海道"?m[1]:m[1].replace(/[都府県]$/,""), cb=city.replace(/^(.+?市).+区$/,"$1"); let a={}; try{ a=JSON.parse(localStorage.getItem("plar")||"{}"); }catch(e){} a[key]=KOTSU[pf+cb]||pf+cb; const ka=Object.keys(a); if(ka.length>800) delete a[ka[0]]; try{ localStorage.setItem("plar",JSON.stringify(a)); }catch(e){} let pc={}; try{ pc=JSON.parse(localStorage.getItem("plpc")||"{}"); }catch(e){} pc[key]=pf+"|"+cb; const kp=Object.keys(pc); if(kp.length>800) delete pc[kp[0]]; try{ localStorage.setItem("plpc",JSON.stringify(pc)); }catch(e){} }
   if(name){ c[key]=name; const ks=Object.keys(c); if(ks.length>800) delete c[ks[0]]; try{ localStorage.setItem("plc",JSON.stringify(c)); }catch(e){} }
   return name; }
+function plPc(lat,lng){ try{ return JSON.parse(localStorage.getItem("plpc")||"{}")[lat.toFixed(4)+","+lng.toFixed(4)]||null; }catch(e){ return null; } }
+// 日報の降車地の文字（「京都市伏見区」「豊中市」「都島区」）から営業区域。区だけ・町名だけは乗車地と同じ市とみなす。市の名前は会社一覧の市区町村にあるものだけ使う（「本町」などの町名を市と間違えない）
+function arText(t,pc){ t=String(t||"").replace(/[\s　]/g,""); if(!t||!pc) return null; let [pf,cb]=pc.split("|"); const pm=/^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)/.exec(t); if(pm){ pf=pm[1]==="北海道"?pm[1]:pm[1].replace(/[都府県]$/,""); t=t.slice(pm[1].length); }
+  const ys=new Set(CO_JP.y), m=/^(.+?[市町村])/.exec(t); let city=m&&ys.has(m[1])?m[1]:null; if(!city&&!pm) city=cb; if(!city) return null;
+  if(!pm&&city!==cb){ // 県名なしの市：同じ名前の市がある県を会社一覧から探す（自分の県にあれば自分の県、1つだけならその県）
+    if(!arText.cp){ arText.cp={}; CO_JP.c.forEach(x=>[x[4]].concat(x[5]||[]).forEach(ci=>{ const y=CO_JP.y[ci]; if(y==null) return; const q=CO_JP.p[x[2]]; (arText.cp[y]=arText.cp[y]||new Set()).add(q); })); }
+    const ps=arText.cp[city]; if(ps&&!ps.has(pf)&&ps.size===1) pf=[...ps][0]; }
+  return KOTSU[pf+city]||pf+city; }
+function plAr(lat,lng){ try{ return JSON.parse(localStorage.getItem("plar")||"{}")[lat.toFixed(4)+","+lng.toFixed(4)]||null; }catch(e){ return null; } }
 function plFill(){
   if(!S.db||navigator.onLine===false||Date.now()<PL.off) return;
-  const todo=S.events.filter(e=>["pickup","dropoff","shift_start","shift_end","rest_start"].includes(e.type)&&e.lat!=null&&!e.place&&!PL.q.has(e.id)).slice(-3);
+  if(!PL.rep){ PL.rep=1; setTimeout(()=>geoSaveReports(geoCache()),3000); }   // 前に位置を書いた日報の乗車にも、営業区域の印を足す（起動に1回）
+  // 乗車・降車は営業区域の印（ar）も付ける。前に名前だけ付いた分も、この30日なら付け直す
+  const rd=e=>(e.type==="pickup"||e.type==="dropoff")&&!e.ar&&Date.now()-e.at<30*86400000;
+  const todo=S.events.filter(e=>["pickup","dropoff","shift_start","shift_end","rest_start"].includes(e.type)&&e.lat!=null&&(!e.place||rd(e))&&!PL.q.has(e.id)).slice(-3);
   todo.forEach(async e=>{ PL.q.add(e.id);
-    try{ const n=await plName(e.lat,e.lng); if(n) await S.db.collection("events").doc(e.id).update({place:n}); else setTimeout(()=>PL.q.delete(e.id),300000); }
+    try{ let n=e.place||null; const a0=plAr(e.lat,e.lng); if(!n||(!a0&&rd(e))){ const c={}; try{ Object.assign(c,JSON.parse(localStorage.getItem("plc")||"{}")); }catch(x){} if(n) delete c[e.lat.toFixed(4)+","+e.lng.toFixed(4)], localStorage.setItem("plc",JSON.stringify(c)); n=await plName(e.lat,e.lng)||n; }
+      const u={}; if(n&&!e.place) u.place=n; const a=(e.type==="pickup"||e.type==="dropoff")?plAr(e.lat,e.lng):null; if(a) u.ar=a;
+      if(Object.keys(u).length) await S.db.collection("events").doc(e.id).update(u); else setTimeout(()=>PL.q.delete(e.id),300000); }
     catch(x){ PL.off=Date.now()+120000; setTimeout(()=>PL.q.delete(e.id),120000); } }); }
 function renderLog(){
   const ol=$("log"); ol.replaceChildren();
@@ -2542,11 +2558,14 @@ async function geoQueue(names){ if(GEO_BUSY||!names.length) return; GEO_BUSY=tru
 // 位置が分かった日報の乗車は、日報の記録にも位置を書き足す（みんなの記録の「おおよその場所」に使う）
 async function geoSaveReports(gc){ if(!S.db) return; try{ const q=await S.db.collection("reports").get();
   for(const d of q.docs){ if(d.id==="settings") continue; const x=d.data(); const bad=r=>r.from&&(r.lat==null||(r.rough&&geoFar(r.lat,r.lng)));
-    if(!Array.isArray(x.rides)||!x.rides.some(bad)) continue; let ch=false;
+    const recent=x.date&&Date.now()-new Date(x.date+"T12:00:00+09:00").getTime()<30*86400000, noAr=r=>recent&&r.lat!=null&&!r.ar;
+    if(!Array.isArray(x.rides)||!x.rides.some(r=>bad(r)||noAr(r))) continue; let ch=false;
     // 前に遠くの同じ名前の町を当てていたもの（rough）も、ここで直す。近くに候補がなければ位置を外す
     const rides=x.rides.map(r=>{ if(!bad(r)) return r; const v=gc[String(r.from).trim()];
       if(Array.isArray(v)){ ch=true; return {...r,lat:v[0],lng:v[1],rough:true}; }
       if(r.lat!=null&&v===0){ ch=true; const y={...r}; delete y.lat; delete y.lng; delete y.rough; return y; } return r; });
+    // 営業区域の印：乗車地は位置から住所、降車地は日報の文字から（12/13 パールさん「住所でいれれるやろ」）
+    for(let i=0;i<rides.length;i++){ const r=rides[i]; if(!noAr(r)) continue; try{ await plName(+r.lat,+r.lng); }catch(e){ break; } const a=plAr(+r.lat,+r.lng); if(!a) continue; const y={...r,ar:a}, b=r.to?arText(r.to,plPc(+r.lat,+r.lng)):null; if(b) y.toAr=b; rides[i]=y; ch=true; }
     if(ch) await S.db.collection("reports").doc(d.id).update({rides}); } }catch(e){} }
 function myData(force){
   if(!S.db) return Promise.resolve({duty:[],rides:[],rings:[]});
@@ -3116,7 +3135,7 @@ function txAct(){ const m=/[?&]act=(pickup|arrive|dropoff)/.exec(location.search
 function txSpots(){ if(!txIn()) return; { let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); if(S.db) myData(true).catch(()=>{}); } },500); } /* 記録が読めたらすぐ書く（12/9：開いてすぐ地図へ行くと空だった） */ [25000].forEach(ms=>setTimeout(()=>{ if(S.db) myData(true).catch(()=>{}); },ms));
   // みんなの記録（今の時間に乗れている場所）も、乗務中でなくても取っておく
   setTimeout(async()=>{ try{ if(!txOk()) return; const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api) return; const pos=S.pos||null, h=new Date().getHours(), n0=new Date(), dk=dayKind(n0.getFullYear()+"-"+String(n0.getMonth()+1).padStart(2,"0")+"-"+String(n0.getDate()).padStart(2,"0"));
-    const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null});
+    const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null,ar:myArea()||""});
     if(r&&Array.isArray(r.items)) localStorage.setItem("minnavi.taxi.crowd",JSON.stringify({at:Date.now(),h,dk,items:r.items.filter(x=>!x.lock&&x.lat!=null).map(x=>({lat:x.lat,lng:x.lng,lb:x.lb,n:x.n,avg:x.avg,fz:x.fz||0,kd:x.kd||"",wait:x.wait??null}))})); standsShare(); }catch(e){} },7000);
   document.addEventListener("visibilitychange",()=>{ if(document.hidden&&S.db) myData().catch(()=>{}); }); }
 function txStart(){ txAct(); txRuleFromUrl(); txSpots(); if(!txIn()||txOk()) return; txShow(); let k=0; const w=setInterval(()=>{ if(S.db||++k>40){ clearInterval(w); txCheck(true); } },500);
@@ -4136,7 +4155,7 @@ function crowdSec(box,pos,dk){ const d=document.createElement("div"); d.style.cs
   if(CR.data&&CR.key===key&&Date.now()-CR.at<600000){ draw(CR.data); return; }
   d.append(mk("div","font-size:15px;color:var(--muted)","みんなの記録を読み込み中…"));
   (async()=>{ try{ const api=window.claude&&window.claude.use?await window.claude.use("crowd"):null; if(!api){ d.remove(); return; }
-    const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null}); CR={at:Date.now(),data:r,key}; draw(r);
+    const r=await api.get({dk,h,lat:pos?pos.lat:null,lng:pos?pos.lng:null,ar:myArea()||""}); CR={at:Date.now(),data:r,key}; draw(r);
     if(txIn()&&r&&Array.isArray(r.items)){ try{ localStorage.setItem("minnavi.taxi.crowd",JSON.stringify({at:Date.now(),h,dk,items:r.items.filter(x=>!x.lock&&x.lat!=null).map(x=>({lat:x.lat,lng:x.lng,lb:x.lb,n:x.n,avg:x.avg,fz:x.fz||0,kd:x.kd||"",wait:x.wait??null}))})); }catch(e){} } }catch(e){ d.remove(); } })(); }
 // tgt を渡すと、乗務中でなくても（ホームで）答えを出す。日報を撮るだけの人にも答えが届くように（12/1 パールさん）
 async function answersRender(force,tgt){

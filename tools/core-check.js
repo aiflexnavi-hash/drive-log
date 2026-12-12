@@ -40,7 +40,7 @@ const FOLLOWS = { ok: true, list: [{ fid: 'cccccccccccc', nick: 'フォロー先
   off: [{ fid: 'eeeeeeeeeeee', nick: '外した人A' }],
   got: [{ nick: '応援する人', k: 'ganbaro', w: '頑張ろう', d: 'L1765000000000', at: 1765000100000 }] };
 const PASSQ = [], KUDOQ = [], LIVEQ = [], FINDQ = [];
-const RANKQ = [], FOLLOWQ = [], TIPQ = [];
+const RANKQ = [], FOLLOWQ = [], TIPQ = [], CROWDQ = [];
 const fails = []; const SIGHTS = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
 async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo', geolocation: { latitude: 34.705, longitude: 135.50 }, permissions: ['geolocation'], ...(more || {}) });
   await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url());
@@ -53,9 +53,12 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     if (u.pathname.startsWith('/api/')) return r.fulfill({ contentType: 'application/json', body: '{}' });
     const f = path.join(ROOT, u.pathname.replace(/^\/driver\/app\/?/, '') || 'index.html'); return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: '' }); });
   await c.route('https://msearch.gsi.go.jp/**', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify([{ geometry: { coordinates: [135.50, 34.72] } }]) }));
+  await c.route('https://mreversegeocoder.gsi.go.jp/**', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: { muniCd: '27127', lv01Nm: '曽根崎' } }) }));
+  await c.route('https://maps.gsi.go.jp/js/muni.js', r => r.fulfill({ contentType: 'application/javascript', body: 'GSI.MUNI_ARRAY["27127"]="27,大阪府,27127,大阪市　北区";' }));
   await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ status: 404, body: '' }));
   await c.route('https://script.google.com/**', rt => { let q = {}; try { q = JSON.parse(rt.request().postData() || '{}'); } catch (e) {}
     if (q.op === 'pull') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, v: 2, ocr: true, docs: docsFor(q.dev) }) });
+    if (q.op === 'crowd') CROWDQ.push(q);
     if (q.op === 'crowd') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(CROWD) });
     if (q.op === 'rank') { RANKQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(RANK) }); }
     if (q.op === 'follow') { FOLLOWQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, fc: 4 }) }); }
@@ -353,6 +356,22 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await p.evaluate(() => [...document.querySelectorAll('#nipGap button')].find(x => /直して保存/.test(x.textContent)).click()); await p.waitForTimeout(2500);
     const rep = await p.evaluate(async () => { const d = (await S.db.collection('reports').doc('shG').get()).data(); return { n: d.rides.length, sum: d.rides.reduce((a, x) => a + x.fare, 0), box: !!document.getElementById('nipGap') }; });
     ok(rep.n === 3 && rep.sum === 5300 && !rep.box, '保存すると日報の明細が3件・5,300円になり、箱が消える（' + rep.n + '件・' + rep.sum + '円）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
+  console.log('10) 乗車・降車に営業区域の印（またぐ乗車は2つの区域）→ みんなのまとめは自分の区域で数える');
+  { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(4000);
+    await p.evaluate(() => record('shift_start')); await p.waitForTimeout(600); await p.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; record('pickup', { kind: '手上げ' }); }); await p.waitForTimeout(3000);
+    await p.evaluate(() => plFill()); await p.waitForTimeout(2500);
+    const ar = await p.evaluate(() => S.events.filter(e => e.type === 'pickup' && e.ar).map(e => e.ar));
+    ok(ar.length >= 1 && ar.every(a => a === '大阪市域'), '乗車地に営業区域の印が付く（大阪市北区 → 大阪市域：' + ar.join(',') + '）');
+    await p.waitForTimeout(6000); const rr = await p.evaluate(async () => { const q = await S.db.collection('reports').get(); return q.docs.filter(d => d.id !== 'settings').flatMap(d => d.data().rides || []).filter(r => r.ar).length; });
+    ok(rr >= 1, '日報の乗車にも、住所から営業区域の印が付く（' + rr + '件）');
+    const tx = await p.evaluate(() => [arText('京都市伏見区', '大阪|大阪市'), arText('都島区', '大阪|大阪市'), arText('豊中市', '大阪|大阪市'), arText('兵庫県尼崎市', '大阪|大阪市')]);
+    ok(tx[0] === '京都京都市' && tx[1] === '大阪市域' && tx[2] === '大阪市域' && tx[3] === '兵庫尼崎市', '日報の降車地の文字からも区域が分かる（' + tx.join(',') + '）');
+    CROWDQ.length = 0; await p.evaluate(async () => { const d = document.createElement('div'); document.body.append(d); CR = {}; crowdSec(d, { lat: 34.705, lng: 135.50 }, '平日'); await new Promise(r => setTimeout(r, 2000)); });
+    ok(CROWDQ.length >= 1 && CROWDQ.every(q => 'ar' in q), 'みんなのまとめを聞くとき、自分の営業区域を送る（その区域の乗車だけで数える）');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();
