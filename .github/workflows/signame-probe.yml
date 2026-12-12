@@ -8,10 +8,20 @@ jobs:
     steps:
       - run: |
           UA="minnavi-probe/0.1 (+https://minnavi.net)"
-          curl -fsSL -A "$UA" -o od.json https://www.jartic.or.jp/d/opendata/opendata.json
-          python3 -c "
-          import json;d=json.load(open('od.json'))
-          for t in d: print(t['type'],t['title'],len(t.get('targetList',[])),[y for y in t.get('targetList',[]) if y['id'] in ('R27','R13')][:4], str(t.get('text',''))[:300], t.get('instructions'))"
-          L=$(python3 -c "import json;d=json.load(open('od.json'));t=[x for x in d if x['type']=='typeC'][0];print([y['link'] for y in t['targetList'] if y['id']=='R27'][0])")
-          curl -fsSL -A "$UA" -o c.zip "https://www.jartic.or.jp/d/opendata$L"; ls -la c.zip; unzip -l c.zip | head; mkdir x; cd x; unzip -q ../c.zip; for f in $(find . -type f | head -3); do echo "== $f"; iconv -f CP932 -t UTF-8 "$f" | head -4 | cut -c1-1500; done
-          f=$(find . -name '*.csv' | head -1); iconv -f CP932 -t UTF-8 "$f" | grep -c ''; iconv -f CP932 -t UTF-8 "$f" | grep "梅新" | head -5 | cut -c1-600
+          curl -fsSL -A "$UA" -o z.zip "https://www.jartic.or.jp/d/opendata/202612010000/typeD_osaka.zip"
+          python3 - <<'PY'
+          import zipfile,csv,io,collections
+          z=zipfile.ZipFile('z.zip'); nm=[x for x in z.namelist() if x.endswith('.csv')][0]
+          r=csv.reader(io.StringIO(z.read(nm).decode('cp932','ignore'))); h=next(r)
+          ci=h.index('交差点名称(踏切名含む)'); ck=h.index('共通規制種別コード'); cl=h.index('規制場所の経度緯度'); cp=h.index('点・線・面コード'); cn=h.index('県別規制種別名称')
+          names=collections.defaultdict(list); kinds=collections.Counter()
+          for row in r:
+              n=row[ci].strip()
+              if not n: continue
+              kinds[row[ck]+' '+row[cn]]+=1
+              names[n].append((row[ck],row[cp],row[cl][:80]))
+          print('distinct names',len(names)); print(kinds.most_common(15))
+          for k in list(names)[:15]: print(k, names[k][:2])
+          for k in names:
+              if '梅新' in k or '梅田新道' in k: print('HIT',k,names[k][:3])
+          PY
