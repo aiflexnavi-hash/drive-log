@@ -23,5 +23,4 @@ jobs:
           UA="minnavi-oneway-builder/0.1 (+https://minnavi.net)"
           curl -fsSL --retry 3 -A "$UA" -o j/page.html https://www.jartic.or.jp/service/opendata/
           grep -oiE 'href="[^"]+"' j/page.html | sed 's/href=//I;s/"//g' | sort -u > j/links.txt
-          curl -fsSL --retry 3 -A "$UA" -o j/od.js https://www.jartic.or.jp/js/opendata.js
-          wc -c j/od.js; grep -oE '"[^"]*(/d/|opendata|\.csv|\.zip|\.json|kisei|typeD)[^"]*"' j/od.js | sort -u | head -80; grep -oE '.{200}openDataList.{600}' j/od.js | head -3
+          for u in https://www.jartic.or.jp/d/opendata/opendata.json https://www.jartic.or.jp/opendata/opendata.json; do echo "== $u"; curl -fsSL -A "$UA" "$u" | head -c 5000 || true; echo; done
