@@ -106,9 +106,110 @@ def merge(files, d):
         json.dump({'n': n, 'files': len(buckets)}, f)
     print(len(buckets), 'files', n, 'signals', file=sys.stderr)
 
+# ───── 警察の信号（JARTIC「交通規制情報」の共通規制種別コード 98＝信号機）─────
+# OpenStreetMap は描いてない信号が多い（八尾市 沼・太田あたりは0）。警察の表の信号の位置を、OSM の信号が 35m 以内に無い所だけ足す（5番目に 'p' の印）。
+# 名前は近く（60m）の名前つき交差点（jn/）から。無ければ空（地図で押すと、みんなで名前を書ける）。
+# 出典：「交通規制情報」（公益財団法人日本道路交通情報センター）を加工して作成
+def police_extract(zips, pd):
+    import csv, io, zipfile, collections
+    pts = {}; stat = collections.Counter(); codes = collections.Counter(); samples = []
+    for zp in zips:
+        z = zipfile.ZipFile(zp)
+        for nm in z.namelist():
+            if not nm.lower().endswith('.csv'): continue
+            raw = z.read(nm)
+            try: t = raw.decode('cp932')
+            except UnicodeDecodeError: t = raw.decode('utf-8', 'ignore')
+            r = csv.reader(io.StringIO(t)); h = next(r)
+            ci = {x: i for i, x in enumerate(h)}
+            cK, cLL, cEnd, cUpd = ci.get('共通規制種別コード', -1), ci.get('規制場所の経度緯度', -1), ci.get('意思決定廃止日', -1), ci.get('データ更新区分コード', -1)
+            if cK < 0 or cLL < 0: stat['nohdr'] += 1; continue
+            for row in r:
+                if len(row) <= max(cK, cLL): continue
+                codes[row[cK]] += 1
+                if row[cK] != '98': continue
+                stat['rows'] += 1
+                if len(samples) < 4: samples.append({h[i]: v for i, v in enumerate(row) if v.strip()})
+                if cEnd >= 0 and cEnd < len(row) and row[cEnd].strip(): stat['ended'] += 1; continue
+                if cUpd >= 0 and cUpd < len(row) and row[cUpd] == '3': stat['repealed'] += 1; continue
+                ll = []
+                for p in row[cLL].split(';'):
+                    q = p.split()
+                    if len(q) != 2: continue
+                    try: ll.append((float(q[1]), float(q[0])))
+                    except ValueError: pass
+                if not ll: stat['nopos'] += 1; continue
+                la = sum(x[0] for x in ll) / len(ll); ln = sum(x[1] for x in ll) / len(ll)
+                if not (20 < la < 46 and 122 < ln < 154): stat['outside'] += 1; continue
+                pts[(round(la, 5), round(ln, 5))] = 1
+    print('police', dict(stat), 'points', len(pts), file=sys.stderr)
+    print('codes', codes.most_common(40), file=sys.stderr)
+    for x in samples: print('sample', json.dumps(x, ensure_ascii=False)[:900], file=sys.stderr)
+    if stat['rows'] < 1000: sys.exit('code 98 rows too few — 表の形が変わった？')
+    cells = {}
+    for (la, ln) in pts: cells.setdefault(f'{math.floor(la * 10 + 1e-9)}_{math.floor(ln * 10 + 1e-9)}', []).append([la, ln])
+    os.makedirs(pd, exist_ok=True)
+    for f in os.listdir(pd):
+        if f.endswith('.json'): os.remove(os.path.join(pd, f))
+    for k, L in cells.items():
+        L.sort()
+        with open(os.path.join(pd, k + '.json'), 'w') as f: json.dump(L, f, separators=(',', ':'))
+    with open(os.path.join(pd, 'index.json'), 'w', encoding='utf-8') as f:
+        json.dump({'n': len(pts), 'files': len(cells), 'src': '「交通規制情報」（公益財団法人日本道路交通情報センター）を加工して作成'}, f, ensure_ascii=False)
+
+def police_add(d, pd, jd):
+    """sig/ の各マスに、警察の信号（sigp/）を足し直す。前に足した 'p' は一度消す（何度回しても同じになる）。"""
+    if not os.path.isdir(pd): print('no', pd, file=sys.stderr); return
+    keys = {f[:-5] for f in os.listdir(pd) if f.endswith('.json') and f != 'index.json'}
+    added = named = 0; ncell = 0
+    def load(dd, k):
+        try:
+            with open(os.path.join(dd, k + '.json'), encoding='utf-8') as f: return json.load(f)
+        except (FileNotFoundError, ValueError): return []
+    for k in sorted(keys | {f[:-5] for f in os.listdir(d) if f.endswith('.json') and f != 'index.json'}):
+        cur = load(d, k); base = [s for s in cur if not (len(s) > 4 and s[4] == 'p')]
+        pol = load(pd, k)
+        grid = {}
+        for s in base: grid.setdefault((round(s[0] / 0.0005), round(s[1] / 0.0005)), []).append(s)
+        a, b = map(int, k.split('_')); js = []
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1): js += load(jd, f'{a + dy}_{b + dx}')
+        jg = {}
+        for j in js: jg.setdefault((round(j[0] / 0.001), round(j[1] / 0.001)), []).append(j)
+        out = list(base); mine = []
+        for la, ln in pol:
+            s = [la, ln]; gy, gx = round(la / 0.0005), round(ln / 0.0005)
+            if any(dist(q, s) < 35 for dy in (-1, 0, 1) for dx in (-1, 0, 1) for q in grid.get((gy + dy, gx + dx), [])): continue
+            if any(dist(q, s) < 20 for q in mine): continue
+            nm = ''; best = 60
+            gy2, gx2 = round(la / 0.001), round(ln / 0.001)
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    for j in jg.get((gy2 + dy, gx2 + dx), []):
+                        dd = dist(j, s)
+                        if dd < best: best = dd; nm = j[2]
+            if nm: named += 1
+            mine.append(s); out.append([la, ln, nm, '', 'p']); added += 1
+        if out == cur: continue
+        if not out:
+            try: os.remove(os.path.join(d, k + '.json'))
+            except FileNotFoundError: pass
+            continue
+        out.sort(key=lambda s: (s[0], s[1])); ncell += 1
+        with open(os.path.join(d, k + '.json'), 'w', encoding='utf-8') as f: json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+    n = 0; files = 0
+    for f in os.listdir(d):
+        if f.endswith('.json') and f != 'index.json': files += 1; n += len(load(d, f[:-5]))
+    with open(os.path.join(d, 'index.json'), 'w', encoding='utf-8') as f: json.dump({'n': n, 'files': files, 'police': added}, f)
+    print('police added', added, 'named', named, 'cells changed', ncell, 'total', n, file=sys.stderr)
+
 if __name__ == '__main__':
     a = sys.argv[1:]
     if a and a[0] == '--merge':
         i = a.index('-d'); merge(a[1:i], a[i + 1])
+        d = a[i + 1]; police_add(d, os.path.join(os.path.dirname(d.rstrip('/')) or '.', 'sigp'), os.path.join(os.path.dirname(d.rstrip('/')) or '.', 'jn'))
+    elif a and a[0] == '--police':   # --police z/*.zip -d sig  （sigp/ に警察の点を書き、sig/ に足す）
+        i = a.index('-d'); d = a[i + 1]; up = os.path.dirname(d.rstrip('/')) or '.'
+        police_extract(a[1:i], os.path.join(up, 'sigp')); police_add(d, os.path.join(up, 'sigp'), os.path.join(up, 'jn'))
     else:
         i = a.index('-o'); extract(a[:i], a[i + 1])
