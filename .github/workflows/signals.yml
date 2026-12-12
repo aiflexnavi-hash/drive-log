@@ -1,0 +1,71 @@
+# 日本の信号（sig/<0.1度>.json）を OpenStreetMap から作り直す。みんなび（minnavi.net）の地図の🚦と、乗車地を信号の交差点へ寄せるのに使う。minnavi.net の /api/osm/sig がここの sig/ を読む
+# 公開の Overpass サーバーは Cloudflare からの問い合わせを断る（521・混雑）ので、高さ制限と同じく Geofabrik の地方ごとの地図から抜き出す。
+# このリポジトリは公開なので GitHub Actions の分数を気にせず回せる（minnavi-site は非公開で、分数を使い切ると止まる）。
+# ほかのブランチで動いたときは、そのブランチに入れる。main で動いたとき（月1回の作り直し）は signals-update ブランチに入れて PR にする（取り込むかは人が決める）。
+name: signals
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "37 18 4 * *" }]
+  push:
+    paths: [".github/workflows/signals.yml", "scripts/build-signals-jp.py"]
+concurrency: { group: signals, cancel-in-progress: true }
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  region:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [hokkaido, tohoku, kanto, chubu, kansai, chugoku, shikoku, kyushu]
+    defaults:
+      run: { shell: "bash -eo pipefail {0}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: osmium を入れる
+        run: pip install -q osmium
+      - name: 地図をダウンロード（${{ matrix.r }}）
+        run: |
+          curl -fL --retry 5 --retry-delay 20 --speed-limit 100000 --speed-time 60 -A "minnavi-signals-builder/0.1 (+https://minnavi.net)" \
+            -o r.pbf "https://download.geofabrik.de/asia/japan/${{ matrix.r }}-latest.osm.pbf"
+          ls -la r.pbf
+      - name: 信号だけ抜き出す
+        run: |
+          python3 scripts/build-signals-jp.py r.pbf -o ${{ matrix.r }}.jsonl
+          wc -l ${{ matrix.r }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with: { name: "sig-${{ matrix.r }}", path: "${{ matrix.r }}.jsonl", retention-days: 3 }
+  build:
+    needs: region
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run: { shell: "bash -eo pipefail {0}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "sig-*", merge-multiple: true, path: sg }
+      - name: 0.1度ごとに分ける
+        run: |
+          ls -la sg
+          rm -rf sig jn
+          python3 scripts/build-signals-jp.py --merge sg/*.jsonl -d sig
+          ls sig | wc -l; du -sh sig
+      - name: 入れる
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          B="${GITHUB_REF_NAME}"
+          if [ "$B" = main ]; then B=signals-update; git checkout -B "$B"; fi
+          git add -A sig jn
+          git commit -m "信号の表を作り直す（OpenStreetMap、$(date -u +%F)）" || exit 0
+          if [ "$B" = signals-update ]; then
+            git push -f origin "$B"
+            gh api repos/${{ github.repository }}/pulls -f title="信号の表を作り直す" -f head="$B" -f base=main -f body="月に1回の作り直し（OpenStreetMap の highway=traffic_signals）。中身を見てから取り込む。" || true
+          else
+            git pull --no-rebase --no-edit origin "$B" || true
+            git push origin "HEAD:$B"
+          fi
