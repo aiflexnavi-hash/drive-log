@@ -23,4 +23,7 @@ jobs:
           UA="minnavi-oneway-builder/0.1 (+https://minnavi.net)"
           curl -fsSL --retry 3 -A "$UA" -o j/page.html https://www.jartic.or.jp/service/opendata/
           grep -oiE 'href="[^"]+"' j/page.html | sed 's/href=//I;s/"//g' | sort -u > j/links.txt
-          wc -l j/links.txt; grep -iE 'kisei|typeD|zip|csv|d/opendata' j/links.txt | head -200
+          cat j/links.txt
+          grep -oiE '(src|data-[a-z-]+)="[^"]+"' j/page.html | sort -u | head -60
+          python3 -c "import re,sys;h=open('j/page.html',encoding='utf-8',errors='ignore').read();i=h.find('typeD');print(re.sub(r'\\s+',' ',h[i-200:i+6000]))"
+          grep -oE '"[^"]*(api|json|opendata)[^"]*"' j/page.html | sort -u | head -40
