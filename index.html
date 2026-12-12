@@ -362,6 +362,10 @@ async function sightPoll(force){ if(!force&&(!sightIdle()||document.hidden)) ret
   it=it.filter(x=>Date.now()-x.at<(x.r||1200000)&&kmBetween(p.lat,p.lng,x.lat,x.lng)<=reach(x));
   const fresh=it.filter(x=>{ if(x.kind==="rank_count") return false; const k=x.kind+"|"+x.at+"|"+x.lat+"|"+x.lng; if(SG.seen.has(k)) return false; SG.seen.add(k); return true; });   // 乗り場の台数は知らせ（振動）にしない。箱に出すだけ
   if(fresh.length) SG.mute=0; sightDraw(it,p); if(fresh.length&&!force){ try{ navigator.vibrate&&navigator.vibrate([120,80,120]); }catch(e){} } }
+// 並んでいる人の「今○台目」は台数ではない（12/12 パールさん「2台じゃなく、自分が2台目になった」）。大事なのは回転（「何十分動かなかったか」）：
+// サーバーが同じ人の押した間隔から sp（1台進むのに何分）、still（最後に進んでから何分・まだ並んでいる間だけ）を出す。順番は「○台以上」。自分の報告には「あなたの報告」
+function rkStuck(i){ return i.still!=null&&i.still>=5&&(!i.sp||i.still>=i.sp*2); }
+function rkFlow(i){ return [rkStuck(i)?i.still+"分動いていない":"",i.sp?"1台 約"+i.sp+"分で進む":"",i.n+"台以上"].filter(Boolean).join("・"); }
 // 乗務の画面の上に、近くのいまの様子を出す（20分で消える）。押すと そこへ行く
 function sightDraw(items,p){ let b=SG.box; if(!b){ b=SG.box=mk("div","position:fixed;left:8px;right:8px;bottom:calc(138px + var(--sab,0px));z-index:3500;background:var(--panel);border:2px solid #7e57c2;border-radius:14px;padding:8px 12px;font-size:16px;box-shadow:0 4px 16px rgba(0,0,0,.35)"); b.id="sightBox"; document.body.append(b); }
   const now=Date.now(), byKm=(a,c)=>kmBetween(p.lat,p.lng,a.lat,a.lng)-kmBetween(p.lat,p.lng,c.lat,c.lng), live=items.filter(x=>now-x.at<(x.r||20*60000));
@@ -371,7 +375,7 @@ function sightDraw(items,p){ let b=SG.box; if(!b){ b=SG.box=mk("div","position:f
   b.append(x,mk("div","font-size:14px;color:var(--muted)","近くのみんなが見た様子（いま）"));
   list.forEach(i=>{ const km=kmBetween(p.lat,p.lng,i.lat,i.lng), min=Math.max(0,Math.round((now-i.at)/60000));
     if(i.kind==="rank_count"){ const op=Math.max(0.45,1-(now-i.at)/(45*60000)*0.55), n=i.n>=10?"10台以上":i.n+"台";
-      const row=mk("div","font-size:18px;font-weight:700;line-height:1.5;opacity:"+op.toFixed(2),"🚕 "+(i.pl||"乗り場")+" "+n+(i.q?"（並んでいる人から）":"")+"（"+(min<1?"いま":min+"分前")+(i.np>1?"・"+i.np+"人":"")+"）"+(i.o!=null?"・外にも"+i.o+"台":"")+kmTxt(km));
+      const row=mk("div","font-size:18px;font-weight:700;line-height:1.5;opacity:"+op.toFixed(2),"🚕 "+(i.pl||"乗り場")+" "+(i.q?rkFlow(i):n)+"（"+(i.q?"並んでいる人から・":"")+(i.me?"あなたの報告・":"")+(min<1?"いま":min+"分前")+(i.np>1?"・"+i.np+"人":"")+"）"+(i.o!=null?"・外にも"+i.o+"台":"")+kmTxt(km));
       if(i.usual) row.append(mk("div","font-size:14px;font-weight:400;color:var(--muted)","ふだんこの時間は"+i.usual.n+"台くらい（"+i.usual.days+"日分のみんなの報告）"));
       b.append(row); return; } const sec=Math.round((now-i.at)/1000), row=mk("div","font-size:18px;font-weight:700;line-height:1.5",SIGHT_TXT[i.kind]+(i.auto?"（乗せた記録から）":"")+"　"+(i.pl?i.pl+" 付近・":i.area?"この辺り・":"")+(i.kind==="taxi_out"&&i.np>1?i.np+"人が報告・":"")+(i.kind==="taxi_out"&&i.rides&&!i.auto?"そのあと近くで"+i.rides+"台乗せた・":"")+(sec<60?sec+"秒前":min+"分前")+kmTxt(km)+"　");
     const g=goLink(i.pl||"見た所",i.lat,i.lng); g.textContent="🗺️ 見る"; g.style.display="inline"; g.style.marginLeft="6px"; row.append(g);

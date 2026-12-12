@@ -319,6 +319,9 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await C.waitForTimeout(1000); ok(PASSQ.length > pq0 && PASSQ[PASSQ.length - 1].pd <= 100, '聞かなくなっても、乗り場の横を通ったことは預ける（声で台数を言う人のため）');
     await C.evaluate(() => { RKP.miss = 0; S.pos = { lat: 34.7335, lng: 135.5003, acc: 10, at: Date.now() }; }); await C.evaluate(() => record('stand_start')); await C.waitForTimeout(500); await C.evaluate(() => record('stand_pos', { n: '6' })); await C.waitForTimeout(1500);
     ok(SIGHTS.some(x => x.kind === 'rank_count' && x.q === 1 && x.n === 6 && x.pl === '新大阪'), '並んで「今何台目」を押すと、その乗り場の台数としても届く');
+    { const t = await C.evaluate(() => { S.pos = { lat: 34.7335, lng: 135.5003, acc: 10, at: Date.now() }; SG.mute = 0; sightDraw([{ kind: 'rank_count', pl: '新大阪', n: 2, q: 1, me: 1, sp: 2, at: Date.now() - 120000, lat: 34.7335, lng: 135.5003 }, { kind: 'rank_count', pl: '天満', n: 3, q: 1, sp: 2, still: 14, at: Date.now() - 14 * 60000, lat: 34.7340, lng: 135.5010 }], S.pos); return SG.box ? SG.box.textContent : ''; });
+      ok(/新大阪 1台 約2分で進む・2台以上（並んでいる人から・あなたの報告・2分前）/.test(t) && !/新大阪 2台（/.test(t), '並んでいる人の「今2台目」は台数でなく回転「1台 約2分で進む・2台以上」で出る、自分の報告は「あなたの報告」（12/12 パールさん）');
+      ok(/天満 14分動いていない・1台 約2分で進む・3台以上/.test(t), '最後に進んでから長く動いていないと「14分動いていない」と出る（回転が一番大切。12/12 パールさん）'); }
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   // 9) 日報の合計欄と明細が合わないとき（12/12 パールさん「なんか合わない。よくわからない」：赤い文が3つ食い違っていた）
