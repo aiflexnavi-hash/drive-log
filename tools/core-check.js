@@ -39,6 +39,7 @@ const FOLLOWS = { ok: true, list: [{ fid: 'cccccccccccc', nick: 'フォロー先
   { fid: 'dddddddddddd', nick: '紹介でつながった人', fc: 1, band: '', pl: null, days: null, tips: [], ref: true, live: [], long: null }],
   off: [{ fid: 'eeeeeeeeeeee', nick: '外した人A' }],
   got: [{ nick: '応援する人', k: 'ganbaro', w: '頑張ろう', d: 'L1765000000000', at: 1765000100000 }] };
+const NIPAIQ = [], NIPAI_READ = { total: 3000, rides: [{ no: 1, on: '00:23', off: '00:30', from: '北区池田町', to: '北区茶屋町', fare: 1400 }, { no: 2, on: '00:39', off: '00:42', from: '北区天神橋5', to: '都島区中野町4', fare: 1600 }] };
 const PASSQ = [], KUDOQ = [], LIVEQ = [], FINDQ = [];
 const RANKQ = [], FOLLOWQ = [], TIPQ = [], CROWDQ = [];
 const fails = []; const SIGHTS = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
@@ -57,7 +58,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   await c.route('https://maps.gsi.go.jp/js/muni.js', r => r.fulfill({ contentType: 'application/javascript', body: 'GSI.MUNI_ARRAY["27127"]="27,大阪府,27127,大阪市　北区";' }));
   await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ status: 404, body: '' }));
   await c.route('https://script.google.com/**', rt => { let q = {}; try { q = JSON.parse(rt.request().postData() || '{}'); } catch (e) {}
-    if (q.op === 'pull') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, v: 2, ocr: true, docs: docsFor(q.dev) }) });
+    if (q.op === 'pull') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, v: 2, ocr: true, nipai: true, docs: docsFor(q.dev) }) });
+    if (q.op === 'nipai') { NIPAIQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, read: NIPAI_READ }) }); }
     if (q.op === 'crowd') CROWDQ.push(q);
     if (q.op === 'crowd') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(CROWD) });
     if (q.op === 'rank') { RANKQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(RANK) }); }
@@ -372,6 +374,14 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(tx[0] === '京都京都市' && tx[1] === '大阪市域' && tx[2] === '大阪市域' && tx[3] === '兵庫尼崎市', '日報の降車地の文字からも区域が分かる（' + tx.join(',') + '）');
     CROWDQ.length = 0; await p.evaluate(async () => { const d = document.createElement('div'); document.body.append(d); CR = {}; crowdSec(d, { lat: 34.705, lng: 135.50 }, '平日'); await new Promise(r => setTimeout(r, 2000)); });
     ok(CROWDQ.length >= 1 && CROWDQ.every(q => 'ar' in q), 'みんなのまとめを聞くとき、自分の営業区域を送る（その区域の乗車だけで数える）');
+    // 日報の明細：列ごとに読むと1マスの読み落としで下が全部ずれる（12/13 パールさん「3乗務目からずーとずれてしまう」）→ 写真を行ごとに読ませ、合計欄と合えば使う
+    const ai = await p.evaluate(async () => { const cv = document.createElement('canvas'); cv.width = cv.height = 20; const bl = await new Promise(r => cv.toBlob(r, 'image/jpeg'));
+      const mkO = t => { const o = { total: t, rides: [{ on: '00:23', off: '00:30', from: '城東区今福東1', to: '北区茶屋町', fare: 1400 }, { on: '00:39', off: '00:42', from: '北区池田町', to: '都島区中野町4', fare: 1600 }] }; Object.defineProperty(o, '_files', { value: [bl] }); return o; };
+      const a = mkO(3000), used = await nipAiRows(a); const z = mkO(5000), used2 = await nipAiRows(z);
+      return { used, from: a.rides.map(x => x.from).join(','), used2, from2: z.rides[0].from }; });
+    ok(NIPAIQ.length >= 1 && NIPAIQ[0].images && NIPAIQ[0].images.length === 1, '日報の写真を行ごとに読むために送る（' + NIPAIQ.length + '回）');
+    ok(ai.used && ai.from === '北区池田町,北区天神橋5', '行ごとに読んだ明細の合計が合計欄と合えば、それを使う（乗車地がずれない：' + ai.from + '）');
+    ok(!ai.used2 && ai.from2 === '城東区今福東1', '合計欄と合わなければ使わない（今までの読み方のまま）');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();

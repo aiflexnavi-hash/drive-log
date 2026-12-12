@@ -105,6 +105,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     try{
       const j=await call({op:"pull"});
       if(!!j.layout!==LS.get("layoutOn",false)) LS.set("layoutOn",!!j.layout);
+      if(!!j.nipai!==LS.get("nipaiOn",false)) LS.set("nipaiOn",!!j.nipai);
       if(!!j.ocr!==LS.get("ocrOn",false)){ LS.set("ocrOn",!!j.ocr); if(j.ocr){ webOcr(); try{ window.dispatchEvent(new Event("ocr-ready")); }catch(e){} } }
       if(!!j.ai!==aiOn){ aiOn=!!j.ai; LS.set("aiOn",aiOn); if(aiOn) setTimeout(()=>location.reload(),300); }
       const seen=new Set();
@@ -241,6 +242,13 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   window.claude={ use:async name=>{
     if(name==="sample") return API&&aiOn?sample:null;
     // 日報の形を1回だけ AI に聞く（読み取った文字と位置だけを送る。写真は送らない）
+    // 日報の明細を写真から行ごとに読む（12/13：列ごとに読むと1マスの読み落としで下が全部ずれる）。写真は縮めて送り、保存しない
+    if(name==="nipai") return API&&LS.get("nipaiOn",false)?(async files=>{ const ims=[];
+      for(const file of files.slice(0,3)){ let src; try{ src=await createImageBitmap(file,{imageOrientation:"from-image"}); }
+        catch(e){ src=await new Promise((ok,ng)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=ng; im.src=URL.createObjectURL(file); }); }
+        const k=Math.min(1,2000/Math.max(src.width,src.height)), c=document.createElement("canvas"); c.width=Math.round(src.width*k); c.height=Math.round(src.height*k);
+        c.getContext("2d").drawImage(src,0,0,c.width,c.height); ims.push({t:"image/jpeg",b:c.toDataURL("image/jpeg",0.85).split(",")[1]}); }
+      const j=await call({op:"nipai",images:ims},120000); return j.read||null; }):null;
     if(name==="layout") return API&&LS.get("layoutOn",false)?(async lines=>{ const j=await call({op:"layout",lines:lines.slice(0,700)}); return j.layout||null; }):null;
     // 駅の時刻表（みんなで足す）。保存先がないときは使えない
     if(name==="rules") return API?{ list:async()=>{ const j=await call({op:"rules"},20000); return j.rules||[]; }, put:async rule=>{ const j=await call({op:"rule_put",rule},20000); if(!j.ok) throw new Error(j.error||"ng"); return j; } }:null;

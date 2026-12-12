@@ -2141,6 +2141,17 @@ function nipLastSet(L0){ const L=nipMask(L0); const a=L.map(l=>({text:l.text!=nu
   try{ const ln=a.slice(0,500).map(l=>[String(l.text||"").slice(0,60),Math.round(l.x||0),Math.round(l.y||0),Math.round(l.w||0),Math.round(l.h||0),l.pg||0]); let j=JSON.stringify(ln); while(j.length>40000&&ln.length>50){ ln.length=Math.floor(ln.length*0.8); j=JSON.stringify(ln); }
     S.db.collection("ocrlog").doc("n"+Date.now()).set({at:Date.now(),kind:"nippo",lines:ln}).catch(()=>{}); }catch(e){} }
 function nipLastGet(){ try{ return JSON.parse(localStorage.getItem("nipLastOcr")||"null"); }catch(e){ return null; } }
+// 明細を写真から1行ずつ読み直す（12/13 パールさん「3乗務目からずーとずれてしまう」）。列ごとに読んで上から組み合わせると、1マスの読み落としで下が全部ずれる。
+// 写真を AI に見せて行ごとに読ませ、金額の合計が日報の合計欄とぴったり合ったときだけ使う（合わなければ今までの読み方のまま。オレンジの箱で直せる）
+async function nipAiRows(o,out){ let ai=null; try{ ai=window.claude&&window.claude.use?await window.claude.use("nipai"):null; }catch(e){} const fl=o._files||[]; if(!ai||!fl.length) return false;
+  if(out) out.replaceChildren(mk("p","font-size:20px","明細を1行ずつ確かめています…","note"));
+  let r=null; try{ r=await ai(fl); }catch(e){ return false; } return nipAiUse(o,r); }
+function nipAiUse(o,r){ if(!r||!Array.isArray(r.rides)||!r.rides.length) return false;
+  const num=v=>Math.round(Number(String(v==null?"":v).replace(/[^0-9.]/g,"")))||0;
+  const rs=r.rides.slice(0,80).map(x=>({on:nipTime(String(x.on||""))||"",off:nipTime(String(x.off||""))||"",from:String(x.from||"").slice(0,40),to:String(x.to||"").slice(0,40),fare:num(x.fare),pay:"",...(x.disc?{disc:1}:{})})).filter(x=>x.fare>0||x.on||x.from);
+  const tot=Number(o.total)||num(r.total), sum=rs.reduce((a,x)=>a+x.fare,0); if(!tot||sum!==tot) return false;
+  o.rides=rs; if(o.total==null) o.total=tot; o.count=rs.length; nipDropRest(o);
+  Object.defineProperty(o,"aiRows",{value:true,enumerable:false}); return true; }
 async function nipOcr(files){
   if(N.busy||!files||!files.length) return;
   const out=$("nipOut"); N.busy=true; $("nipBtn").disabled=true; out.replaceChildren(mk("p","font-size:20px","読み取り中…","note"));
@@ -2153,7 +2164,8 @@ async function nipOcr(files){
     if(ps.every(p=>p.date&&(p.total!=null||(p.rides&&p.rides.length)))&&new Set(ps.map(p=>p.date)).size===ps.length) groups=rs.map(r=>[r]); }
   const list=[];
   for(const g of groups){ let o={}; try{ o=nippoParse(g); Object.defineProperty(o,"_files",{value:g.map(r=>rf[rs.indexOf(r)]).filter(Boolean)}); if(o._L) nipLastSet(o._L);
-      if(!o.tplHit&&S.layout&&o._L&&o._L.length>=5&&o._L.every(l=>l.h>0)){ out.replaceChildren(mk("p","font-size:20px","初めての形の日報なので、形を覚えています…（初回だけ）","note")); const L0=o._L; await nipAskLayout(L0,o); Object.defineProperty(o,"_L",{value:L0,enumerable:false}); } }catch(e){ o=o&&o._L?o:{}; }
+      if(!o.tplHit&&S.layout&&o._L&&o._L.length>=5&&o._L.every(l=>l.h>0)){ out.replaceChildren(mk("p","font-size:20px","初めての形の日報なので、形を覚えています…（初回だけ）","note")); const L0=o._L; await nipAskLayout(L0,o); Object.defineProperty(o,"_L",{value:L0,enumerable:false}); }
+      await nipAiRows(o,out); }catch(e){ o=o&&o._L?o:{}; }
     list.push(o); }
   if(!list.length) list.push({});
   if(bad) list[0].badPhotos=bad;
