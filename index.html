@@ -427,10 +427,12 @@ async function rkPost(r,n,o,extra){ const at=Date.now();
   try{ const res=await sightPost("sight",{kind:"rank_count",lat:r.lat,lng:r.lng,at,dk:sightDk(at),n,o:o==null?null:o,pl:String(rkLabel(r)||"").slice(0,30),did:rkDid(),...(extra||{})});
     if(res&&res.not_driver&&!localStorage.getItem("sightNd")){ localStorage.setItem("sightNd","1"); toast("みんなへの知らせは、乗務員の確かめ（日報を1回撮る など）のあとに届きます"); }
     setTimeout(()=>sightPoll(true).catch(()=>{}),1500); return res; }catch(e){ return null; } }
+// 乗り場の横を通ったことを預ける（声で台数を言ったときの照合用。声のAI PR253）。台数を聞くのをオフにした人・3回無視した人も預ける（声だけで使う人のため。12-12）
+function rkPassSend(r,pd){ sightPost("pass",{lat:r.lat,lng:r.lng,pd,pl:String(rkLabel(r)||"").slice(0,30)}).catch(()=>{}); }
 function rkTick(){ const st=currentState();
   if(!S.shift){ RKP.near={}; return; } if(RKP.shift!==S.shift.id){ RKP.shift=S.shift.id; RKP.miss=0; }
   const p=S.pos; if(!p||Date.now()-p.at>15000||(p.acc!=null&&p.acc>60)) return;
-  const free=(st==="vacant"||st==="cruise")&&rkOn()&&RKP.miss<3;
+  const free=st==="vacant"||st==="cruise", ask=rkOn()&&RKP.miss<3;
   if(!free){ RKP.near={}; return; }
   const now=Date.now();
   rkRanks().forEach(r=>{ const k=r.lat.toFixed(4)+","+r.lng.toFixed(4), d=kmBetween(p.lat,p.lng,r.lat,r.lng)*1000;
@@ -438,6 +440,7 @@ function rkTick(){ const st=currentState();
     if(!o) return;
     if(d>300||now-o.at>5*60000){ if(!(o.min<=100&&d>=150)){ delete RKP.near[k]; return; } }
     if(o.min<=100&&d>=150){ delete RKP.near[k];   // 通り過ぎた
+      rkPassSend(r,Math.round(o.min)); if(!ask) return;
       if(now-(RKP.asked[k]||0)<20*60000||now-RKP.lastAsk<90000||RKP.card) return;
       if(parkedMin()>=3) return;   // 近くで停まって待っていた（付け待ち）なら聞かない
       RKP.asked[k]=now; RKP.lastAsk=now; rkAsk(r,Math.round(o.min)); } }); }

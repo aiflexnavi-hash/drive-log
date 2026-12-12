@@ -39,12 +39,13 @@ const FOLLOWS = { ok: true, list: [{ fid: 'cccccccccccc', nick: 'フォロー先
   { fid: 'dddddddddddd', nick: '紹介でつながった人', fc: 1, band: '', pl: null, days: null, tips: [], ref: true, live: [], long: null }],
   off: [{ fid: 'eeeeeeeeeeee', nick: '外した人A' }],
   got: [{ nick: '応援する人', k: 'ganbaro', w: '頑張ろう', d: 'L1765000000000', at: 1765000100000 }] };
-const KUDOQ = [], LIVEQ = [], FINDQ = [];
+const PASSQ = [], KUDOQ = [], LIVEQ = [], FINDQ = [];
 const RANKQ = [], FOLLOWQ = [], TIPQ = [];
 const fails = []; const SIGHTS = []; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fails.push(m); };
 async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Tokyo', geolocation: { latitude: 34.705, longitude: 135.50 }, permissions: ['geolocation'], ...(more || {}) });
   await c.route('https://minnavi.net/**', r => { const u = new URL(r.request().url());
     if (u.pathname.startsWith('/api/taxi/')) { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} const op = u.pathname.split('/').pop(), now = Date.now();
+      if (op === 'pass') { PASSQ.push(q); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); }
       if (op === 'sight') { SIGHTS.push({ ...q, at: q.at || now }); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); }
       if (op === 'ranks') { const st = SIGHTS.filter(x => x.kind === 'stand_at'), devs = new Set(st.map(x => x.dev)); return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ spots: devs.size >= 2 ? [{ lat: st[0].lat, lng: st[0].lng, people: devs.size, dir: '南向き' }] : [] }) }); }
       if (op === 'near') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: SIGHTS.filter((x, i, a) => x.kind !== 'rank_count' || !a.some((y, j) => j > i && y.kind === 'rank_count' && y.pl === x.pl)).filter(x => x.dev !== q.dev && now - x.at < 20 * 60000 && Math.abs(x.lat - q.lat) < 0.03).map(x => ({ at: x.at, r: x.kind === 'rank_count' ? 2700000 : 600000, kind: x.kind, lat: x.lat, lng: x.lng, pl: x.pl || '', ...(x.kind === 'taxi_out' ? { np: 2, area: 1 } : {}), ...(x.kind === 'rank_count' ? { n: x.n, o: x.o == null ? undefined : x.o, q: x.q, usual: { n: 5, days: 4 } } : {}) })) }) });
@@ -314,7 +315,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(/何台いた/.test(nw), '2人が並んだ所は乗り場として見つかり、通った人に台数を聞く');
     const C = await mkp('cccccccc99990000'); await C.evaluate(() => record('shift_start')); await C.waitForTimeout(800);
     for (let i = 0; i < 3; i++) { await C.evaluate((i) => { RKP.asked = {}; RKP.lastAsk = 0; }, i); await drive(C, PASS); await C.click('#rankAsk button:has-text("見てない")'); }
-    await C.evaluate(() => { RKP.asked = {}; RKP.lastAsk = 0; }); ok(!(await drive(C, PASS)), '続けて3回「見てない」ならその乗務は聞かない（しつこくしない）');
+    const pq0 = PASSQ.length; await C.evaluate(() => { RKP.asked = {}; RKP.lastAsk = 0; }); ok(!(await drive(C, PASS)), '続けて3回「見てない」ならその乗務は聞かない（しつこくしない）');
+    await C.waitForTimeout(1000); ok(PASSQ.length > pq0 && PASSQ[PASSQ.length - 1].pd <= 100, '聞かなくなっても、乗り場の横を通ったことは預ける（声で台数を言う人のため）');
     await C.evaluate(() => { RKP.miss = 0; S.pos = { lat: 34.7335, lng: 135.5003, acc: 10, at: Date.now() }; }); await C.evaluate(() => record('stand_start')); await C.waitForTimeout(500); await C.evaluate(() => record('stand_pos', { n: '6' })); await C.waitForTimeout(1500);
     ok(SIGHTS.some(x => x.kind === 'rank_count' && x.q === 1 && x.n === 6 && x.pl === '新大阪'), '並んで「今何台目」を押すと、その乗り場の台数としても届く');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
