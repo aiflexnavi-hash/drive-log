@@ -382,6 +382,13 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(NIPAIQ.length >= 1 && NIPAIQ[0].images && NIPAIQ[0].images.length === 1, '日報の写真を行ごとに読むために送る（' + NIPAIQ.length + '回）');
     ok(ai.used && ai.from === '北区池田町,北区天神橋5', '行ごとに読んだ明細の合計が合計欄と合えば、それを使う（乗車地がずれない：' + ai.from + '）');
     ok(!ai.used2 && ai.from2 === '城東区今福東1', '合計欄と合わなければ使わない（今までの読み方のまま）');
+    const tip = await p.evaluate(() => (document.getElementById('nipTips') || {}).textContent || '');
+    ok(/真上から/.test(tip) && /読み取りは間違うことがあります/.test(tip), '日報の画面に撮り方と「読み取りは間違うことがあります」の注意書きがある');
+    const pe = await p.evaluate(async () => { document.querySelector('#tabs [data-v="after"]').click(); await new Promise(r => setTimeout(r, 2500)); const o = { total: 1400, rides: [{ on: '00:23', off: '00:30', from: '城東区今福東1', to: '北区茶屋町', fare: 1400 }] }; nipConfirm(o, []); await new Promise(r => setTimeout(r, 1500));
+      const row = [...document.querySelectorAll('#nipOut div')].find(d => /^1\. 00:23/.test(d.textContent) && d.style.cursor === 'pointer'); if (!row) return 'no row'; row.click(); await new Promise(r => setTimeout(r, 800));
+      const t = document.querySelector('input[aria-label="1件目の乗車地"]'); if (!t) return 'no input'; t.value = '北区池田町'; t.dispatchEvent(new Event('input')); return o.rides[0].from + '|' + row.textContent; });
+    if (process.env.SHOTS) { await p.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); document.getElementById('nipTips').scrollIntoView({ block: 'start' }); }); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/nip-note-1.png' }); await p.evaluate(() => document.querySelector('input[aria-label="1件目の乗車地"]').scrollIntoView({ block: 'center' })); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/nip-note-2.png' }); }
+    ok(/^北区池田町\|.*北区池田町→北区茶屋町/.test(pe), '行を押すと乗車地・降車地を直せる（' + pe + '）');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();

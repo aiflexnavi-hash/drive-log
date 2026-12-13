@@ -182,6 +182,7 @@ body:not([data-v="rec"]) .yentip{display:none}
   <section class="sheet" id="nippo" hidden>
     <div class="sub">日報の読み込み（写真から記録と突き合わせ）</div>
     <p class="note" id="nipNote" style="font-size:18px">入庫後に、乗務員日報を撮ってください（2枚なら1枚ずつ続けて）。写真は保存しません。読み取った数字だけを残します。</p>
+    <p class="note" id="nipTips" style="font-size:16px;line-height:1.55">撮り方：明るい所で、日報の紙全体が入るように真上から撮ってください。影・折れ・ななめに写ると読み違えやすくなります。<br>読み取りは間違うことがあります。保存の前に、乗車地・降車地・金額を紙と見比べてください（行を押すと、その行の写真と場所を直す欄が出ます）。</p>
     <div id="nipShift" class="chips"></div>
     <details id="myRoute" style="margin:6px 0 12px"><summary style="font-size:19px;min-height:44px;display:flex;align-items:center;cursor:pointer">走った道の再生（上で選んだ乗務）</summary><div id="myRouteBody"></div></details>
     <input type="file" id="nipFile" accept="image/*" multiple hidden>
@@ -2220,7 +2221,12 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
       const ap=mk("div","text-align:right;font-size:17px;font-weight:700");
       const strip=mk("div","grid-column:1 / 4;overflow:hidden;border-radius:6px"); strip.hidden=true;
       const fixN=x.ocrFare!=null?mk("div","grid-column:1 / 4;font-size:14px;color:var(--warn,#ffb74d)","読み取りは "+fmtYen(x.ocrFare)+"円でしたが、"+(x.fixWhy==="app"?"アプリの記録と":"")+"合計が営収と合うので "+fmtYen(x.fare)+"円にしました"):null;
-      const showStrip=async(on)=>{ strip.hidden=!on; if(on&&!strip.childNodes.length){ const cv=await nipStrip(o,x); if(cv) strip.append(cv); else strip.append(mk("div","font-size:14px;color:var(--muted)","この行の写真は出せませんでした")); } };
+      const infoTxt=()=>{ info.textContent=(i+1)+". "+x.on+(x.off?"〜"+x.off:"")+" "+(x.from||"")+(x.to?"→"+x.to:"")+(x.feeIn?"（"+x.app+" 手配料 "+x.appFee+"円を引いた額）":x.app?"（"+x.app+"）":"")+(x.disc?"（障害者割引）":""); };
+      // 乗車地・降車地も直せる（12/13 パールさん「正しく読めない時の注意書き」：合計が合っても場所を読み違えることがある）
+      const placeEd=()=>{ const g=mk("div","display:grid;grid-template-columns:4.2em 1fr;gap:6px;align-items:center;margin:6px 0;font-size:15px");
+        [["from","乗車地"],["to","降車地"]].forEach(([k,lb])=>{ const t=document.createElement("input"); t.type="text"; t.value=x[k]||""; t.setAttribute("aria-label",(i+1)+"件目の"+lb); t.style.cssText="font-size:17px;padding:6px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;min-width:0;width:100%;box-sizing:border-box;min-height:44px";
+          t.addEventListener("input",()=>{ x[k]=t.value.trim().slice(0,40); infoTxt(); }); g.append(mk("span",null,lb),t); }); return g; };
+      const showStrip=async(on)=>{ strip.hidden=!on; if(on&&!strip.childNodes.length){ const cv=await nipStrip(o,x); if(cv) strip.append(cv); else strip.append(mk("div","font-size:14px;color:var(--muted)","この行の写真は出せませんでした")); strip.append(placeEd()); } };
       info.addEventListener("click",()=>showStrip(strip.hidden));
       const st={x,hit,r,ap,showStrip,diff:false};
       const upd=()=>{ const v=Number(inp.value)||0; x.fare=v; const a=hit?(hit.amount||0):null;
@@ -2241,7 +2247,7 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
     if(ok){ sumLine.textContent="日報の合計 "+fmtYen(sum)+"円"+(tv?"（営収と合っています ✓）":""); sumLine.style.color="var(--ok,#4caf50)"; }
     else { sumLine.textContent="日報の合計 "+fmtYen(sum)+"円（営収 "+fmtYen(tv)+"円と "+fmtYen(Math.abs(sum-tv))+"円違います）"; sumLine.style.color="var(--warn,#ffb74d)"; }
     if(B){ const fix=[nAmt?"金額 "+nAmt+"件":"",nAdd?"押し忘れ "+nAdd+"件":"",nEx&&ok?"日報に無い "+nEx+"件":""].filter(Boolean).join("・");
-      if(ok){ B.textContent="✓ 日報の明細が営収とぴったり合っています。確かめは要りません。"+(C.sh2?(fix?"保存すると、アプリの記録を日報に合わせて直します（"+fix+"）。":"アプリの記録とも全部同じです。"):""); B.style.background="rgba(76,175,80,.14)"; B.style.color="var(--ok,#4caf50)"; }
+      if(ok){ B.textContent="✓ 日報の明細が営収とぴったり合っています。乗車地・降車地は読み違えることがあるので、さっと見て違う行があれば、その行を押して直してください。"+(C.sh2?(fix?"保存すると、アプリの記録を日報に合わせて直します（"+fix+"）。":"アプリの記録とも全部同じです。"):""); B.style.background="rgba(76,175,80,.14)"; B.style.color="var(--ok,#4caf50)"; }
       else { B.textContent="日報の読み取りが営収と "+fmtYen(Math.abs(sum-tv))+"円 合いません。色の付いた行に日報の写真を並べたので、見比べて違う数字だけ直してください（行を押すと写真が出ます）。"; B.style.background="rgba(255,183,77,.14)"; B.style.color="var(--warn,#ffb74d)"; } } };
   if(o.badPhotos) w.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)",o.badPhotos+" 枚の写真が読めませんでした。その日報はもう一度読み込んでください。"));
   if(rest.length) w.append(mk("div","font-size:17px;font-weight:700","別の日の日報があと "+rest.length+" 枚あります。これを保存すると（やめても）次の日報に進みます。"));
