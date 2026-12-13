@@ -472,6 +472,24 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => x.textContent === '降車').click()); await p.waitForTimeout(600);
     ok(await p.evaluate(() => S.sheet === 'dropoff'), '「降車で金額を聞く」をオンにした人には、降車で金額の画面が出る');
     await p.evaluate(() => { localStorage.setItem('dropAsk', '0'); S.sheet = null; return record('dropoff', { amount: null }); }); await p.waitForTimeout(1200);
+    // 日報から足す乗車の位置は走った跡の「止まっていた所」から（点は秒、日報の時刻はミリ秒。前は単位違いで入っていなかった）
+    const sn = await p.evaluate(() => { const t0 = 1765700000; const pts = [[t0, 34.70, 135.50], [t0 + 20, 34.701, 135.50], [t0 + 40, 34.7020, 135.50], [t0 + 100, 34.70201, 135.50001], [t0 + 120, 34.705, 135.50], [t0 + 140, 34.709, 135.50]];
+      const q = trkStopNear(pts, (t0 + 60) * 1000), far = trkStopNear(pts, (t0 + 4000) * 1000);
+      localStorage.setItem('stopCand', JSON.stringify({ shift: 'zz', l: [[t0 + 40, 60, 34.702, 135.5, 0], [t0 + 900, 40, 34.71, 135.5, 1]] }));
+      return { lat: q && q[1], far, hr: stopHits('zz', [[(t0 + 30) * 1000, (t0 + 950) * 1000], [(t0 + 3000) * 1000, (t0 + 3600) * 1000]]) }; });
+    ok(sn.lat === 34.702 && sn.far === null, '日報の時刻の前後で止まっていた所を位置にする（遠い時刻は使わない）');
+    ok(/乗車 1\/2・降車 1\/2/.test(sn.hr || ''), '自動の候補が日報と重なった数を出す（' + sn.hr + '）');
+    // 押さずに乗せた日：日報を入れると、乗り場を自動で離れた所＝乗り場からの乗車（位置・待ち時間つき）、流しは走った跡の止まった所
+    const e2 = await p.evaluate(async () => { const d = new Date(); d.setDate(d.getDate() - 2); d.setHours(1, 0, 0, 0); const T = d.getTime(), id = 'shAuto', db = S.db, ds = ymd(d), sec = x => Math.round(x / 1000);
+      await db.collection('shifts').doc(id).set({ start: T, end: T + 3 * 3600000, car: 'JPN TAXI' });
+      const E = (type, at, x) => db.collection('events').add({ ind: 'taxi', shift: id, type, at, ...(x || {}) });
+      await E('shift_start', T, { lat: 34.70, lng: 135.50 }); await E('stand_start', T + 10 * 60000, { lat: 34.7055, lng: 135.4964 }); await E('stand_end', T + 30 * 60000, { src: 'auto', lat: 34.709, lng: 135.4964 }); await E('shift_end', T + 3 * 3600000);
+      const s0 = sec(T + 90 * 60000); await db.collection('tracks').doc(id + '-1').set({ shift: id, from: sec(T), to: sec(T + 3 * 3600000), pts: [[sec(T), 34.70, 135.50], [sec(T + 30 * 60000), 34.709, 135.4964], [s0 - 60, 34.68, 135.51], [s0, 34.6811, 135.5111], [s0 + 50, 34.68111, 135.51112], [s0 + 70, 34.69, 135.52], [sec(T + 110 * 60000), 34.66, 135.53], [sec(T + 110 * 60000) + 45, 34.66001, 135.53], [sec(T + 112 * 60000), 34.67, 135.54]] });
+      await db.collection('reports').doc(id).set({ date: ds, shift: id, start: '01:00', end: '04:00', total: 3000, count: 2, rides: [{ on: '01:31', off: '01:40', from: '北区梅田', to: '中央区本町', fare: 1500 }, { on: '02:30', off: '02:50', from: '中央区本町', to: '天王寺区', fare: 1500 }], rests: [] });
+      document.querySelector('#tabs [data-v="after"]').click(); await new Promise(r => setTimeout(r, 2000)); N.pick = id; await nipShowSaved(id); await new Promise(r => setTimeout(r, 3000));
+      const ev = (await db.collection('events').where('shift', '==', id).get()).docs.map(x => x.data()).filter(x => x.type === 'pickup').sort((a, b) => a.at - b.at);
+      return ev.map(x => [x.kind, x.lat, x.waitFrom ? 1 : 0].join(',')).join('|'); });
+    ok(e2 === '乗り場,34.7055,1|,34.6811,0', '押さずに乗せた日：日報の乗車に、乗り場から（並んだ位置・待ち時間）と、流し（走った跡の止まった所）の位置が付く（' + e2 + '）');
     await p.evaluate(() => record('shift_end')); await p.waitForTimeout(2500);
     const end = await p.evaluate(() => (document.getElementById('dayRepOv') || {}).innerText || '');
     ok(/おつかれさまでした/.test(end) && /この乗務の日報を撮る/.test(end), '入庫したら、その日の成績と「この乗務の日報を撮る」が開く');

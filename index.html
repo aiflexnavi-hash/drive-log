@@ -239,7 +239,7 @@ function startGps(){
   try{
     navigator.geolocation.watchPosition(p=>{
       S.pos={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy),spd:p.coords.speed,at:Date.now()};
-      el.textContent="位置：OK（±"+S.pos.acc+"m）"; el.className="gps ok"; el.onclick=null; el.style.cursor=""; trackAdd(S.pos); autoLeave(S.pos); arriveCheck(S.pos); ruleCheck(S.pos); gpsRender(); stnCheck(); backCheck();
+      el.textContent="位置：OK（±"+S.pos.acc+"m）"; el.className="gps ok"; el.onclick=null; el.style.cursor=""; trackAdd(S.pos); autoLeave(S.pos); stopCand(S.pos); arriveCheck(S.pos); ruleCheck(S.pos); gpsRender(); stnCheck(); backCheck();
     },e=>{ gpsErr(e); },
     {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
   }catch(e){ el.textContent="位置：使えません"; el.className="gps bad"; }
@@ -310,6 +310,28 @@ function autoLeave(p){ if(!S.shift||!p||p.acc>50||S.leaving) return; const st=cu
   const key=a.id||a.at; if(S.leftFor===key) return;
   if(Math.hypot((p.lat-a.lat)*111000,(p.lng-a.lng)*91000)<300||(p.spd!=null&&p.spd<3)) return;
   S.leaving=true; S.leftFor=key; record(st==="wait"?"wait_end":"stand_end",{src:"auto"}).finally(()=>{ S.leaving=false; }); }
+// 走った跡の点（[秒,緯度,経度]）から、時刻 t（ミリ秒）の前後2分で止まっていた所を探す。止まっていた所＝続く2点が25m以内で30秒以上
+function trkStopNear(pts,t){ if(!pts||!pts.length||!t) return null; const ts=t/1000; let best=null,bd=1e9, near=null,nd=1e9;
+  for(let i=0;i<pts.length;i++){ const q=pts[i], d=Math.abs(q[0]-ts); if(d<nd){ nd=d; near=q; }
+    const r=pts[i+1]; if(!r) continue; const lo=q[0], hi=r[0]; if(hi<ts-120||lo>ts+120) continue;
+    if(hi-lo>=30&&Math.hypot((r[1]-q[1])*111000,(r[2]-q[2])*91000)<25){ const dd=ts<lo?lo-ts:ts>hi?ts-hi:0; if(dd<bd){ bd=dd; best=q; } } }
+  return best||(nd<=180?near:null); }
+// 乗車・降車の自動の候補（12/14 パールさん「乗車降車は自動で」「日報が入るまでは可能性があるしるし」）。
+// まずは画面に出さず、この端末に候補だけ残して、日報が入ったときに当たり具合を数える（信号待ちと見分けられるか確かめてから出す）
+const SC={at:null,lat:null,lng:null};
+function stopCand(p){ try{ if(!S.shift||!p||p.acc>40) return; const st=currentState(); if(!["vacant","cruise","hired","dispatch","arrived"].includes(st)) { SC.at=null; return; }
+  const slow=p.spd!=null?p.spd<0.8:false;
+  if(SC.at==null){ if(slow){ SC.at=p.at; SC.lat=p.lat; SC.lng=p.lng; } return; }
+  const far=Math.hypot((p.lat-SC.lat)*111000,(p.lng-SC.lng)*91000);
+  if(far<25&&!(p.spd!=null&&p.spd>3)) return;
+  if(far>=60||(p.spd!=null&&p.spd>3)){ const dur=(p.at-SC.at)/1000;
+    if(dur>=15&&dur<=360){ let b=null; try{ b=JSON.parse(localStorage.getItem("stopCand")||"null"); }catch(e){} if(!b||b.shift!==S.shift.id) b={shift:S.shift.id,l:[]};
+      b.l.push([Math.round(SC.at/1000),Math.round(dur),SC.lat,SC.lng,st==="hired"?1:0]); b.l=b.l.slice(-400); try{ localStorage.setItem("stopCand",JSON.stringify(b)); }catch(e){} }
+    SC.at=null; } }catch(e){} }
+// 日報の乗車・降車の時刻（分まで）に、候補の止まりが重なったか（前後2分）
+function stopHits(shiftId,rows){ let b=null; try{ b=JSON.parse(localStorage.getItem("stopCand")||"null"); }catch(e){} if(!b||b.shift!==shiftId||!b.l.length) return null;
+  const hit=t=>t&&b.l.some(c=>t/1000>=c[0]-120&&t/1000<=c[0]+c[1]+120); let on=0,off=0,n=0; rows.forEach(([a,z])=>{ if(!a) return; n++; if(hit(a)) on++; if(hit(z)) off++; });
+  if(!n) return null; return "自動の試し：止まった所 "+b.l.length+"か所のうち、日報の乗車 "+on+"/"+n+"・降車 "+off+"/"+n+" に重なりました（まだ記録には使っていません）"; }
 function moving(){ return !!(S.pos && S.pos.spd!=null && Date.now()-S.pos.at<15000 && S.pos.spd>2.8); }
 
 /* ---------- state ---------- */
@@ -2497,12 +2519,18 @@ function nipShow(doc,evs){ if(TX.gate&&txRepOk(doc)) setTimeout(()=>txPass("nipp
   if(sh&&full&&(fixAmt.length||fixAdd.length||drop.length||fixPos.length)&&!N.synced[sh.id]){ N.synced[sh.id]=1;
     (async()=>{ const t0=sh.start, base0=new Date(t0); base0.setHours(0,0,0,0); const log=[];
       const at=hm=>{ const m=toMin(hm); if(m==null) return null; let t=base0.getTime()+m*60000; if(t<t0-3*3600000) t+=86400000; return t; };
+      // 走った跡（点の時刻は秒）。日報の時刻の前後2分で「止まっていた所」を探す（乗せた・降ろした所）。なければ一番近い点
+      let pts=[]; try{ (await S.db.collection("tracks").where("shift","==",sh.id).get()).docs.forEach(d=>{ (d.data().pts||[]).forEach(q=>pts.push(q)); }); }catch(x){} pts.sort((a,b)=>a[0]-b[0]);
+      const near=t=>trkStopNear(pts,t), qUsed=new Set();
       try{ for(const f of fixAmt){ const e=appRides.find(z=>z.id===f.id); await S.db.collection("events").doc(f.id).update({amount:f.fare,appAmount:e&&e.amount!=null?e.amount:null,fixedBy:"nippo"}); log.push(hhmm(e.at)+" 金額 "+fmtYen(e.amount||0)+"→"+fmtYen(f.fare)+"円"); }
         for(const x of fixAdd){ const a=at(x.on)||at(x.off); if(!a) continue; let b=at(x.off)||a+60000; if(b<a) b+=86400000; const base={ind:"taxi",shift:sh.id,lat:null,lng:null,acc:null,src:"nippo"};
-          await S.db.collection("events").add({...base,type:"pickup",at:a,kind:null,place:x.from||null}); await S.db.collection("events").add({...base,type:"dropoff",at:Math.max(b,a+60000),amount:x.fare||null,place:x.to||null}); log.push((x.on||"")+" 押し忘れを追加 "+fmtYen(x.fare)+"円"); }
+          let qa=near(a); const qb=near(Math.max(b,a+60000)), L=q=>q?{lat:q[1],lng:q[2],loc:"走行の跡"}:{};
+          // 乗り場・付け待ちの列を自動で離れた（乗車を押していない）のが日報の乗車の前後5分なら、そこから乗せた（12/14 パールさん「乗降時は色々やることがあるから手間」）
+          const qe=evs.filter(z=>(z.type==="stand_end"||z.type==="wait_end")&&z.src==="auto"&&!z.why&&!qUsed.has(z.id)&&Math.abs(z.at-a)<=300000).sort((p1,p2)=>Math.abs(p1.at-a)-Math.abs(p2.at-a))[0];
+          let qk={}; if(qe){ qUsed.add(qe.id); const qs=evs.filter(z=>z.type===(qe.type==="stand_end"?"stand_start":"wait_start")&&z.at<qe.at).pop(); qk={kind:qe.type==="stand_end"?"乗り場":"付け待ち",...(qs?{waitFrom:qs.at}:{})}; if(qs&&qs.lat!=null) qa=[0,qs.lat,qs.lng]; }
+          await S.db.collection("events").add({...base,type:"pickup",at:a,kind:null,place:x.from||null,...L(qa),...qk}); await S.db.collection("events").add({...base,type:"dropoff",at:Math.max(b,a+60000),amount:x.fare||null,place:x.to||null,...L(qb)}); log.push((x.on||"")+" 日報から追加 "+fmtYen(x.fare)+"円"+(qa?"（乗せた所は走った跡から）":"")); }
         for(const e of drop){ await S.db.collection("events").doc(e.id).update({type:"dropoff_void",voidBy:"nippo"}); const pk=evs.filter(z=>z.type==="pickup"&&z.at<=e.at).pop(); if(pk&&!evs.some(z=>z.type==="dropoff"&&z.at>pk.at&&z.at<e.at)) await S.db.collection("events").doc(pk.id).update({type:"pickup_void",voidBy:"nippo"}); log.push(hhmm(e.at)+" 日報に無いので取り消し "+fmtYen(e.amount||0)+"円"); }
-        if(fixPos.length){ let pts=[]; try{ (await S.db.collection("tracks").where("shift","==",sh.id).get()).docs.forEach(d=>{ (d.data().pts||[]).forEach(q=>pts.push(q)); }); }catch(x){}
-          const near=t=>{ let bp=null,bd=180001; pts.forEach(q=>{ const d=Math.abs(q[0]-t); if(d<bd){bd=d;bp=q;} }); return bp; };
+        if(fixPos.length){
           let nPl=0;
           for(const f of fixPos){ const moved=[];
             for(const [k,fx] of [["乗車",f.a],["降車",f.b]]){ if(!fx) continue; const u={...fx.u,fixedBy:"nippo"};
@@ -2511,6 +2539,7 @@ function nipShow(doc,evs){ if(TX.gate&&txRepOk(doc)) setTimeout(()=>txPass("nipp
               await S.db.collection("events").doc(fx.ev.id).update(u); if(!u.at&&u.place) nPl++; }
             if(moved.length) log.push((f.x.on||"")+" 時刻を日報に（"+moved.join("・")+"）"); }
           if(nPl) log.push("場所を日報の住所にそろえました（"+nPl+"か所）"); }
+        { const hr=stopHits(sh.id,doc.rides.map(x=>[at(x.on),at(x.off)])); if(hr) log.push(hr); }
         try{ await S.db.collection("reports").doc(sh.id).update({syncLog:log,syncAt:Date.now()}); }catch(x){}
         toast("✓ アプリの記録を日報に合わせました（"+log.length+"件）"); V.dataAt=0; G.monthFor=null; nipShowSaved(sh.id); }
       catch(e){ N.synced[sh.id]=0; showErr("日報に合わせられませんでした。もう一度開いてください。"); } })(); }
@@ -2631,7 +2660,7 @@ function myData(force){
   const shRides=sh=>{ const d=new Date(sh.start), date=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
     const my=evs.filter(e=>e.shift===sh.id).sort((a,b)=>a.at-b.at); let on=null;
     const rs=[]; let ws=null; my.forEach(e=>{ if(e.type==="wait_start"||e.type==="stand_start") ws=e; if(e.type==="wait_end"||e.type==="stand_end") ws=null;
-      if(e.type==="pickup"){ on=e; on._w=(ws&&(on.kind==="付け待ち"||on.kind==="乗り場"))?(on.at-ws.at)/60000:null; ws=null; }
+      if(e.type==="pickup"){ on=e; on._w=(ws&&(on.kind==="付け待ち"||on.kind==="乗り場"))?(on.at-ws.at)/60000:e.waitFrom&&(on.kind==="付け待ち"||on.kind==="乗り場")?(on.at-e.waitFrom)/60000:null; ws=null; }
       if(e.type==="dropoff"&&Number(e.amount)>0){ rs.push({t:on?on.at:e.at,fare:Number(e.amount),from:on&&on.place||null,kind:on&&on.kind||null,app:on&&on.app||null,pay:e.pay||null,date,wait:on?on._w:null,ride:on?(e.at-on.at)/60000:null,lat:on&&on.lat!=null?on.lat:null,lng:on&&on.lng!=null?on.lng:null}); on=null; } });
     return {date,rs}; };
   const shById={}; shifts.forEach(sh=>{ if(sh.start) shById[sh.id]=sh; });
