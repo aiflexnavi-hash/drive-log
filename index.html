@@ -1960,7 +1960,7 @@ function shrink(file){
   });
 }
 function toMin(t){ const m=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return m? Number(m[1])*60+Number(m[2]) : null; }
-/* ===== 日報の写真をスマホの中で読む（アプリ版。写真も文字も外に送らない） =====
+/* ===== 日報の写真をスマホの中で読む（アプリ版。文字はスマホの中で読む。行のずれを防ぐため、明細の表の所だけを切り出して Gemini に送る＝nipAiMasked） =====
    読んだ数字は確かめてから保存する。拾えなかった所は手で入れる。 */
 function nipLines(rs){ const L=[]; rs.forEach((r,pg)=>{ const ls=r&&r.lines&&r.lines.length?r.lines:String((r&&r.text)||"").split("\n").map(t=>({text:t})); ls.forEach(l=>{ const t=rcNorm(l.text); if(t.trim()) L.push({...l,t,pg}); }); }); return L; }
 function nipYenFix(t){ return String(t).replace(/(\d)\s*[.．]\s*(\d{3})(?![\d.])/g,"$1$2"); }
@@ -2144,9 +2144,24 @@ function nipLastSet(L0){ const L=nipMask(L0); const a=L.map(l=>({text:l.text!=nu
 function nipLastGet(){ try{ return JSON.parse(localStorage.getItem("nipLastOcr")||"null"); }catch(e){ return null; } }
 // 明細を写真から1行ずつ読み直す（12/13 パールさん「3乗務目からずーとずれてしまう」）。列ごとに読んで上から組み合わせると、1マスの読み落としで下が全部ずれる。
 // 写真を AI に見せて行ごとに読ませ、金額の合計が日報の合計欄とぴったり合ったときだけ使う（合わなければ今までの読み方のまま。オレンジの箱で直せる）
+// 送る写真は、氏名・車番・乗務員番号・会社名の所を黒く塗ってから（プライバシーポリシー「氏名と車番は送らない」。12/13 パールさん「入る側の安心材料は？」）。
+// 送るのは明細の表の所だけを切り出したもの。念のため nipMask で見つけた所も黒く塗る。表の見出し（乗車地・降車地）が見つからない写真は送らない（今までの読み方のまま）
+async function nipAiMasked(o){ const L=o._L||[], fs=o._files||[]; if(!L.length||!fs.length||!L.every(l=>l.h>0)) return null;
+  const T=l=>String(l.text!=null?l.text:l.t||""), M=nipMask(L), hide=L.filter((l,i)=>T(M[i])!==T(l));
+  const S=window.OCR&&window.OCR.web?2000:2200, out=[];
+  for(let i=0;i<fs.length;i++){ const P=L.filter(l=>(l.pg||0)===i), hd=P.filter(l=>/乗車地|降車地/.test(T(l))); if(!hd.length) continue;
+    // 送るのは明細の表だけ（見出しの「乗車地・降車地」の行から下、安全評価などの欄の手前まで）。氏名・車番・乗務員コードは表の上にあるので写らない
+    const hh=Math.max(...hd.map(l=>l.h)), y0=Math.max(0,Math.min(...hd.map(l=>l.y))-hh*2.5), ft=P.filter(l=>l.y>y0+hh*4&&/安全評価|最高速度|点数|出庫メ|帰庫メ/.test(T(l))), y1=ft.length?Math.min(...ft.map(l=>l.y))-4:null;
+    let src; try{ src=await createImageBitmap(fs[i],{imageOrientation:"from-image"}); }catch(e){ try{ src=await new Promise((ok,ng)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=ng; im.src=URL.createObjectURL(fs[i]); }); }catch(e2){ return null; } }
+    const W=src.width||src.naturalWidth, H=src.height||src.naturalHeight; if(!W||!H) return null; const k=Math.min(1,S/Math.max(W,H)), w=Math.round(W*k), hAll=Math.round(H*k), yb=Math.min(hAll,y1==null?hAll:y1), c=document.createElement("canvas");
+    c.width=w; c.height=Math.max(1,Math.round(yb-y0)); const g=c.getContext("2d"); g.drawImage(src,0,-y0,w,hAll); g.fillStyle="#000";
+    hide.filter(l=>(l.pg||0)===i).forEach(l=>{ const p=Math.max(4,l.h*0.35); g.fillRect(l.x-p,l.y-y0-p,l.w+p*2,l.h+p*2); });
+    out.push(await new Promise(r=>c.toBlob(r,"image/jpeg",0.85))); }
+  return out.length&&out.every(Boolean)?out:null; }
 async function nipAiRows(o,out){ let ai=null; try{ ai=window.claude&&window.claude.use?await window.claude.use("nipai"):null; }catch(e){} const fl=o._files||[]; if(!ai||!fl.length) return false;
   if(out) out.replaceChildren(mk("p","font-size:20px","明細を1行ずつ確かめています…","note"));
-  let r=null; try{ r=await ai(fl); }catch(e){ return false; } return nipAiUse(o,r); }
+  let ims=null; try{ ims=await nipAiMasked(o); }catch(e){ ims=null; } if(!ims) return false;
+  let r=null; try{ r=await ai(ims); }catch(e){ return false; } return nipAiUse(o,r); }
 function nipAiUse(o,r){ if(!r||!Array.isArray(r.rides)||!r.rides.length) return false;
   const num=v=>Math.round(Number(String(v==null?"":v).replace(/[^0-9.]/g,"")))||0;
   const rs=r.rides.slice(0,80).map(x=>({on:nipTime(String(x.on||""))||"",off:nipTime(String(x.off||""))||"",from:String(x.from||"").slice(0,40),to:String(x.to||"").slice(0,40),fare:num(x.fare),pay:"",...(x.disc?{disc:1}:{})})).filter(x=>x.fare>0||x.on||x.from);
@@ -4541,7 +4556,7 @@ function watchShift(){
     if(tt||HAS_SS){ const sb=$("speakBtn"); sb.hidden=false; sb.addEventListener("click",()=>{ C.speak=!C.speak; sb.textContent="答えを読み上げる："+(C.speak?"オン":"オフ"); if(!C.speak){ try{C.tts&&C.tts.stop();}catch(e){} try{HAS_SS&&speechSynthesis.cancel();}catch(e){} } }); }
     if(db){ S.db=db; clearTimeout(timer); watchShift(); goalLoad(); }
     if(db){ const lim= sm ? await sm.limits().catch(()=>null) : null; N.limits=lim&&lim.images; $("nippo").hidden=false; $("afterEmpty").remove();
-      const nipEnable=()=>{ if(N.nipOn) return; N.nipOn=1; $("camBtn").hidden=false; $("nipBtn").hidden=false; $("nipFile").accept=N.limits?(N.limits.mediaTypes||["image/*"]).join(","):"image/*"; if(!N.limits) $("nipNote").textContent="入庫後に、乗務員日報を撮ってください（2枚なら1枚ずつ続けて）。"+(window.OCR&&window.OCR.web?"写真は縮めて Google の文字読み取りで文字に変えます。写真は保存せず、Google の学習にも使われません。読み取りは無料です（1日20回まで）。":"読み取りはスマホの中だけで行い、写真は保存しません。")+"読んだ数字を確かめてから保存します。"; $("nipBtn").dataset.free="1"; $("nipBtn").addEventListener("click",()=>$("nipFile").click()); $("nipFile").addEventListener("change",e=>nipRead(e.target.files)); $("camBtn").dataset.free="1"; $("camBtn").addEventListener("click",()=>$("nipCam").click()); $("nipCam").addEventListener("change",e=>{ const f=e.target.files&&e.target.files[0]; if(f){ N.cam.push(f); } e.target.value=""; camRender(); }); };
+      const nipEnable=()=>{ if(N.nipOn) return; N.nipOn=1; $("camBtn").hidden=false; $("nipBtn").hidden=false; $("nipFile").accept=N.limits?(N.limits.mediaTypes||["image/*"]).join(","):"image/*"; if(!N.limits) $("nipNote").textContent="入庫後に、乗務員日報を撮ってください（2枚なら1枚ずつ続けて）。"+(window.OCR&&window.OCR.web?"写真は縮めて Google の文字読み取りで文字に変えます。写真は保存せず、Google の学習にも使われません。読み取りは無料です（1日20回まで）。":"文字はスマホの中で読みます。行のずれを防ぐため、明細の表の所だけを切り出して（氏名・車番・乗務員コードの欄は入れません）Google の AI で読み直します。写真は保存せず、Google の学習にも使われません。")+"読んだ数字を確かめてから保存します。"; $("nipBtn").dataset.free="1"; $("nipBtn").addEventListener("click",()=>$("nipFile").click()); $("nipFile").addEventListener("change",e=>nipRead(e.target.files)); $("camBtn").dataset.free="1"; $("camBtn").addEventListener("click",()=>$("nipCam").click()); $("nipCam").addEventListener("change",e=>{ const f=e.target.files&&e.target.files[0]; if(f){ N.cam.push(f); } e.target.value=""; camRender(); }); };
       if(N.limits||window.OCR) nipEnable();
       else { $("camBtn").hidden=true; $("nipBtn").hidden=true; $("nipNote").textContent="日報の写真読み取りは、保存先につながると使えます。今は記録からのまとめと、過去の日報が見られます。過去の日の日報（営収・回数・時間）は「カレンダー」で日を押すと手で入れられます。";
         // ブラウザ版：保存先から「読み取りが使える」と返ってきたら、その場でボタンを出す（読み込み直し不要）

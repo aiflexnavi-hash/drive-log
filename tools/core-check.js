@@ -375,11 +375,17 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     CROWDQ.length = 0; await p.evaluate(async () => { const d = document.createElement('div'); document.body.append(d); CR = {}; crowdSec(d, { lat: 34.705, lng: 135.50 }, '平日'); await new Promise(r => setTimeout(r, 2000)); });
     ok(CROWDQ.length >= 1 && CROWDQ.every(q => 'ar' in q), 'みんなのまとめを聞くとき、自分の営業区域を送る（その区域の乗車だけで数える）');
     // 日報の明細：列ごとに読むと1マスの読み落としで下が全部ずれる（12/13 パールさん「3乗務目からずーとずれてしまう」）→ 写真を行ごとに読ませ、合計欄と合えば使う
-    const ai = await p.evaluate(async () => { const cv = document.createElement('canvas'); cv.width = cv.height = 20; const bl = await new Promise(r => cv.toBlob(r, 'image/jpeg'));
-      const mkO = t => { const o = { total: t, rides: [{ on: '00:23', off: '00:30', from: '城東区今福東1', to: '北区茶屋町', fare: 1400 }, { on: '00:39', off: '00:42', from: '北区池田町', to: '都島区中野町4', fare: 1600 }] }; Object.defineProperty(o, '_files', { value: [bl] }); return o; };
+    // 送るのは明細の表だけ（見出し「乗車地・降車地」の少し上〜安全評価の手前）。表の上の氏名・車番・乗務員コードは写さない（12/13「安心材料は？」）
+    const ai = await p.evaluate(async () => { const cv = document.createElement('canvas'); cv.width = 400; cv.height = 800; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 800); const bl = await new Promise(r => cv.toBlob(r, 'image/jpeg'));
+      const LL = [{ text: '乗務員名 山田太郎', x: 10, y: 40, w: 200, h: 20 }, { text: '大阪 7号車', x: 10, y: 80, w: 120, h: 20 }, { text: '乗車地 降車地 料金', x: 10, y: 300, w: 300, h: 20 }, { text: '1 00:23 北区池田町 1,400', x: 10, y: 340, w: 300, h: 20 }, { text: '安全評価 90点', x: 10, y: 700, w: 200, h: 20 }];
+      const mkO = (t, L) => { const o = { total: t, rides: [{ on: '00:23', off: '00:30', from: '城東区今福東1', to: '北区茶屋町', fare: 1400 }, { on: '00:39', off: '00:42', from: '北区池田町', to: '都島区中野町4', fare: 1600 }] }; Object.defineProperty(o, '_files', { value: [bl] }); Object.defineProperty(o, '_L', { value: L || LL }); return o; };
+      const ims = await nipAiMasked(mkO(3000)); const bm = ims && await createImageBitmap(ims[0]);
       const a = mkO(3000), used = await nipAiRows(a); const z = mkO(5000), used2 = await nipAiRows(z);
-      return { used, from: a.rides.map(x => x.from).join(','), used2, from2: z.rides[0].from }; });
-    ok(NIPAIQ.length >= 1 && NIPAIQ[0].images && NIPAIQ[0].images.length === 1, '日報の写真を行ごとに読むために送る（' + NIPAIQ.length + '回）');
+      const nh = mkO(3000, LL.filter(l => !/乗車地/.test(l.text))), used3 = await nipAiRows(nh);
+      return { used, from: a.rides.map(x => x.from).join(','), used2, from2: z.rides[0].from, used3, cut: bm ? bm.width + 'x' + bm.height : 'none' }; });
+    ok(NIPAIQ.length === 2 && NIPAIQ[0].images && NIPAIQ[0].images.length === 1, '日報の写真を行ごとに読むために送る（' + NIPAIQ.length + '回）');
+    ok(ai.cut === '400x446', '送るのは明細の表の所だけ（氏名・車番の欄は写さない：800px → ' + ai.cut + '）');
+    ok(!ai.used3 && NIPAIQ.length === 2, '表の見出しが見つからない写真は送らない（今までの読み方のまま）');
     ok(ai.used && ai.from === '北区池田町,北区天神橋5', '行ごとに読んだ明細の合計が合計欄と合えば、それを使う（乗車地がずれない：' + ai.from + '）');
     ok(!ai.used2 && ai.from2 === '城東区今福東1', '合計欄と合わなければ使わない（今までの読み方のまま）');
     const tip = await p.evaluate(() => (document.getElementById('nipTips') || {}).textContent || '');
