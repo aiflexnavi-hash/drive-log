@@ -850,7 +850,7 @@ function render(){
     const g=document.createElement("div"); g.className="grid";
     // 金額を飛ばした降車：停車中なら入れるよう促す（古い順に1件ずつ）
     { const miss=S.events.filter(e=>e.type==="dropoff"&&!e.amount);
-      if(miss.length&&!moving()&&st!=="hired"){ const e0=miss[0]; const r=btn("金額が入っていない降車 "+miss.length+"件（"+hhmm(e0.at)+"〜）→ 入れる","wait wide",()=>{ S.editId=e0.id; S.amount=""; S.pay=e0.pay||null; S.tkt=e0.tkt||null; S.tip=e0.tip||0; S.toll=e0.toll||0; S.pax=e0.pax||null; S.sheet="dropoff"; render(); window.scrollTo({top:0,behavior:"smooth"}); });
+      if(dropAsk()&&miss.length&&!moving()&&st!=="hired"){ const e0=miss[0]; const r=btn("金額が入っていない降車 "+miss.length+"件（"+hhmm(e0.at)+"〜）→ 入れる","wait wide",()=>{ S.editId=e0.id; S.amount=""; S.pay=e0.pay||null; S.tkt=e0.tkt||null; S.tip=e0.tip||0; S.toll=e0.toll||0; S.pax=e0.pax||null; S.sheet="dropoff"; render(); window.scrollTo({top:0,behavior:"smooth"}); });
         r.dataset.free="1"; r.style.cssText="min-height:64px;font-size:20px"; g.append(r); } }
     if(st==="off") g.append(btn("出庫","vacant wide",()=>record("shift_start")));
     if(st!=="off" && S.shift && (!S.shift.car||S.carEdit)){ const ch=document.createElement("div"); ch.className="chips"; ch.style.gridColumn="1/-1"; if(!S.carEdit) ch.style.order="99"; // 乗車ボタンを先に（12/7 使い勝手チェック）
@@ -897,8 +897,10 @@ function render(){
       g.append(btn("お客様乗車","hired",()=>record("pickup",{kind:"アプリ・迎車",app:acc&&acc.app||null,...(acc&&acc.reserve?{reserve:true,booked:acc.at}:{})})), btn("迎車キャンセル","",()=>{ S.sheet="cancel"; S.amount=""; S.reason=null; render(); }));
       if(st==="arrived"){ const arr=[...S.events].reverse().find(x=>x.type==="dispatch_arrive"); const tm=document.createElement("div"); tm.id="waitTimer"; tm.className="lock"; tm.style.gridColumn="1/-1"; tm.style.background="var(--panel)"; tm.style.color="var(--fg)"; tm.dataset.since=arr?arr.at:Date.now(); g.prepend(tm); setTimeout(waitTick,0); }
     }
-    if(st==="hired"){ const d=btn("降車","vacant wide",()=>{ S.sheet="dropoff"; S.editId=null; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; render(); }); d.dataset.free="1"; g.append(d);  if(txIn()){ const nv=btn("🧭 行き先を入れて案内","ghost wide",()=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi&go=dest"; }); nv.dataset.free="1"; g.append(nv); } }
+    if(st==="hired"){ const d=btn("降車","vacant wide",dropNow); d.dataset.free="1"; g.append(d);  if(txIn()){ const nv=btn("🧭 行き先を入れて案内","ghost wide",()=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi&go=dest"; }); nv.dataset.free="1"; g.append(nv); } }
     if(st!=="off"){
+      // 金額は任意（12/14 パールさん「金額は入れる入れないは任意」）：降車のあと3分だけ小さく「金額も入れる」
+      { const lv=S.events[S.events.length-1]; if(!dropAsk()&&lv&&lv.type==="dropoff"&&!lv.amount&&Date.now()-lv.at<180000){ const ab=btn("💴 さっきの降車の金額も入れる（任意）","ghost wide",()=>{ S.editId=lv.id; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; S.sheet="dropoff"; render(); window.scrollTo({top:0,behavior:"smooth"}); }); ab.dataset.free="1"; ab.style.cssText="min-height:52px;font-size:17px"; g.append(ab); } }
       // 見た様子（手上げ・枯渇・空車・人通り・配車が鳴った）は1つのボタンにまとめる（12/14 整理。前は10個並んでいた）
       { const rp=btn("⚠ 見た様子を報告","wide",()=>{ S.sheet="report"; render(); window.scrollTo({top:0,behavior:"smooth"}); }); rp.dataset.free="1"; rp.style.cssText="min-height:64px;font-size:22px;border:2px solid #7e57c2"; g.append(rp); g.append(mk("div","grid-column:1/-1;font-size:14px;color:var(--muted);margin-top:-4px;text-align:center","手上げ・乗り場にお客様・空車枯渇・空車や人通り・配車アプリが鳴った")); }
       if(st!=="hired"){ const ret=S.events.some(e=>e.type==="return_start");
@@ -932,6 +934,9 @@ function tktUI(o){ const w=document.createElement("div"); w.className="chips"; i
   [...new Set(["JCB","自社チケット",...tktList()])].slice(0,7).forEach(n=>{ const b=btn(n,"",()=>{ o.tkt=o.tkt===n?null:n; render(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(o.tkt===n)); w.append(b); });
   const t=btn(o.tkt&&![...new Set(["JCB","自社チケット",...tktList()])].slice(0,7).includes(o.tkt)?o.tkt+"（押して直す）":"ほかを入れる","ghost",()=>{ const v=String(prompt("チケットの種類・発行元（カード会社など）",o.tkt||"")||"").trim().slice(0,40); o.tkt=v||null; render(); }); t.dataset.free="1"; w.append(t);
   return w; }
+// 降車：ふだんは1回押すだけ（金額は日報で答え合わせ）。「降車で金額を聞く」をオンにした人だけ金額の画面を出す
+function dropAsk(){ try{ return localStorage.getItem("dropAsk")==="1"; }catch(e){ return false; } }
+function dropNow(){ if(dropAsk()){ S.sheet="dropoff"; S.editId=null; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; render(); return; } S.sheet=null; record("dropoff",{amount:null}); }
 // 見た様子を報告：押したら記録して閉じる（大きいボタン・1回押すだけ）
 function reportSheet(st){ const s=document.createElement("div"); s.className="sheet";
   s.append(mk("div","font-size:21px;font-weight:800","見た様子を報告"),mk("div","font-size:15px;color:var(--muted);margin-bottom:8px","押すと記録して閉じます。手上げ・乗り場・枯渇は近くの空車の人にも出ます"));
@@ -1713,6 +1718,8 @@ function anaMore(){ const box=$("anaMore"); if(!box) return; box.replaceChildren
   // 駅の時刻表を足す（駅の近くで。みんなの「駅の着」の知らせに入る）
   if(window.OCR){ const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","駅・バス停の着の知らせ"),mk("div","font-size:15px;line-height:1.5","近くを走っているときに、電車やバスが着く5分前と、終電・最終バスが終わったときに知らせます。","note"));
     const off=localStorage.getItem("stnOff")==="1", t=btn(off?"知らせ：オフ（押すとオン）":"知らせ：オン（押すとオフ）","ghost",()=>{ try{ localStorage.setItem("stnOff",off?"0":"1"); }catch(e){} anaMore(); }); t.dataset.free="1"; t.style.cssText="width:100%;margin-top:8px"; c.append(t); box.append(c); }
+  { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","降車で金額を聞く"),mk("div","font-size:15px;line-height:1.5","ふだんは降車を1回押すだけで、金額はあとで撮る日報から入ります。乗務中に営収や目標までの残りをその場で見たい人、成績をすぐ知らせたい人はオンにしてください。","note"));
+    const on=dropAsk(), t=btn(on?"聞く：オン（押すとオフ）":"聞く：オフ（押すとオン）","ghost",()=>{ try{ localStorage.setItem("dropAsk",on?"0":"1"); }catch(e){} anaMore(); }); t.dataset.free="1"; t.style.cssText="width:100%;margin-top:8px"; c.append(t); box.append(c); }
   { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","通った乗り場の台数を聞く"),mk("div","font-size:15px;line-height:1.5","空車で乗り場の横を通ったら「何台いた？」と1回だけ聞きます。押した数はみんなの地図にすぐ出て、何曜日の何時ごろ何台かのデータになります。音は鳴りません。","note"));
     const off=localStorage.getItem("rankAskOff")==="1", t=btn(off?"聞く：オフ（押すとオン）":"聞く：オン（押すとオフ）","ghost",()=>{ try{ localStorage.setItem("rankAskOff",off?"0":"1"); }catch(e){} RKP.miss=0; anaMore(); }); t.dataset.free="1"; t.style.cssText="width:100%;margin-top:8px"; c.append(t); box.append(c); }
   { const c=mk("div",null,null,"card"); c.append(mk("div","font-size:18px;font-weight:700","乗り場ルール・ライブカメラ"), mk("div","font-size:15px;line-height:1.5","並び方・待機場・入構証、プールのカメラや着便のリンクなど。運転手さんどうしで書いて共有します。乗り場の近くに来ると、乗務中の画面に出ます。","note"));
@@ -3170,7 +3177,7 @@ function txAct(){ const m=/[?&]act=(pickup|arrive|dropoff)/.exec(location.search
   let k=0; const go=()=>{ if(!S.db||V.first!==false||(S.shift&&!S.events.length&&k<12)){ if(++k<40) setTimeout(go,300); return; } const st=currentState(), a=m[1];
     if(a==="pickup"&&["vacant","cruise","wait","stand"].includes(st)) record("pickup",{kind:st==="stand"?"乗り場":st==="wait"?"付け待ち":"手上げ"});
     else if(a==="arrive"&&st==="dispatch") record("dispatch_arrive",{});
-    else if(a==="dropoff"&&st==="hired"){ S.sheet="dropoff"; S.editId=null; S.amount=""; S.pay=null; S.tkt=null; S.tip=0; S.toll=0; S.pax=null; render(); }
+    else if(a==="dropoff"&&st==="hired") dropNow();
     else toast("いまの状態（"+st+"）では記録しませんでした。下のボタンから記録してください",false); };
   setTimeout(go,300); }
 // みんなびの中：本体の地図の「乗車地」のため、開いたら自分の乗車の位置を書き出す（分析タブを開かなくても。記録が届いたあとにもう一度）

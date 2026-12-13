@@ -451,7 +451,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(/日報を撮る・読み込む/.test(cal) && /月度/.test(cal) && /歩合の見込み|営収（税込）/.test(cal), '記録タブに「日報を撮る」とカレンダーと月度の成績');
     await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').click()); await p.waitForTimeout(1500);
     const ana = await p.evaluate(() => document.getElementById('vAna').innerText);
-    ok(/設定を変える/.test(ana) && /通った乗り場の台数を聞く/.test(ana) && /紹介のQR/.test(ana), 'その他タブに設定・知らせ・紹介');
+    ok(/設定を変える/.test(ana) && /通った乗り場の台数を聞く/.test(ana) && /降車で金額を聞く/.test(ana) && /紹介のQR/.test(ana), 'その他タブに設定・知らせ・「降車で金額を聞く」・紹介');
     const home = await p.evaluate(() => { document.querySelector('#tabs [data-v="duty"]').click(); return new Promise(r => setTimeout(() => r(document.getElementById('vHome').innerText), 1500)); });
     ok(!/設定を変える/.test(home) && /今から出庫する/.test(home), '乗務タブ（出庫前）は出庫・日報・答えだけ（設定はない）');
     await p.evaluate(() => record('shift_start')); await p.waitForTimeout(1500); await p.evaluate(() => document.querySelector('#tabs [data-v="duty"]').click()); await p.waitForTimeout(800);
@@ -464,6 +464,14 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => /見た様子を報告/.test(x.textContent)).click()); await p.waitForTimeout(400);
     await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => x.textContent === 'DiDi').click()); await p.waitForTimeout(1200);
     ok(await p.evaluate(() => !S.sheet && S.events.some(e => e.type === 'ring' && e.app === 'DiDi')), '配車アプリが鳴った（取らなかった）も報告の中から押せて閉じる');
+    await p.evaluate(() => record('pickup', { kind: '手上げ' })); await p.waitForTimeout(1200);
+    await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => x.textContent === '降車').click()); await p.waitForTimeout(1200);
+    const dr = await p.evaluate(() => { const e = S.events[S.events.length - 1]; return { t: e.type, amt: e.amount, sheet: S.sheet, opt: [...document.querySelectorAll('#main button')].some(x => /金額も入れる（任意）/.test(x.textContent)) }; });
+    ok(dr.t === 'dropoff' && !dr.amt && !dr.sheet && dr.opt, '降車は1回押すだけで記録（金額は聞かない）。入れたい人には小さく「金額も入れる（任意）」');
+    await p.evaluate(() => { localStorage.setItem('dropAsk', '1'); return record('pickup', { kind: '手上げ' }); }); await p.waitForTimeout(1200);
+    await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => x.textContent === '降車').click()); await p.waitForTimeout(600);
+    ok(await p.evaluate(() => S.sheet === 'dropoff'), '「降車で金額を聞く」をオンにした人には、降車で金額の画面が出る');
+    await p.evaluate(() => { localStorage.setItem('dropAsk', '0'); S.sheet = null; return record('dropoff', { amount: null }); }); await p.waitForTimeout(1200);
     await p.evaluate(() => record('shift_end')); await p.waitForTimeout(2500);
     const end = await p.evaluate(() => (document.getElementById('dayRepOv') || {}).innerText || '');
     ok(/おつかれさまでした/.test(end) && /この乗務の日報を撮る/.test(end), '入庫したら、その日の成績と「この乗務の日報を撮る」が開く');
