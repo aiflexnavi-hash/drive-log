@@ -228,9 +228,9 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(/仲間を開く/.test(t), 'ランキングから「仲間」を開ける');
     await p.evaluate(() => { localStorage.setItem('taxiOk', JSON.stringify({ how: 'test', at: 1 })); localStorage.removeItem('nkSeen'); return nakamaCard(); }); await p.waitForTimeout(1500);
     { const cd = await p.evaluate(() => document.getElementById('nakamaCard').innerText + '|' + document.querySelector('#tabs [data-v="ana"]').textContent);
-      ok(/👥 仲間/.test(cd) && /フォロー中 2人・フォロワー/.test(cd) && /応援が1件/.test(cd) && /分析 ●/.test(cd), '分析タブの一番上に「👥 仲間」と人数・届いた応援、タブに印'); }
+      ok(/👥 仲間/.test(cd) && /フォロー中 2人・フォロワー/.test(cd) && /応援が1件/.test(cd) && /その他 ●/.test(cd), '分析タブの一番上に「👥 仲間」と人数・届いた応援、タブに印'); }
     await p.evaluate(() => nakamaOpen()); await p.waitForTimeout(1500);
-    ok(await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').textContent === '分析'), '仲間を開いたら印が消える');
+    ok(await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').textContent === 'その他'), '仲間を開いたら印が消える');
     if (process.env.SHOTN) { await p.setViewportSize({ width: 390, height: 1500 }); await p.waitForTimeout(1200); await p.screenshot({ path: process.env.SHOTN }); await p.evaluate(() => { const o = document.getElementById('nakamaOv'); o.style.display = 'none'; document.querySelector('#tabs [data-v="ana"]').click(); }); await p.setViewportSize({ width: 390, height: 700 }); await p.waitForTimeout(800); await p.evaluate(() => { localStorage.removeItem('nkSeen'); nkDot(); return nakamaCard(); }); await p.waitForTimeout(800); await p.screenshot({ path: process.env.SHOTN.replace('.png', '-入口.png') }); await p.evaluate(() => { document.getElementById('nakamaOv').style.display = ''; }); await p.setViewportSize({ width: 1280, height: 800 }); }
     let tn = await p.evaluate(() => document.getElementById('nakamaOv').innerText);
     for (const k of ['fa', 'fi', 'me']) { await p.evaluate(k => document.querySelector('#nakamaOv [data-k="' + k + '"]').click(), k); await p.waitForTimeout(800); tn += '\n' + await p.evaluate(() => document.getElementById('nakamaOv').innerText); }
@@ -435,6 +435,38 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await p.evaluate(() => [...document.querySelectorAll('#dayRepOv button')].find(x => x.getAttribute('aria-label') === '閉じる').click()); await p.waitForTimeout(300);
     ok(!(await p.evaluate(() => !!document.getElementById('dayRepOv'))), '✕ で閉じる');
     ok(await p.evaluate(() => getComputedStyle(document.getElementById('fbFloat')).visibility !== 'hidden'), '閉じると 💬 が戻る');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
+
+  // 12) 画面の整理（タブは3つ・見た様子は1つのボタン・入庫したら成績→日報）
+  console.log('12) タブは「乗務・記録・その他」の3つ、見た様子の報告は1つにまとめ、入庫したら成績と「日報を撮る」');
+  { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('lastCar', 'JPN TAXI'); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(4000);
+    await p.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); });
+    const tabs = await p.evaluate(() => [...document.querySelectorAll('#tabs button')].filter(x => x.offsetParent !== null).map(x => x.textContent.replace(' ●', '')).join(','));
+    ok(tabs === '乗務,記録,その他', '見えるタブは「乗務・記録・その他」の3つ（' + tabs + '）');
+    await p.evaluate(() => document.querySelector('#tabs [data-v="cal"]').click()); await p.waitForTimeout(1500);
+    const cal = await p.evaluate(() => document.getElementById('vCal').innerText);
+    ok(/日報を撮る・読み込む/.test(cal) && /月度/.test(cal) && /歩合の見込み|営収（税込）/.test(cal), '記録タブに「日報を撮る」とカレンダーと月度の成績');
+    await p.evaluate(() => document.querySelector('#tabs [data-v="ana"]').click()); await p.waitForTimeout(1500);
+    const ana = await p.evaluate(() => document.getElementById('vAna').innerText);
+    ok(/設定を変える/.test(ana) && /通った乗り場の台数を聞く/.test(ana) && /紹介のQR/.test(ana), 'その他タブに設定・知らせ・紹介');
+    const home = await p.evaluate(() => { document.querySelector('#tabs [data-v="duty"]').click(); return new Promise(r => setTimeout(() => r(document.getElementById('vHome').innerText), 1500)); });
+    ok(!/設定を変える/.test(home) && /今から出庫する/.test(home), '乗務タブ（出庫前）は出庫・日報・答えだけ（設定はない）');
+    await p.evaluate(() => record('shift_start')); await p.waitForTimeout(1500); await p.evaluate(() => document.querySelector('#tabs [data-v="duty"]').click()); await p.waitForTimeout(800);
+    ok(await p.evaluate(() => document.body.dataset.v === 'rec' && document.querySelector('#tabs [data-v="duty"]').classList.contains('on')), '乗務中は「乗務」タブで乗務の画面が開く');
+    const sm = await p.evaluate(() => [...document.querySelectorAll('#main button')].map(x => x.textContent).join('|'));
+    ok(/見た様子を報告/.test(sm) && !/人通り/.test(sm) && !/^GO$|\|GO\|/.test(sm), '見た様子は1つのボタン（人通りや配車アプリのボタンは並ばない）');
+    await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => /見た様子を報告/.test(x.textContent)).click()); await p.waitForTimeout(400);
+    await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => /人通り 多い/.test(x.textContent)).click()); await p.waitForTimeout(1200);
+    ok(await p.evaluate(() => !S.sheet && S.events.some(e => e.type === 'people_many')), '報告を押すと記録して閉じる');
+    await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => /見た様子を報告/.test(x.textContent)).click()); await p.waitForTimeout(400);
+    await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => x.textContent === 'DiDi').click()); await p.waitForTimeout(1200);
+    ok(await p.evaluate(() => !S.sheet && S.events.some(e => e.type === 'ring' && e.app === 'DiDi')), '配車アプリが鳴った（取らなかった）も報告の中から押せて閉じる');
+    await p.evaluate(() => record('shift_end')); await p.waitForTimeout(2500);
+    const end = await p.evaluate(() => (document.getElementById('dayRepOv') || {}).innerText || '');
+    ok(/おつかれさまでした/.test(end) && /この乗務の日報を撮る/.test(end), '入庫したら、その日の成績と「この乗務の日報を撮る」が開く');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();
