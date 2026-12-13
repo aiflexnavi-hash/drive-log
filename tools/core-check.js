@@ -417,6 +417,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     // 試しのデータでは、重なる夜の乗務（shN）が sh1 にまとめられるので、乗車の数は記録から数える
     const nUp = await p.evaluate(async () => (await S.db.collection('events').where('shift', '==', 'sh1').get()).docs.filter(d => d.data().type === 'pickup' && d.data().lat != null).length);
     const rt = await p.evaluate(() => { const r = document.getElementById('dayRepRoute'); if (!r) return {}; return { t: r.innerText, red: r.querySelectorAll('path[stroke="#e5174b"]').length, grey: r.querySelectorAll('path[stroke="#6b7a86"]').length, nums: [...r.querySelectorAll('.leaflet-marker-icon')].map(x => x.textContent).join(','), sp: [...r.querySelectorAll('button')].map(x => x.textContent).join('|') }; });
+    ok(await p.evaluate(() => getComputedStyle(document.getElementById('fbFloat')).visibility === 'hidden'), '成績の画面の間は 💬 を隠す（走行履歴に重ならない）');
+    ok(/全体/.test(rt.sp), '最初はよく走った所に寄せて、「全体」で全部を見られる');
     ok(/走行/.test(rt.sp) && /乗車地点/.test(rt.sp) && /¼倍\|½倍\|1倍\|2倍/.test(rt.sp), '走行／乗車地点の切り替えと、再生の速さ ¼・½・1・2倍がある');
     ok(/実車率/.test(rt.t) && /営収/.test(rt.t), '実車・実車率・営収が出る');
     if (process.env.LEAFLET) { ok(rt.red >= 1 && rt.grey >= 1, '地図に実車（赤）と空車（灰）の線（赤' + rt.red + '・灰' + rt.grey + '）'); ok(nUp >= 2 && rt.nums === Array.from({ length: nUp }, (_, i) => i + 1).join(','), '乗車した所に何回目かの番号（' + rt.nums + '）');
@@ -432,6 +434,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(!!f, '「画像で共有する」で成績の画像ができる（共有できない環境では保存）');
     await p.evaluate(() => [...document.querySelectorAll('#dayRepOv button')].find(x => x.getAttribute('aria-label') === '閉じる').click()); await p.waitForTimeout(300);
     ok(!(await p.evaluate(() => !!document.getElementById('dayRepOv'))), '✕ で閉じる');
+    ok(await p.evaluate(() => getComputedStyle(document.getElementById('fbFloat')).visibility !== 'hidden'), '閉じると 💬 が戻る');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();

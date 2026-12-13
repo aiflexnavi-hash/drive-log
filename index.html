@@ -4513,8 +4513,10 @@ async function dayRepData(k){
 function dayRepOpen(k){
   const ov=mk("div","position:fixed;inset:0;z-index:4300;background:var(--bg);overflow:auto;padding:12px 12px 24px;padding-top:calc(12px + var(--sat,0px))"); ov.id="dayRepOv";
   const bx=mk("div","max-width:560px;margin:0 auto"); ov.append(bx); document.body.append(ov);
+  // 💬 が走行履歴の時刻や地図に重なるので、この画面の間は隠す（12/14 集客スレッドの撮影で見つけた）
+  const fb=document.getElementById("fbFloat"); if(fb) fb.style.visibility="hidden";
   const top=mk("div","display:flex;align-items:center;gap:8px;margin-bottom:8px"); top.append(mk("h2","font-size:22px;margin:0;flex:1","その日の成績"));
-  const x=btn("✕","ghost",()=>{ clearInterval(DR.timer); DR.timer=null; ov.remove(); try{ if(DR.map) DR.map.remove(); }catch(e){} DR.map=null; }); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px"; top.append(x); bx.append(top);
+  const x=btn("✕","ghost",()=>{ clearInterval(DR.timer); DR.timer=null; if(fb) fb.style.visibility=""; ov.remove(); try{ if(DR.map) DR.map.remove(); }catch(e){} DR.map=null; }); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px"; top.append(x); bx.append(top);
   const body=mk("div"); bx.append(body); body.append(mk("p","font-size:18px","読み込み中…","note"));
   dayRepData(k).then(d=>{ body.replaceChildren(); if(!d){ body.append(mk("p","font-size:18px","この日の記録はありません。","note")); return; } dayRepCard(body,d); dayRepRoute(body,d); }); }
 function dayRepNums(d){ const y=v=>"¥"+fmtYen(Math.round(v)), ex=v=>Math.round(v/1.1);
@@ -4588,7 +4590,13 @@ async function dayRepRoute(body,d){
   if(DR.map){ DR.map.remove(); DR.map=null; }
   const map=DR.map=L.map(el,{zoomControl:true}); L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",{maxZoom:18,attribution:"地理院タイル"}).addTo(map);
   const all=pts.map(p=>[p[1],p[2]]).concat(ups.map(e=>[e.lat,e.lng]));
-  if(all.length) map.fitBounds(L.latLngBounds(all).pad(0.1),{maxZoom:15}); else map.setView([34.70,135.50],12);   // 線を描く前に表示の位置を決める
+  /* 最初は、よく走った所に寄せる（堺・豊中へのロングが1本あるだけで全体に引くと、市内の線と番号が重なって読めない。12/14 集客スレッド）。
+     緯度・経度それぞれ下と上の1割を外した範囲＋乗車した所の大半。「全体」で全部が入る */
+  const core=()=>{ if(all.length<10) return all; const q=(a,f)=>a[Math.min(a.length-1,Math.max(0,Math.floor(a.length*f)))];
+    const la=all.map(p=>p[0]).sort((a,b)=>a-b), ln=all.map(p=>p[1]).sort((a,b)=>a-b), b=[q(la,0.1),q(la,0.9),q(ln,0.1),q(ln,0.9)];
+    const c=all.filter(p=>p[0]>=b[0]&&p[0]<=b[1]&&p[1]>=b[2]&&p[1]<=b[3]); return c.length>=2?c:all; };
+  const fitCore=()=>{ if(all.length) map.fitBounds(L.latLngBounds(core()).pad(0.12),{maxZoom:15}); }, fitAll=()=>{ if(all.length) map.fitBounds(L.latLngBounds(all).pad(0.1),{maxZoom:15}); };
+  if(all.length) fitCore(); else map.setView([34.70,135.50],12);   // 線を描く前に表示の位置を決める
   const lines=L.layerGroup().addTo(map), nums=L.layerGroup().addTo(map);
   const hm=t=>hhmm(t*1000);
   // 線（再生の位置まで描く）
@@ -4601,6 +4609,7 @@ async function dayRepRoute(body,d){
   let mode="run";
   const setMode=m=>{ mode=m; [...sw.children].forEach(b=>b.classList.toggle("on",b.dataset.m===m)); if(m==="run"){ if(!map.hasLayer(lines)) lines.addTo(map); } else map.removeLayer(lines); };
   [["run","走行"],["pick","乗車地点"]].forEach(([m,t])=>{ const b=btn(t,m===mode?"on":"",()=>setMode(m)); b.dataset.free="1"; b.dataset.m=m; b.style.minHeight="48px"; sw.append(b); });
+  { let wide=false; const w=btn("全体","",()=>{ wide=!wide; w.classList.toggle("on",wide); wide?fitAll():fitCore(); }); w.dataset.free="1"; w.style.cssText="min-height:48px;margin-left:auto"; w.setAttribute("aria-label","走った所の全体を見る"); sw.append(w); }
   const car=pts.length?L.circleMarker([pts[pts.length-1][1],pts[pts.length-1][2]],{radius:9,color:"#fff",weight:3,fillColor:"#5aa7e6",fillOpacity:1}).addTo(map):null;
   const t0=pts.length?pts[0][0]:0, t1=pts.length?pts[pts.length-1][0]:0;
   const lab=[mk("span",null,t0?hm(t0):""),mk("span","color:var(--info)",""),mk("span",null,t1?hm(t1):"")]; tl.append(...lab);
@@ -4613,7 +4622,7 @@ async function dayRepRoute(body,d){
   sl.oninput=()=>{ stop(); i=Number(sl.value); show(i); };
   [[0.25,"¼倍"],[0.5,"½倍"],[1,"1倍"],[2,"2倍"]].forEach(([v,t])=>{ const b=btn(t,v===speed?"on":"",()=>{ speed=v; [...sp.children].forEach(x=>x.classList.toggle("on",x===b)); }); b.dataset.free="1"; b.setAttribute("aria-label","再生の速さ "+t); b.style.minHeight="48px"; sp.append(b); }); sec.insertBefore(mk("div","font-size:14px;margin:-2px 0 4px","1倍＝1秒で10分ぶん進みます。","note"),st);
   if(pts.length) show(pts.length-1); else draw(0);
-  setTimeout(()=>{ map.invalidateSize(); if(all.length) map.fitBounds(L.latLngBounds(all).pad(0.1),{maxZoom:15}); },60); }
+  setTimeout(()=>{ map.invalidateSize(); fitCore(); },60); }
 function paySetRender(){
   const b=$("paySetBody"); if(!b) return; b.replaceChildren();
   const f=(label,id,val,unit,help)=>{ const w=document.createElement("label"); w.style.cssText="display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:center;font-size:19px;margin:8px 0";
