@@ -1,11 +1,12 @@
 # 一方通行の表（oneway/<0.05度>.json）を JARTIC「交通規制情報」オープンデータ（都道府県警察の規制、毎月更新）から作る
+# 信号機（コード98）も取り出して sig/ に足す（OSM に無い信号）。
 # 出典：「交通規制情報」（公益財団法人日本道路交通情報センター）を加工して作成
 name: oneway
 on:
   workflow_dispatch:
   schedule: [{ cron: "23 20 12 * *" }]
   push:
-    paths: [".github/workflows/oneway.yml", "scripts/build-oneway.py", "scripts/check-oneway.py"]
+    paths: [".github/workflows/oneway.yml", "scripts/build-oneway.py", "scripts/check-oneway.py", "scripts/build-signals-jp.py"]
 concurrency: { group: oneway, cancel-in-progress: true }
 permissions:
   contents: write
@@ -33,10 +34,14 @@ jobs:
           rm -rf oneway
           python3 scripts/build-oneway.py -d oneway z/*.zip
           ls oneway | wc -l; du -sh oneway; cat oneway/index.json
+      - name: 警察の信号（コード98）を信号の表に足す（OSM に無い所だけ）
+        run: |
+          python3 scripts/build-signals-jp.py --police z/*.zip -d sig
+          ls sigp | wc -l; cat sigp/index.json; cat sig/index.json
       - name: ブランチに入れる
         run: |
           git config user.name "minnavi-bot"; git config user.email "actions@users.noreply.github.com"
-          git add oneway
+          git add -A oneway sig sigp
           git diff --cached --quiet && { echo 変わりなし; exit 0; }
-          git commit -qm "一方通行の表を更新（JARTIC 交通規制情報）"
+          git commit -qm "一方通行と信号の表を更新（JARTIC 交通規制情報）"
           for i in 1 2 3; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && break; sleep 10; done
