@@ -21,6 +21,10 @@ function data() { const docs = []; let u = 1;
     ev(5, { type: 'dropoff', amount: 1800, at: st + 135 * M });
     ev(6, { type: 'shift_end', at: st + 7 * 3600000 });
     docs.push({ c: 'reports', i: id, u: u++, d: { date, start: '19:00', end: '02:00', total: 5000, count: 2, verified: 'photo', rides: [{ on: '20:31', fare: 3200, from: '淀川区西中島' }, { on: '21:01', fare: 1800, from: '北区曽根崎' }] } });
+    // 走った道（5分ごと）：梅田 → 新大阪（乗車）→ 京橋（降車）→ 梅田（乗車）→ 天王寺（降車）→ 梅田
+    if (k === 1) { const W = [[0, 34.7025, 135.4959], [90, 34.7335, 135.5003], [110, 34.6968, 135.5340], [120, 34.7005, 135.5012], [135, 34.6465, 135.5133], [420, 34.7025, 135.4959]], pts = [];
+      for (let m = 0; m <= 420; m += 5) { const j = W.findIndex(w => w[0] >= m), a = W[Math.max(0, j - 1)], z = W[j], f = z[0] === a[0] ? 1 : (m - a[0]) / (z[0] - a[0]); pts.push([Math.round((st + m * M) / 1000), a[1] + (z[1] - a[1]) * f, a[2] + (z[2] - a[2]) * f]); }
+      docs.push({ c: 'tracks', i: id + '-t', u: u++, d: { shift: id, from: pts[0][0], to: pts[pts.length - 1][0], pts } }); }
   }
   // 夜をまたぐ乗務：アプリの記録は出庫日、写真の日報は次の日の日付（12/9 パールさん「1日分しか働いてないのに2日分」）
   { const st = new Date(new Date(NOW - 2 * DAY + 9 * 3600000).toISOString().slice(0, 10) + 'T22:00:00+09:00').getTime(), nd = new Date(st + DAY + 9 * 3600000).toISOString().slice(0, 10);
@@ -28,7 +32,7 @@ function data() { const docs = []; let u = 1;
     docs.push({ c: 'events', i: 'shN-1', u: u++, d: { shift: 'shN', type: 'pickup', kind: '手上げ', place: '北区曽根崎', at: st + 60 * M, lat: 34.7005, lng: 135.5012 } });
     docs.push({ c: 'events', i: 'shN-2', u: u++, d: { shift: 'shN', type: 'dropoff', amount: 49860, at: st + 90 * M } });
     docs.push({ c: 'reports', i: 'ocrN', u: u++, d: { date: nd, start: '22:00', end: '07:00', total: 49860, count: 1, verified: 'photo-device', at: NOW - DAY, rides: [{ on: '23:00', fare: 49860, from: '北区曽根崎' }] } }); }
-  docs.push({ c: 'reports', i: 'settings', u: u++, d: { company: 'テスト交通' } });
+  docs.push({ c: 'reports', i: 'settings', u: u++, d: { company: 'テスト交通', target: 4000 } });
   return docs; }
 const CROWD = { ok: true, people: 6, items: [{ lb: '新大阪駅', lat: 34.7335, lng: 135.5003, n: 9, avg: 2900, wait: 16, kd: '乗り場' }, { lb: '北区曽根崎', lat: 34.7005, lng: 135.5012, n: 4, avg: 1900 }] };
 // ランキングとフォロー（12-10 パールさん：ランキングは載る人が目立ってフォローワーを増やす所。場所は出さない。動き方を参考にするのはフォローで、見せるものは本人が選ぶ。営業区域は会社・営業所で決まり、選ばせない）
@@ -56,7 +60,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   await c.route('https://msearch.gsi.go.jp/**', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify([{ geometry: { coordinates: [135.50, 34.72] } }]) }));
   await c.route('https://mreversegeocoder.gsi.go.jp/**', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: { muniCd: '27127', lv01Nm: '曽根崎' } }) }));
   await c.route('https://maps.gsi.go.jp/js/muni.js', r => r.fulfill({ contentType: 'application/javascript', body: 'GSI.MUNI_ARRAY["27127"]="27,大阪府,27127,大阪市　北区";' }));
-  await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ status: 404, body: '' }));
+  await c.route('https://cdnjs.cloudflare.com/**', r => process.env.LEAFLET && /leaflet\.min\.js$/.test(r.request().url()) ? r.fulfill({ path: process.env.LEAFLET, contentType: 'application/javascript' }) : r.fulfill({ status: 404, body: '' }));
   await c.route('https://script.google.com/**', rt => { let q = {}; try { q = JSON.parse(rt.request().postData() || '{}'); } catch (e) {}
     if (q.op === 'pull') return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, v: 2, ocr: true, nipai: true, docs: docsFor(q.dev) }) });
     if (q.op === 'nipai') { NIPAIQ.push(q); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, read: NIPAI_READ }) }); }
@@ -395,6 +399,39 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
       const t = document.querySelector('input[aria-label="1件目の乗車地"]'); if (!t) return 'no input'; t.value = '北区池田町'; t.dispatchEvent(new Event('input')); return o.rides[0].from + '|' + row.textContent; });
     if (process.env.SHOTS) { await p.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); document.getElementById('nipTips').scrollIntoView({ block: 'start' }); }); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/nip-note-1.png' }); await p.evaluate(() => document.querySelector('input[aria-label="1件目の乗車地"]').scrollIntoView({ block: 'center' })); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/nip-note-2.png' }); }
     ok(/^北区池田町\|.*北区池田町→北区茶屋町/.test(pe), '行を押すと乗車地・降車地を直せる（' + pe + '）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
+  console.log('11) カレンダーの日から「その日の成績」（売上 税抜・目標達成・回数・単価・距離）と走行履歴（実車/空車の線・乗車の番号・再生）');
+  { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(4000);
+    const k = await p.evaluate(async () => { const d = await dayData(); const ks = Object.keys(d).filter(k => d[k].some(x => x.rep && x.id === 'sh1')); return ks[0]; });
+    await p.evaluate(k => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); V.calDay = k; V.calP = k; document.querySelector('#tabs [data-v="cal"]').click(); }, k); await p.waitForTimeout(2500);
+    const hasBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#vCal button')].find(x => /その日の成績/.test(x.textContent)); if (b) b.click(); return !!b; });
+    ok(hasBtn, 'カレンダーで選んだ日に「その日の成績・走行履歴」のボタンがある');
+    await p.waitForTimeout(4000);
+    const card = await p.evaluate(() => (document.getElementById('dayRepCard') || {}).innerText || '');
+    ok(/売上（税抜）/.test(card) && /¥4,545/.test(card) && /125%/.test(card), '売上は税抜で大きく（5,000円 → ¥4,545）、目標 4,000円に対して 125%（' + card.replace(/\s+/g, ' ').slice(0, 60) + '）');
+    ok(/夜勤/.test(card) && /出庫 19:00/.test(card) && /入庫 02:00/.test(card) && /稼働 7時間00分/.test(card), '夜勤・出庫・入庫・稼働が出る');
+    ok(/営業回数\s*2回/.test(card) && /平均単価\s*¥2,273/.test(card) && /最高単価\s*¥2,909/.test(card) && /時間売上\s*¥649/.test(card), '営業回数・平均単価・最高単価・時間売上（税抜）が出る');
+    // 試しのデータでは、重なる夜の乗務（shN）が sh1 にまとめられるので、乗車の数は記録から数える
+    const nUp = await p.evaluate(async () => (await S.db.collection('events').where('shift', '==', 'sh1').get()).docs.filter(d => d.data().type === 'pickup' && d.data().lat != null).length);
+    const rt = await p.evaluate(() => { const r = document.getElementById('dayRepRoute'); if (!r) return {}; return { t: r.innerText, red: r.querySelectorAll('path[stroke="#e5174b"]').length, grey: r.querySelectorAll('path[stroke="#6b7a86"]').length, nums: [...r.querySelectorAll('.leaflet-marker-icon')].map(x => x.textContent).join(','), sp: [...r.querySelectorAll('button')].map(x => x.textContent).join('|') }; });
+    ok(/走行/.test(rt.sp) && /乗車地点/.test(rt.sp) && /¼倍\|½倍\|1倍\|2倍/.test(rt.sp), '走行／乗車地点の切り替えと、再生の速さ ¼・½・1・2倍がある');
+    ok(/実車率/.test(rt.t) && /営収/.test(rt.t), '実車・実車率・営収が出る');
+    if (process.env.LEAFLET) { ok(rt.red >= 1 && rt.grey >= 1, '地図に実車（赤）と空車（灰）の線（赤' + rt.red + '・灰' + rt.grey + '）'); ok(nUp >= 2 && rt.nums === Array.from({ length: nUp }, (_, i) => i + 1).join(','), '乗車した所に何回目かの番号（' + rt.nums + '）');
+      const pct = await p.evaluate(() => { const r = [...document.querySelectorAll('#dayRepRoute div')].find(d => d.firstChild && d.firstChild.textContent === '実車率'); return r ? r.lastChild.textContent : ''; });
+      ok(/^\d+%$/.test(pct) && Number(pct.replace('%', '')) > 0, '実車率が0%でない（乗車中の道を数える：' + pct + '）');
+      await p.evaluate(() => { const s = document.querySelector('#dayRepRoute input[type=range]'); s.value = 0; s.dispatchEvent(new Event('input')); }); await p.waitForTimeout(300);
+      const n0 = await p.evaluate(() => document.querySelectorAll('#dayRepRoute .leaflet-marker-icon').length); ok(n0 === 0, '再生の位置を最初に戻すと、まだ乗せていない番号は出ない（' + n0 + '）'); }
+    if (process.env.SHOTS) { await p.evaluate(() => { const s = document.querySelector('#dayRepRoute input[type=range]'); if (s) { s.value = s.max; s.dispatchEvent(new Event('input')); } document.getElementById('dayRepOv').scrollTop = 0; }); await p.waitForTimeout(2500); await p.screenshot({ path: process.env.SHOTS + '/dayrep-1.png' });
+      await p.evaluate(() => document.getElementById('dayRepRoute').scrollIntoView({ block: 'start' })); await p.waitForTimeout(2500); await p.screenshot({ path: process.env.SHOTS + '/dayrep-2.png' });
+      await p.evaluate(() => [...document.querySelectorAll('#vCal button')].find(x => /その日の成績/.test(x.textContent)).scrollIntoView({ block: 'center' })); }
+    const dl = p.waitForEvent('download', { timeout: 5000 }).catch(() => null); await p.evaluate(() => [...document.querySelectorAll('#dayRepOv button')].find(x => /画像で共有/.test(x.textContent)).click()); const f = await dl;
+    if (f && process.env.SHOTS) await f.saveAs(process.env.SHOTS + '/dayrep-share.png');
+    ok(!!f, '「画像で共有する」で成績の画像ができる（共有できない環境では保存）');
+    await p.evaluate(() => [...document.querySelectorAll('#dayRepOv button')].find(x => x.getAttribute('aria-label') === '閉じる').click()); await p.waitForTimeout(300);
+    ok(!(await p.evaluate(() => !!document.getElementById('dayRepOv'))), '✕ で閉じる');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   await b.close();
