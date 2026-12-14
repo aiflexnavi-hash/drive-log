@@ -8,21 +8,43 @@
 # 信号の無い名前つき交差点は jn/<y>_<x>.json に [緯度, 経度, 名前] で別に書く（地図の🚦には出さず、交差点の名前さがしにだけ使う）。
 import sys, json, math, os
 
+# 車の道（交差点を数えるのに使う）。歩道・自転車道・敷地内の道は数えない
+CAR = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'road',
+       'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}
+SNAP_M = 40   # 止まる線の灯器から交差点までこれ以内なら、交差点の点へ寄せる
+
 def extract(pbfs, out):
+    """12/15 パールさん「信号の位置が違うね」（西九条）：OSM は灯器を止まる線ごとに描くことが多く、交差点の 20〜30m 手前に点がある。
+    → 信号の点が乗っている道をたどって、40m 以内の交差点（車の道が3方向以上に分かれる点）へ寄せる。寄せたあとは同じ交差点の灯器が重なるので merge で1つになる。
+    PBF は点 → 道の順なので、1回目：信号と、信号が乗る道の前後8点 / 2回目：その点の位置と、何方向に分かれるか。"""
     import osmium
     sig = {}
     roads = {}
     jn = []
+    seqs = []     # (信号の点, 道の前後の点の並び, 並びの中の信号の位置)
+    cand = set()
+    deg = {}
+    loc = {}
+    walk, stop = set(), set()
     class H(osmium.SimpleHandler):
         def node(self, n):
             if n.tags.get('highway') == 'traffic_signals' and n.location.valid():
                 nm = n.tags.get('name') or n.tags.get('name:ja') or n.tags.get('junction:name') or ''
                 sig[n.id] = (round(n.location.lat, 5), round(n.location.lon, 5), nm[:30])
+                if n.tags.get('crossing') or n.tags.get('traffic_signals') == 'crossing': walk.add(n.id)   # 横断歩道だけの信号（押しボタンなど）は道の途中にあるのが正しい
+                elif n.tags.get('traffic_signals:direction'): stop.add(n.id)                          # 止まる線の灯器（向きつき）
             elif n.location.valid() and (n.tags.get('junction') or n.tags.get('junction:name')) and (n.tags.get('name') or n.tags.get('junction:name')) and n.tags.get('highway') not in ('bus_stop', 'motorway_junction'):
                 nm = (n.tags.get('junction:name') or n.tags.get('name') or n.tags.get('name:ja'))[:30]
                 jn.append((round(n.location.lat, 5), round(n.location.lon, 5), nm))
         def way(self, w):
             if 'highway' not in w.tags: return
+            refs = None
+            if w.tags.get('highway') in CAR:
+                refs = [r.ref for r in w.nodes]
+                for i, r in enumerate(refs):
+                    if r in sig:
+                        a = max(0, i - 8); win = refs[a:i + 9]
+                        seqs.append((r, win, i - a)); cand.update(win)
             nm = w.tags.get('name') or w.tags.get('ref') or ''
             if not nm: return
             nm = nm[:30]
@@ -30,15 +52,48 @@ def extract(pbfs, out):
                 if r.ref in sig:
                     l = roads.setdefault(r.ref, [])
                     if nm not in l: l.append(nm)
+    class D(osmium.SimpleHandler):   # 交差点の数え方：その点から出る車の道の向きの数（道の途中なら2、端なら1）。点の位置も同じ回で読む
+        def node(self, n):
+            if n.id in cand and n.location.valid(): loc[n.id] = (n.location.lat, n.location.lon)
+        def way(self, w):
+            if w.tags.get('highway') not in CAR: return
+            refs = [r.ref for r in w.nodes]; last = len(refs) - 1
+            for i, r in enumerate(refs):
+                if r in cand: deg[r] = deg.get(r, 0) + (i > 0) + (i < last)
     with open(out, 'w', encoding='utf-8') as f:
         for p in pbfs:
-            sig.clear(); roads.clear(); jn.clear()
+            sig.clear(); roads.clear(); jn.clear(); seqs.clear(); cand.clear(); deg.clear(); loc.clear(); walk.clear(); stop.clear()
             H().apply_file(p, locations=False)   # PBF は点 → 道の順に並んでいるので1回で読める
+            D().apply_file(p, locations=False)
+            pos = snap(sig, seqs, deg, loc, walk, stop)
             for i, (la, ln, nm) in sig.items():
+                if i in pos: la, ln = pos[i]
                 f.write(json.dumps([la, ln, nm, '×'.join(roads.get(i, [])[:2])], ensure_ascii=False) + '\n')
             for la, ln, nm in jn:
                 f.write(json.dumps([la, ln, nm, '', 'j'], ensure_ascii=False) + '\n')
-            print(p, len(sig), 'signals', len(jn), 'named junctions', file=sys.stderr)
+            print(p, len(sig), 'signals', len(pos), 'moved to junction', len(jn), 'named junctions', file=sys.stderr)
+
+def snap(sig, seqs, deg, loc, walk=(), stop=()):
+    """信号の点 → 道に沿って SNAP_M 以内のいちばん近い交差点（3方向以上）。信号の点がもう交差点なら動かさない。
+    横断歩道の信号は動かさない。寄せるのは、向きつきの灯器か、同じ交差点へ寄る灯器がほかにもある時だけ（道の途中の信号を横の路地へ寄せないため）"""
+    best = {}
+    for sid, win, k in seqs:
+        if sid in walk or deg.get(sid, 0) >= 3 or sid not in loc: best[sid] = None; continue
+        for step in (1, -1):
+            d, prev, j = 0.0, loc[sid], k + step
+            while 0 <= j < len(win):
+                q = win[j]
+                if q not in loc: break
+                d += dist(prev, loc[q]); prev = loc[q]
+                if d > SNAP_M: break
+                if deg.get(q, 0) >= 3:
+                    if sid not in best or (best[sid] is not None and d < best[sid][0]): best[sid] = (d, loc[q])
+                    break
+                j += step
+    by = {}
+    for s, v in best.items():
+        if v: by.setdefault(v[1], []).append(s)
+    return {s: (round(v[1][0], 5), round(v[1][1], 5)) for s, v in best.items() if v and (s in stop or len(by[v[1]]) >= 2)}
 
 def dist(a, b):
     return math.hypot((a[0] - b[0]) * 111000, (a[1] - b[1]) * 111000 * math.cos(math.radians(a[0])))
