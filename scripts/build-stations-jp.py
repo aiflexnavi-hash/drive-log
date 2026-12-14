@@ -145,8 +145,8 @@ def extract(pbfs, out):
             # ① ロータリー：バス停が2つ以上あるのはバス用として外す。タクシー乗り場があるのは t（一般車も入れることが多いが、一般車用が別にあればそちら）
             for g in sorted(s['rings'], key=lambda g: g['d']):
                 if any(dist(g['p'][0], g['p'][1], q[0], q[1]) < 60 for q in [x[:2] for x in pick]): continue
-                near_pts = lambda G, r: sum(1 for b in around(G, g['p'][0], g['p'][1]) if min(dist(b[0], b[1], p[0], p[1]) for p in g['pts']) < r)
-                nb, nt = near_pts(busG, 20), near_pts(taxiG, 30)
+                near_pts = lambda G, r: sum(1 for b in around(G, g['p'][0], g['p'][1]) if min(seg_near(b, g['pts'][i], g['pts'][i + 1])[1] for i in range(len(g['pts']) - 1)) < r)
+                nb, nt = near_pts(busG, 25), near_pts(taxiG, 30)   # 線（点と点の間）からの距離で数える
                 if nb >= 2 and not g['gen']: continue
                 kind = 'r' if (g['gen'] or nt == 0) else 't'
                 pick.append([round(g['p'][0], 6), round(g['p'][1], 6), kind, g['name'] or ('ロータリー（' + side(c, g['p']) + '側）')])
