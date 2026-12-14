@@ -10,15 +10,27 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: |
-          A=https://catalog.registries.digital.go.jp/api/3/action
-          for q in "住居マスター位置参照拡張" "rsdt_pos" "住居表示"; do
-            echo "== $q"
-            curl -fsS -G "$A/package_search" --data-urlencode "q=$q" --data-urlencode rows=20 | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)['result']; print('count',d['count'])
-          for p in d['results']:
-            print(p['name'],'|',p['title'],'|',p.get('license_id'))
-            for r in p.get('resources',[])[:4]: print('   ',r.get('url'), r.get('size'))
-          " || true
-          done
-          curl -fsS "$A/package_list" | python3 -c "import json,sys; l=json.load(sys.stdin)['result']; print(len(l)); print([x for x in l if 'rsdt' in x or 'pos' in x][:40])" || true
+          curl -fsSL https://dataset.address-br.digital.go.jp/api/feed/dcat-us/1.1.json -o feed.json; ls -la feed.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open('feed.json'))
+          ds=d.get('dataset',[])
+          print('datasets',len(ds))
+          n=0
+          for x in ds:
+            s=json.dumps(x,ensure_ascii=False)
+            if 'rsdt' in s and ('pos' in s or '位置' in s):
+              n+=1
+              if n<=6: print(s[:1500]); print('---')
+          print('rsdt pos count',n)
+          for x in ds[:2]: print(json.dumps(x,ensure_ascii=False)[:800])
+          PY
+          U=$(python3 -c "
+          import json
+          for x in json.load(open('feed.json'))['dataset']:
+            for di in x.get('distribution',[]):
+              u=di.get('downloadURL') or di.get('accessURL') or ''
+              if 'rsdt_pos' in u and ('pref13' in u or '13' in u.split('/')[-1]): print(u); raise SystemExit
+          ")
+          echo "U=$U"; [ -n "$U" ] && curl -fsSL "$U" -o t.zip && ls -la t.zip && unzip -l t.zip | head && unzip -p t.zip | head -5
+          unzip -p t.zip | grep -m3 "調布" || true
