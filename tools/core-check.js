@@ -472,6 +472,13 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await p.evaluate(() => [...document.querySelectorAll('#main button')].find(x => x.textContent === '降車').click()); await p.waitForTimeout(600);
     ok(await p.evaluate(() => S.sheet === 'dropoff'), '「降車で金額を聞く」をオンにした人には、降車で金額の画面が出る');
     await p.evaluate(() => { localStorage.setItem('dropAsk', '0'); S.sheet = null; return record('dropoff', { amount: null }); }); await p.waitForTimeout(1200);
+    // 付け待ちは列ではない：「何台目」「1台進んだ」は出さず、近くでほかの車が乗せた数を数える（まとめて足せる）
+    const fw = await p.evaluate(async () => { await record('wait_start'); await new Promise(r => setTimeout(r, 1000)); const t0 = [...document.querySelectorAll('#main button')].map(x => x.textContent).join('|');
+      [...document.querySelectorAll('#main button')].find(x => /近くで1台乗せた/.test(x.textContent)).click(); await new Promise(r => setTimeout(r, 1000));
+      [...document.querySelectorAll('#main button')].find(x => x.textContent === '+3台').click(); await new Promise(r => setTimeout(r, 1000));
+      const t1 = document.getElementById('main').innerText; await record('wait_end', { why: '乗せずに' }); await new Promise(r => setTimeout(r, 800)); return { t0, t1 }; });
+    ok(!/1台進んだ|\|11\+\|/.test(fw.t0) && /近くで1台乗せた/.test(fw.t0), '付け待ちでは「何台目」「1台進んだ」を出さず「近くで1台乗せた」');
+    ok(/近くで 4台が乗せた/.test(fw.t1), '近くで乗せた数は1台ずつでも、さっきからの分をまとめても足せる（' + (fw.t1.match(/付けてから[^\n]*/) || [''])[0] + '）');
     // 日報から足す乗車の位置は走った跡の「止まっていた所」から（点は秒、日報の時刻はミリ秒。前は単位違いで入っていなかった）
     const sn = await p.evaluate(() => { const t0 = 1765700000; const pts = [[t0, 34.70, 135.50], [t0 + 20, 34.701, 135.50], [t0 + 40, 34.7020, 135.50], [t0 + 100, 34.70201, 135.50001], [t0 + 120, 34.705, 135.50], [t0 + 140, 34.709, 135.50]];
       const q = trkStopNear(pts, (t0 + 60) * 1000), far = trkStopNear(pts, (t0 + 4000) * 1000);
