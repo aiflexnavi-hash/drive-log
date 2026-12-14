@@ -20,7 +20,7 @@ const shape = (L) => L.flatMap((x) => decode(x.shape || ''));
 const wrongN = async (L) => { const p = shape(L); return owWrong(p, owSegs(await Promise.all(owCells([p]).map(cell)))).length; };
 let tot = { base: 0, left: 0, altsBad: 0 };
 for (const [name, o, d] of C) {
-  const run = async (ex) => { const r = await vh(req(o, d, ex)); if (!r.ok) return { bad: r.body }; const all = legsOf(r.body); return { legs: all[0], alts: all.slice(1) }; };
+  const run = async (ex) => { const r = await vh(req(o, d, ex)); if (ex.length) console.log('   引き直し（外す点', ex.length, '）', r.ok ? 'OK ' + r.body.trip.summary.length.toFixed(2) + 'km 逆走 ' + (await wrongN(legsOf(r.body)[0])) : 'NG ' + JSON.stringify(r.body)); if (!r.ok) return { bad: r.body }; const all = legsOf(r.body); return { legs: all[0], alts: all.slice(1) }; };
   const base = await run([]);
   if (base.bad) { console.log(name, 'NO ROUTE', JSON.stringify(base.bad)); continue; }
   const b0 = await wrongN(base.legs), altsW = []; for (const a of base.alts) altsW.push(await wrongN(a));

@@ -64,14 +64,15 @@ export async function owRoute({ run, shape, cells, exclude = [], ends = [], max 
   if (!res || res.bad) return { res, exclude, ow: 0, owLeft: 0 };
   let ow = 0;
   const wrongOf = async (legs) => { const pts = shape(legs); return owWrong(pts, owSegs(await cells(owCells([pts])))).filter((p) => !ends.some((e) => Math.hypot((p.lat - e.lat) * R, (p.lng - e.lng) * R * Math.cos(e.lat * Math.PI / 180)) < 40)); };
-  let wrong = await wrongOf(res.legs);
-  for (let tries = 0; tries < 2 && wrong.length && exclude.length < max; tries++) {
-    const ex2 = exclude.concat(wrong.slice(0, max - exclude.length));
-    const r2 = await run(ex2);
-    if (!r2 || r2.bad) break; // 外すと道が無い → 前の道のまま
-    const w2 = await wrongOf(r2.legs);
-    if (w2.length > wrong.length) break; // 悪くなるなら前の道
-    ow += wrong.length; exclude = ex2; res = r2; wrong = w2;
+  let wrong = await wrongOf(res.legs), ex = exclude, cur = wrong;
+  // 外す所は足していく（外した先でまた逆走が出たら、それも外す）。いちばん逆走の少ない道を使う（同じなら先の道）
+  for (let tries = 0; tries < 3 && wrong.length && ex.length < max; tries++) {
+    ex = ex.concat(cur.filter((p) => !ex.some((q) => q.lat === p.lat && q.lng === p.lng)).slice(0, max - ex.length));
+    const r2 = await run(ex);
+    if (!r2 || r2.bad) break; // 外すと道が無い → それまでの道
+    cur = await wrongOf(r2.legs);
+    if (cur.length < wrong.length) { ow += wrong.length - cur.length; res = r2; wrong = cur; exclude = ex; }
+    if (!cur.length) break;
   }
   if (Array.isArray(res.alts) && res.alts.length) { const keep = []; for (const a of res.alts) if (!(await wrongOf(a)).length) keep.push(a); res.alts = keep; }
   return { res, exclude, ow, owLeft: wrong.length };
