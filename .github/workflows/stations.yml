@@ -69,6 +69,6 @@ jobs:
             git push -f origin "$B"
             gh api repos/${{ github.repository }}/pulls -f title="駅の車で着く所の表を作り直す" -f head="$B" -f base=main -f body="月に1回の作り直し（OpenStreetMap の駅・ロータリー・入口）。中身を見てから取り込む。" || true
           else
-            git pull --no-rebase --no-edit origin "$B" || true
+            git pull --no-rebase --no-edit -X ours origin "$B" || true
             git push origin "HEAD:$B"
           fi

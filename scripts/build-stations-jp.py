@@ -8,7 +8,8 @@
 #   種類 r = 一般車も入れるロータリー、t = タクシー乗り場のあるロータリー、e = 駅の入口、w = 駅に一番近い道（ほかが無いとき）
 import sys, json, math, os, re
 
-R = 260            # 駅の中心からこの距離（m）までを見る
+R = 260            # 駅の中心からこの距離（m）までを見る（入口は大きい駅・地下街のために R_ENT まで）
+R_ENT = 450
 DRIVE = {'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'road', 'primary_link', 'secondary_link', 'tertiary_link'}
 RING_HW = {'service', 'unclassified', 'residential', 'tertiary', 'secondary', 'living_street', 'road', 'primary'}
 BAD_SVC = {'parking_aisle', 'driveway', 'alley', 'emergency_access', 'drive-through'}
@@ -24,7 +25,7 @@ def ent_label(nm, stname, c, p):
     nm = re.split('[;；]', nm or '')[0].strip()
     for pre in (stname + '駅', stname):
         if pre and nm.startswith(pre): nm = nm[len(pre):].strip()
-    if REF.match(nm): return nm + ' 出口'
+    if REF.match(nm): return nm.translate(str.maketrans('０１２３４５６７８９', '0123456789')) + ('番出口' if nm.isdigit() else '出口')
     if ENT_NAME.search(nm) and 2 <= len(nm) <= 10 and '入口' not in nm: return nm
     return side(c, p) + '側の入口'
 
@@ -139,6 +140,12 @@ def extract(pbfs, out):
                     if hw != 'service' or t.get('service') is None: s['roads'].append((best[1], best[0]))
                     if ring: s['rings'].append({'p': best[0], 'd': best[1], 'pts': pts, 'name': re.sub(r'[（(].*$', '', nm)[:16], 'gen': bool(GEN_NAME.search(nm))})
         W().apply_file(pbf, locations=True, idx='flex_mem')
+        # 地下鉄の番号の出口は、いちばん近い駅だけのものにする（梅田・東梅田・大阪のように近い駅で取り合わない）
+        own = {}
+        for e in entG and [x for L in entG.values() for x in L] or []:
+            if e[3] != 2: continue
+            best = min(near(e[0], e[1], R_ENT), key=lambda t: dist(e[0], e[1], t['lat'], t['lng']), default=None)
+            if best is not None: own[e[4]] = id(best)
         for s in st:
             c = (s['lat'], s['lng'])
             pick = []
@@ -157,7 +164,8 @@ def extract(pbfs, out):
             es = []
             for e in around(entG, c[0], c[1]):
                 i = e[4]
-                if dist(e[0], e[1], c[0], c[1]) > R: continue
+                if dist(e[0], e[1], c[0], c[1]) > (R_ENT if e[3] == 2 else R): continue
+                if e[3] == 2 and own.get(i, id(s)) != id(s): continue
                 if not (e[3] or i in s['bld'] or ENT_NAME.search(e[2] or '')): continue
                 rd = min((dist(e[0], e[1], r[1][0], r[1][1]) for r in s['roads']), default=999)
                 if rd > 60: continue
@@ -165,14 +173,15 @@ def extract(pbfs, out):
                 # 先に「東口」など名前のある駅の口 → 駅の建物の入口 → 地下鉄の番号の出口（同じ駅でも別の線のことが多い）
                 pr = 0 if (lb == re.split('[;；]', e[2] or '')[0].strip() or lb.endswith('口') and not lb.endswith('出口') and not lb.endswith('入口')) else (1 if e[3] != 2 else 2)
                 es.append((pr, rd, e, lb))
-            es.sort(key=lambda x: (x[0], x[1]))
-            ne, names = 0, set()
+            nat = lambda t: [(0, int(x), '') if x.isdigit() else (1, 0, x) for x in re.findall(r'\d+|\D+', t)]
+            es.sort(key=lambda x: (x[0], nat(x[3]) if x[3].endswith('出口') else [(0, x[1], '')]))
+            # 12/15 パールさん「地下鉄なんかは何番口とか指定されたりするので網羅すべき」→ 番号の出口は全部入れる（名前のない入口だけ 50m で間引く）
+            names = set()
             for pr, rd, e, lb in es:
-                if len(pick) >= 6 or ne >= 5: break
-                if any(dist(e[0], e[1], q[0], q[1]) < 50 for q in pick) or lb in names: continue
-                if pr == 2 and ne >= 3: continue
+                if len(pick) >= 60: break
+                if lb in names: continue
+                if lb.endswith('側の入口') and any(dist(e[0], e[1], q[0], q[1]) < 50 for q in pick): continue
                 pick.append([round(e[0], 6), round(e[1], 6), 'e', lb]); names.add(lb)
-                ne += 1
             # ③ どれも無いとき：駅に一番近い車の通れる道
             if not pick and s['roads']:
                 d, q = min(s['roads'], key=lambda r: r[0])
