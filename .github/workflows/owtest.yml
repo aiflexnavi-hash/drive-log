@@ -1,0 +1,32 @@
+# みんなびの道案内：一方通行を逆走させないか、本物の道（OSM 大阪）＋警察の一方通行で確かめる（tools/owtest）。結果はログに出す
+name: owtest
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/owtest.yml", "tools/owtest/**"]
+concurrency: { group: owtest, cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run: { shell: "bash -eo pipefail {0}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install -q pyvalhalla && sudo apt-get install -y -qq osmium-tool >/dev/null
+      - name: 関西の地図
+        run: |
+          curl -fL --retry 8 --retry-all-errors --retry-delay 30 --speed-limit 100000 --speed-time 60 -A "minnavi-owtest/0.1 (+https://minnavi.net)" \
+            -o r.pbf "https://download.geofabrik.de/asia/japan/kansai-latest.osm.pbf"
+          osmium extract -b 135.38,34.58,135.66,34.80 r.pbf -o osaka.pbf && rm r.pbf && ls -la osaka.pbf
+      - name: Valhalla の道を作る
+        run: |
+          python3 -c "from valhalla import get_config; import json; json.dump(get_config(tile_extract='', tile_dir='tiles'), open('conf.json','w'))"
+          python3 -m valhalla valhalla_build_tiles -c conf.json osaka.pbf > build.log 2>&1 || { tail -30 build.log; exit 1; }
+          tail -3 build.log
+      - name: 逆走よけを試す
+        run: |
+          (python3 tools/owtest/vserver.py conf.json &) ; sleep 5
+          node tools/owtest/run.mjs
