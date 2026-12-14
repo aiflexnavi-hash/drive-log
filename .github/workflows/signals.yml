@@ -28,7 +28,7 @@ jobs:
         run: pip install -q osmium
       - name: 地図をダウンロード（${{ matrix.r }}）
         run: |
-          curl -fL --retry 5 --retry-delay 20 --speed-limit 100000 --speed-time 60 -A "minnavi-signals-builder/0.1 (+https://minnavi.net)" \
+          curl -fL --retry 8 --retry-delay 30 --retry-all-errors --speed-limit 100000 --speed-time 60 -A "minnavi-signals-builder/0.1 (+https://minnavi.net)" \
             -o r.pbf "https://download.geofabrik.de/asia/japan/${{ matrix.r }}-latest.osm.pbf"
           ls -la r.pbf
       - name: 信号だけ抜き出す
