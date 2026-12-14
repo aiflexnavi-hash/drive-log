@@ -1,0 +1,18 @@
+# 調べ用（一時）：駅のまわりの OSM のタグを見る。終わったら消す
+name: explore-stations
+on:
+  push:
+    branches: [claude/project-thread-d198q4]
+    paths: [".github/workflows/explore-stations.yml", "scripts/explore-stations.py"]
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q osmium
+      - run: curl -fsSL --retry 5 -A "minnavi-stations-builder/0.1 (+https://minnavi.net)" -o r.pbf https://download.geofabrik.de/asia/japan/kansai-latest.osm.pbf
+      - run: python3 scripts/explore-stations.py r.pbf "近鉄八尾,八尾,天王寺,大阪,布施,河内山本,京橋,新大阪,難波,高槻,枚方市,東花園,志紀,河内小阪,京都,三ノ宮,吹田,茨木,堺東,上本町" > out.txt; wc -l out.txt; grep -c "^W" out.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: out, path: out.txt }
+      - run: grep -E "^(ST|N|W) (近鉄八尾|八尾|河内山本|志紀|布施|高槻) " out.txt | grep -v '"building"' | head -900
