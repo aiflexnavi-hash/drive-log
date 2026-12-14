@@ -23,6 +23,7 @@ jobs:
           osmium extract -b 135.38,34.58,135.66,34.80 r.pbf -o osaka.pbf && rm r.pbf && ls -la osaka.pbf
       - name: Valhalla の道を作る
         run: |
+          mkdir -p tiles
           python3 -c "from valhalla import get_config; import json; json.dump(get_config(tile_extract='', tile_dir='tiles'), open('conf.json','w'))"
           python3 -m valhalla valhalla_build_tiles -c conf.json osaka.pbf > build.log 2>&1 || { tail -30 build.log; exit 1; }
           tail -3 build.log

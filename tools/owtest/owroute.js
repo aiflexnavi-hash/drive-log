@@ -6,7 +6,8 @@
 export function owCells(routes, max = 40) {
   const ks = new Set();
   for (const pts of routes) for (const p of pts) ks.add(Math.floor(p[0] * 20) + '_' + Math.floor(p[1] * 20));
-  return ks.size <= max ? [...ks] : [...ks].slice(0, max);
+  const a = [...ks]; // 長い道は出発側と着く側（一方通行が多い町なか）を見る
+  return a.length <= max ? a : a.slice(0, max >> 1).concat(a.slice(a.length - (max - (max >> 1))));
 }
 const allDay = (t) => !t || /終日/.test(t);
 // cells = [{ t: [条件の文], l: [[[lng*1e5,lat*1e5,...], i], ...] }]
