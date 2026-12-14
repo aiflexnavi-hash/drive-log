@@ -531,6 +531,20 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(ub && back.rep && back.sh && back.ev === before.ev && back.tr === before.tr, '開き直しても「元に戻す」が出て、押すと同じ中身で戻る（' + JSON.stringify(back) + '）');
     ok(await p.evaluate(async k => { V.dataAt = 0; const d = await dayData(); return (d[k] || []).some(x => x.rep && x.id === 'sh1'); }, k), '戻した日報がカレンダーにまた出る');
     ok(!(await p.evaluate(() => [...document.querySelectorAll('#vCal button')].some(x => /元に戻す/.test(x.textContent)))), '戻したら「元に戻す」は消える');
+    // 入れたばかりの人（乗務が3つ未満）には、ホームに「試しの記録はあとで消せる」。たまった人には出さない
+    ok(!(await p.evaluate(() => { document.querySelector('#tabs [data-v="duty"]').click(); return new Promise(r => setTimeout(() => r(!!document.getElementById('tryNote')), 1500)); })), '記録がたまった人のホームには「試しに押して大丈夫」は出ない');
+    const tn = await p.evaluate(async () => { const keep = V.data; V.data = {}; V.dataAt = Date.now(); await homeRender(); const t = (document.getElementById('tryNote') || {}).innerText || ''; V.data = keep; V.dataAt = 0; return t; });
+    ok(/はじめての方へ/.test(tn) && /前の日報をまとめて読み込む/.test(tn) && /試し.*大丈夫/.test(tn) && /この日の記録を消す/.test(tn), '入れたばかりの人のホームには「前の日報をまとめて読み込む」と「試しの記録はカレンダーで消せる」（' + tn.slice(0, 30) + '）');
+    if (process.env.SHOTS) { await p.evaluate(async () => { const keep = V.data; V.data = {}; V.dataAt = Date.now(); await homeRender(); document.getElementById('tryNote').scrollIntoView({ block: 'center' }); setTimeout(() => { V.data = keep; V.dataAt = 0; }, 3000); }); await p.waitForTimeout(500); await p.screenshot({ path: process.env.SHOTS + '/daydel-4.png' }); }
+    // 前の日報をまとめて読み込む：何日分選んでも、日付ごとの日報に分かれる（2ページ目＝日付のない写真は前の続き）
+    const bulk = await p.evaluate(async () => { const keep = { r: window.OCR.read, np: window.nippoParse, ai: window.nipAiRows, nc: window.nipConfirm, ask: window.nipAskLayout };
+      const D = ['2026-11-01', '', '2026-11-02', '2026-11-03', '2026-11-03'], fs = D.map((d, i) => new File(['x'], 'p' + i + '.jpg', { type: 'image/jpeg' }));
+      let k = 0, got = null; window.OCR.read = async () => ({ text: 'd:' + D[k++], lines: [] });
+      window.nippoParse = rs => { const d = (rs[0].text || '').slice(2); return { date: d || null, total: 1000 * rs.length, rides: [], pages: rs.length }; };
+      window.nipAiRows = async () => {}; window.nipAskLayout = async () => {}; window.nipConfirm = (o, rest) => { got = [o].concat(rest).map(x => x.date + 'x' + x.pages).join(','); };
+      try { await nipOcr(fs); } finally { Object.assign(window.OCR, { read: keep.r }); window.nippoParse = keep.np; window.nipAiRows = keep.ai; window.nipConfirm = keep.nc; window.nipAskLayout = keep.ask; N.busy = false; }
+      return got; });
+    ok(bulk === '2026-11-01x2,2026-11-02x1,2026-11-03x2', '前の日報を5枚まとめて選ぶと、3日分の日報に分かれる（日付のない2ページ目は前の日の続き：' + bulk + '）');
     // 乗務中の記録は消す一覧に出ない
     await p.evaluate(() => record('shift_start')); await p.waitForTimeout(1500);
     const live = await p.evaluate(async () => { V.dataAt = 0; const d = await dayData(), t = ymd(new Date()); return dayDelItems(t, d).length + '/' + (d[t] || []).filter(x => x.live).length; });

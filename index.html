@@ -1693,7 +1693,15 @@ async function homeRender(){
       const two=(label,cls,fn,why)=>{ const b=btn(label,cls,fn); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:10px;min-height:68px;font-size:22px"; c.append(b, mk("div","font-size:16px;line-height:1.5;margin-top:4px",why)); };
       two("① 日報を撮る","vacant",()=>{ setView("after"); const f=$("nipFile"); if(f) f.click(); },"撮るだけでOK。3乗務分の日報で「今から出るなら？」「どこ行く？」に答えます。前の日報も読み込めます。");
       two("② 今から出庫する","hired",async()=>{ await record("shift_start"); setView("rec"); },"出庫したらここを押してスタート。走りながら「乗車」「降車」や空車の様子（乗り場の回転・手上げのお客様を見た など）をボタンで押すと、それが積み重なって、あなたへの答えとして返ってきます。");
-      c.append(mk("div","font-size:14px;margin-top:8px","どちらか片方でも、両方でも使えます。","note")); }
+      c.append(mk("div","font-size:14px;margin-top:8px","どちらか片方でも、両方でも使えます。","note"));
+      // 入れたばかりの人へ：試しに押しても、あとで消せる（12/14 パールさん「特に最初アプリ入れて、試しで色々使うとかにひつよう」）。乗務が3つたまったら出さない
+      if(Object.keys(days).reduce((a,k)=>a+days[k].filter(x=>!x.live).length,0)<3){ const t=mk("div","font-size:16px;line-height:1.5;margin-top:10px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px"); t.id="tryNote";
+        t.append(mk("div","font-size:18px;font-weight:800","🔰 はじめての方へ"));
+        t.append(mk("div","margin-top:6px","まず、前の日報の写真をまとめて読み込むと、今日からすぐ「どこ行く？」「粘る？」に答えます（3日分から）。"));
+        const bk=btn("📚 前の日報をまとめて読み込む","vacant",()=>{ setView("after"); const f=$("nipFile"); if(f) f.click(); }); bk.dataset.free="1"; bk.style.cssText="width:100%;margin-top:6px;min-height:60px;font-size:20px"; t.append(bk);
+        t.append(mk("div","font-size:15px;margin-top:4px","スマホの写真から、何日分でも一度に選べます（1か月分まで）。2ページある日は、1ページ目・2ページ目の順に続けて選んでください。読んだあと1日ずつ確かめて保存します。写真は保存しません。","note"));
+        t.append(mk("div","margin-top:10px","試しにボタンを押してみても大丈夫です。試しの記録は「記録」のカレンダーで日を選んで、いちばん下の「🗑 この日の記録を消す」で消せます（みんなの記録にも残りません）。"));
+        const go=btn("記録を開く","ghost",()=>setView("cal")); go.dataset.free="1"; go.style.cssText="margin-top:6px;min-height:44px;font-size:16px"; t.append(go); t.style.marginTop="0"; t.style.marginBottom="10px"; box.append(t); } }
     box.append(c); }
   // 乗務していないときも「いまの答え」をホームに出す（日報だけの人にも答えが届く）
   if(!S.shift){ const ab=mk("div","padding:10px 12px;margin:8px 0",null,"sheet"); box.append(ab); answersRender(true,ab); }
@@ -2258,19 +2266,22 @@ async function nipOcr(files){
   if(N.busy||!files||!files.length) return;
   const out=$("nipOut"); N.busy=true; $("nipBtn").disabled=true; out.replaceChildren(mk("p","font-size:20px","読み取り中…","note"));
   // 写真を1枚ずつ読む。別の日の日報が何枚か選ばれたときは1枚ずつ別の日報として確かめる（同じ日の続きのページなら1つにまとめる）
-  const fs=Array.from(files).slice(0,4), rs=[]; let bad=0;
+  // まとめて読み込み（12/14 パールさん「最初に過去の日報をまとめて読み込む」）：1か月分（2ページの日もあるので62枚）まで
+  const fs=Array.from(files).slice(0,62), rs=[]; let bad=0; const over=Math.max(0,files.length-62);
   const rf=[];
   for(let i=0;i<fs.length;i++){ if(fs.length>1) out.replaceChildren(mk("p","font-size:20px","読み取り中…（"+(i+1)+"／"+fs.length+" 枚目）","note")); try{ rs.push(await window.OCR.read(fs[i])); rf.push(fs[i]); }catch(e){ bad++; } }
   let groups=rs.length?[rs]:[];
-  if(rs.length>1){ const ps=rs.map(r=>{ try{ return nippoParse([r]); }catch(e){ return {}; } });
-    if(ps.every(p=>p.date&&(p.total!=null||(p.rides&&p.rides.length)))&&new Set(ps.map(p=>p.date)).size===ps.length) groups=rs.map(r=>[r]); }
+  /* 何日分かまとめて選んだとき：日付の読めた写真から新しい日報。日付がない・同じ日付の写真は、前の写真の続きのページ（選んだ順に並べる） */
+  if(rs.length>1){ const ps=rs.map(r=>{ try{ return nippoParse([r]); }catch(e){ return {}; } }); const g2=[]; let cur=null, cd=null;
+    rs.forEach((r,i)=>{ const d=ps[i]&&ps[i].date; if(!cur||(d&&d!==cd)){ cur=[r]; g2.push(cur); if(d) cd=d; } else cur.push(r); });
+    groups=g2; }
   const list=[];
-  for(const g of groups){ let o={}; try{ o=nippoParse(g); Object.defineProperty(o,"_files",{value:g.map(r=>rf[rs.indexOf(r)]).filter(Boolean)}); if(o._L) nipLastSet(o._L);
+  let gi=0; for(const g of groups){ gi++; if(groups.length>1) out.replaceChildren(mk("p","font-size:20px","日報を確かめています…（"+gi+"／"+groups.length+" 日分）","note")); let o={}; try{ o=nippoParse(g); Object.defineProperty(o,"_files",{value:g.map(r=>rf[rs.indexOf(r)]).filter(Boolean)}); if(o._L) nipLastSet(o._L);
       if(!o.tplHit&&S.layout&&o._L&&o._L.length>=5&&o._L.every(l=>l.h>0)){ out.replaceChildren(mk("p","font-size:20px","初めての形の日報なので、形を覚えています…（初回だけ）","note")); const L0=o._L; await nipAskLayout(L0,o); Object.defineProperty(o,"_L",{value:L0,enumerable:false}); }
       await nipAiRows(o,out); }catch(e){ o=o&&o._L?o:{}; }
     list.push(o); }
   if(!list.length) list.push({});
-  if(bad) list[0].badPhotos=bad;
+  if(bad) list[0].badPhotos=bad; if(over) list[0].overPhotos=over;
   N.busy=false; $("nipBtn").disabled=false; $("nipFile").value="";
   list.sort((a,b)=>(a.date||"")<(b.date||"")?-1:1);
   nipConfirm(list[0],list.slice(1)); }
@@ -2351,7 +2362,8 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
       if(ok){ B.textContent="✓ 日報の明細が営収とぴったり合っています。乗車地・降車地は読み違えることがあるので、さっと見て違う行があれば、その行を押して直してください。"+(C.sh2?(fix?"保存すると、アプリの記録を日報に合わせて直します（"+fix+"）。":"アプリの記録とも全部同じです。"):""); B.style.background="rgba(76,175,80,.14)"; B.style.color="var(--ok,#4caf50)"; }
       else { B.textContent="日報の読み取りが営収と "+fmtYen(Math.abs(sum-tv))+"円 合いません。色の付いた行に日報の写真を並べたので、見比べて違う数字だけ直してください（行を押すと写真が出ます）。"; B.style.background="rgba(255,183,77,.14)"; B.style.color="var(--warn,#ffb74d)"; } } };
   if(o.badPhotos) w.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)",o.badPhotos+" 枚の写真が読めませんでした。その日報はもう一度読み込んでください。"));
-  if(rest.length) w.append(mk("div","font-size:17px;font-weight:700","別の日の日報があと "+rest.length+" 枚あります。これを保存すると（やめても）次の日報に進みます。"));
+  if(o.overPhotos) w.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)","一度に読めるのは62枚までです。残りの "+o.overPhotos+" 枚は、これが終わってからもう一度選んでください。"));
+  if(rest.length) w.append(mk("div","font-size:17px;font-weight:700","別の日の日報があと "+rest.length+" 日分あります。これを保存すると（やめても）次の日報に進みます。"));
   if(o.aiUsed) w.append(mk("div","font-size:16px","この日報の形を覚えました。次からはこの形をすぐ読みます","note"));
   else if(o.fromTpl) w.append(mk("div","font-size:16px","覚えた日報の形で読みました","note"));
   else if(got&&o._L&&o._L.length&&o._L.every(l=>l.h>0)) w.append(mk("div","font-size:16px","違うところを直して保存すると、その場所も覚えます","note"));
