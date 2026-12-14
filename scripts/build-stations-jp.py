@@ -191,6 +191,14 @@ def merge(files, d):
             if k in seen: continue      # 地方の境目で2回出た駅
             seen.add(k)
             cells.setdefault(f'{math.floor(s[0] * 10 + 1e-9)}_{math.floor(s[1] * 10 + 1e-9)}', []).append(s)
+    # 地図をダウンロードできなかった地方は、前の表のマスをそのまま残す（新しく作れたマスだけ差し替える）
+    old = os.environ.get('STN_OLD')
+    if old and os.path.isdir(old):
+        kept = 0
+        for fn in os.listdir(old):
+            k = fn[:-5]
+            if fn.endswith('.json') and k not in cells: cells[k] = json.load(open(os.path.join(old, fn), encoding='utf-8')); kept += 1
+        print('kept old cells', kept, file=sys.stderr)
     for k, L in cells.items():
         json.dump(L, open(os.path.join(d, k + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     kinds = {}

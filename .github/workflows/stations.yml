@@ -49,9 +49,11 @@ jobs:
       - name: 0.1度ごとに分ける
         run: |
           ls -la sj
-          test "$(ls sj | wc -l)" -ge 8 || { echo "::error::地方がそろっていません"; exit 1; }
-          rm -rf stn
-          python3 scripts/build-stations-jp.py --merge sj/*.jsonl -d stn
+          test "$(ls sj | wc -l)" -ge 5 || { echo "::error::地方が足りません"; exit 1; }
+          test "$(ls sj | wc -l)" -ge 8 || echo "::warning::そろわなかった地方は前の表を残します（$(ls sj | tr '\n' ' ')）"
+          rm -rf stn_old; if [ -d stn ]; then mv stn stn_old; fi
+          STN_OLD=stn_old python3 scripts/build-stations-jp.py --merge sj/*.jsonl -d stn
+          rm -rf stn_old
           ls stn | wc -l; du -sh stn
           python3 scripts/build-stations-jp.py --show stn 近鉄八尾 八尾 河内山本 志紀 布施 天王寺 大阪 新大阪 京橋 高槻 枚方市 東花園 堺東 京都 三ノ宮 東京 新宿 名古屋 博多 札幌
       - name: 入れる
