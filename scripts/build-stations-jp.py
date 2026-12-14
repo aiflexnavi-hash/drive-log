@@ -16,6 +16,18 @@ RING_NAME = re.compile('ロータリー|駅前広場|交通広場|乗降場|一�
 GEN_NAME = re.compile('一般車|送迎|キスアンドライド|乗降場')
 BUS_NAME = re.compile('バス')
 ENT_NAME = re.compile('口|出口|入口|改札')
+BAD_ENT = re.compile('搬入|閉鎖|非常|従業員|関係者|職員|業務|荷捌|駐輪')
+REF = re.compile(r'^[A-Za-z東西南北中]{0,2}-?[0-9０-９]{1,3}[A-Za-z0-9\-]{0,3}$')
+
+def ent_label(nm, stname, c, p):
+    # 入口の名前：「東口」「八重洲中央南口」はそのまま、番号だけ（2-B・C5・西04）は「2-B 出口」、店の名前などは使わず「東側の入口」
+    nm = re.split('[;；]', nm or '')[0].strip()
+    for pre in (stname + '駅', stname):
+        if pre and nm.startswith(pre): nm = nm[len(pre):].strip()
+    if REF.match(nm): return nm + ' 出口'
+    if ENT_NAME.search(nm) and len(nm) <= 10 and '入口' not in nm: return nm
+    return side(c, p) + '側の入口'
+
 
 def dist(a, b, c, e):
     return math.hypot((a - c) * 111000, (b - e) * 111000 * math.cos(math.radians(a)))
@@ -57,12 +69,13 @@ def extract(pbfs, out):
                     if nm and not t.get('disused') and t.get('railway') != 'disused_station': raw.append([la, lo, nm.strip()[:30], (t.get('operator') or '')[:20]])
                 if rw in ('subway_entrance', 'train_station_entrance') or ('entrance' in t and t.get('entrance') not in ('shop', 'service', 'emergency', 'garage', 'no', 'staircase', 'home')):
                     nm = t.get('name:ja') or t.get('name') or t.get('ref') or ''
-                    ents[n.id] = [la, lo, nm.strip()[:16], 1 if rw in ('subway_entrance', 'train_station_entrance') or t.get('entrance') == 'main' else 0]
+                    if not BAD_ENT.search(nm) and t.get('access') not in ('no', 'private'):
+                        ents[n.id] = [la, lo, nm.strip()[:20], 2 if rw == 'subway_entrance' else 1 if rw == 'train_station_entrance' or t.get('entrance') == 'main' else 0]
                 if t.get('highway') == 'bus_stop' or (t.get('public_transport') in ('stop_position', 'platform') and t.get('bus') == 'yes'): bus.append((la, lo))
                 if t.get('amenity') == 'taxi': taxi.append((la, lo))
                 nm = t.get('name') or ''
                 if t.get('parking') == 'drop_off' or t.get('amenity') == 'drop_off' or (GEN_NAME.search(nm) and not BUS_NAME.search(nm) and (t.get('amenity') in ('parking', None) or t.get('highway'))):
-                    drop.append((la, lo, nm[:16]))
+                    drop.append((la, lo, re.sub(r'[（(].*$', '', nm)[:16]))
         N().apply_file(pbf)
         def gridify(arr):
             g = {}
@@ -124,7 +137,7 @@ def extract(pbfs, out):
                         if best is None or d < best[1]: best = (q, d)
                     if best[1] > R: continue
                     if hw != 'service' or t.get('service') is None: s['roads'].append((best[1], best[0]))
-                    if ring: s['rings'].append({'p': best[0], 'd': best[1], 'pts': pts, 'name': nm[:16], 'gen': bool(GEN_NAME.search(nm))})
+                    if ring: s['rings'].append({'p': best[0], 'd': best[1], 'pts': pts, 'name': re.sub(r'[（(].*$', '', nm)[:16], 'gen': bool(GEN_NAME.search(nm))})
         W().apply_file(pbf, locations=True, idx='flex_mem')
         for s in st:
             c = (s['lat'], s['lng'])
@@ -148,13 +161,17 @@ def extract(pbfs, out):
                 if not (e[3] or i in s['bld'] or ENT_NAME.search(e[2] or '')): continue
                 rd = min((dist(e[0], e[1], r[1][0], r[1][1]) for r in s['roads']), default=999)
                 if rd > 60: continue
-                es.append((0 if e[2] else 1, rd, e))
+                lb = ent_label(e[2], s['name'], c, e)
+                # 先に「東口」など名前のある駅の口 → 駅の建物の入口 → 地下鉄の番号の出口（同じ駅でも別の線のことが多い）
+                pr = 0 if (lb == re.split('[;；]', e[2] or '')[0].strip() or lb.endswith('口') and not lb.endswith('出口') and not lb.endswith('入口')) else (1 if e[3] != 2 else 2)
+                es.append((pr, rd, e, lb))
             es.sort(key=lambda x: (x[0], x[1]))
-            ne = 0
-            for _, rd, e in es:
-                if ne >= 6: break
-                if any(dist(e[0], e[1], q[0], q[1]) < 50 for q in pick): continue
-                pick.append([round(e[0], 6), round(e[1], 6), 'e', e[2] if ENT_NAME.search(e[2] or '') else ((e[2] + ' ' if e[2] else '') + side(c, e) + '側の入口').strip()])
+            ne, names = 0, set()
+            for pr, rd, e, lb in es:
+                if len(pick) >= 6 or ne >= 5: break
+                if any(dist(e[0], e[1], q[0], q[1]) < 50 for q in pick) or lb in names: continue
+                if pr == 2 and ne >= 3: continue
+                pick.append([round(e[0], 6), round(e[1], 6), 'e', lb]); names.add(lb)
                 ne += 1
             # ③ どれも無いとき：駅に一番近い車の通れる道
             if not pick and s['roads']:
