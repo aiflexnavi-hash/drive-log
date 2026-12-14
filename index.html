@@ -1815,7 +1815,7 @@ async function calRender(){
     const b=document.createElement("button"); b.type="button"; b.dataset.free="1"; b.dataset.k=k;
     b.append(mk("span",dayColor(k)?"color:"+dayColor(k):null,(d.getDate()===1||k===p.from?(d.getMonth()+1)+"/":"")+d.getDate()));
     const sm=document.createElement("small"); sm.textContent=ds.length?(inc>0?man(inc):"●"):""; sm.className="yv"; b.append(sm);
-    if(wd.has(k)) b.classList.add("plan"); if(ds.length) b.classList.add("done"); if(k===today) b.classList.add("today"); if(k===V.calDay) b.classList.add("sel");
+    /* 乗務した日は、出番に入れていなくても青い枠（12/14 パールさん「12-9がカレンダーだと青枠がない」） */ if(wd.has(k)||ds.length) b.classList.add("plan"); if(ds.length) b.classList.add("done"); if(k===today) b.classList.add("today"); if(k===V.calDay) b.classList.add("sel");
     b.addEventListener("click",async()=>{
       if(V.calMark){ const s2=new Set((G.set&&G.set.workDays)||[]); if(s2.has(k)) s2.delete(k); else s2.add(k); const arr=[...s2].sort();
         G.set=G.set||{}; G.set.workDays=arr; calRender(); try{ await settingsPatch({workDays:arr}); G.monthFor=null; }catch(e){ toast("保存できませんでした",false); } return; }
@@ -1825,10 +1825,10 @@ async function calRender(){
   box.append(g);
   { const mb=btn(V.calMark?"選び終わった":"出番の日をまとめて選ぶ（過去も）",V.calMark?"vacant":"ghost",()=>{ V.calMark=!V.calMark; calRender(); if(!V.calMark) toast("✓ 出番を保存しました。日報がまだの日はホームに出ます"); });
     mb.dataset.free="1"; mb.style.cssText="width:100%;min-height:60px;font-size:19px;margin-top:8px"; box.append(mb); }
-  box.append(mk("div","font-size:15px","赤い字＝日曜・祝日　青い枠＝出番の予定　塗り＝乗務した日　数字＝その日の営収","note"));
+  box.append(mk("div","font-size:15px","赤い字＝日曜・祝日　青い枠＝出番（予定と、乗務した日）　塗り＝乗務した日　数字＝その日の営収","note"));
   // 選んだ日の中身
   { const k=V.calDay, ds=days[k]||[], c=mk("div",null,null,"card");
-    c.append(mk("h3",null,mdk(k)+(jpHol(k)?"　"+jpHol(k):"")+(wd.has(k)?"　出番":"")));
+    c.append(mk("h3",null,mdk(k)+(jpHol(k)?"　"+jpHol(k):"")+(wd.has(k)||ds.length?"　出番":"")));
     if(ds.some(x=>!x.live)){ const rb=btn("📊 その日の成績・走行履歴","vacant",()=>dayRepOpen(k)); rb.dataset.free="1"; rb.style.cssText="width:100%;min-height:60px;font-size:20px;margin:4px 0 6px"; c.append(rb); }
     if(!ds.length) c.append(mk("div","font-size:17px","この日の記録はありません。","note"));
     ds.concat((V.dups&&V.dups[k]||[]).map(x=>({...x,dup:true}))).forEach(x=>{ const t=mk("div","margin-top:6px");

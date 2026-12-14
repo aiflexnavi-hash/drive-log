@@ -545,6 +545,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
       try { await nipOcr(fs); } finally { Object.assign(window.OCR, { read: keep.r }); window.nippoParse = keep.np; window.nipAiRows = keep.ai; window.nipConfirm = keep.nc; window.nipAskLayout = keep.ask; N.busy = false; }
       return got; });
     ok(bulk === '2026-11-01x2,2026-11-02x1,2026-11-03x2', '前の日報を5枚まとめて選ぶと、3日分の日報に分かれる（日付のない2ページ目は前の日の続き：' + bulk + '）');
+    // 乗務した日は、出番に入れていなくてもカレンダーで青い枠（12/14 パールさん「12-9がカレンダーだと青枠がない」）
+    ok(await p.evaluate(async k => { G.set = Object.assign({}, G.set || {}, { workDays: [] }); V.calDay = k; V.calP = k; document.querySelector('#tabs [data-v="cal"]').click(); await new Promise(r => setTimeout(r, 1500)); const b = document.querySelector('#vCal .calg button[data-k="' + k + '"]'); return !!b && b.classList.contains('plan') && b.classList.contains('done'); }, k), '乗務した日は、出番に入れていなくても青い枠');
     // 乗務中の記録は消す一覧に出ない
     await p.evaluate(() => record('shift_start')); await p.waitForTimeout(1500);
     const live = await p.evaluate(async () => { V.dataAt = 0; const d = await dayData(), t = ymd(new Date()); return dayDelItems(t, d).length + '/' + (d[t] || []).filter(x => x.live).length; });
