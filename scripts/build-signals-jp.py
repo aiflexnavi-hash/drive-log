@@ -16,7 +16,7 @@ SNAP_M = 40   # 止まる線の灯器から交差点までこれ以内なら、�
 def extract(pbfs, out):
     """12/15 パールさん「信号の位置が違うね」（西九条）：OSM は灯器を止まる線ごとに描くことが多く、交差点の 20〜30m 手前に点がある。
     → 信号の点が乗っている道をたどって、40m 以内の交差点（車の道が3方向以上に分かれる点）へ寄せる。寄せたあとは同じ交差点の灯器が重なるので merge で1つになる。
-    PBF は点 → 道の順なので、1回目：信号と、信号が乗る道の前後8点 / 2回目：その点が何方向に分かれるか / 3回目：その点の位置。"""
+    PBF は点 → 道の順なので、1回目：信号と、信号が乗る道の前後8点 / 2回目：その点の位置と、何方向に分かれるか。"""
     import osmium
     sig = {}
     roads = {}
@@ -52,21 +52,19 @@ def extract(pbfs, out):
                 if r.ref in sig:
                     l = roads.setdefault(r.ref, [])
                     if nm not in l: l.append(nm)
-    class D(osmium.SimpleHandler):   # 交差点の数え方：その点から出る車の道の向きの数（道の途中なら2、端なら1）
+    class D(osmium.SimpleHandler):   # 交差点の数え方：その点から出る車の道の向きの数（道の途中なら2、端なら1）。点の位置も同じ回で読む
+        def node(self, n):
+            if n.id in cand and n.location.valid(): loc[n.id] = (n.location.lat, n.location.lon)
         def way(self, w):
             if w.tags.get('highway') not in CAR: return
             refs = [r.ref for r in w.nodes]; last = len(refs) - 1
             for i, r in enumerate(refs):
                 if r in cand: deg[r] = deg.get(r, 0) + (i > 0) + (i < last)
-    class L(osmium.SimpleHandler):
-        def node(self, n):
-            if n.id in cand and n.location.valid(): loc[n.id] = (n.location.lat, n.location.lon)
     with open(out, 'w', encoding='utf-8') as f:
         for p in pbfs:
             sig.clear(); roads.clear(); jn.clear(); seqs.clear(); cand.clear(); deg.clear(); loc.clear(); walk.clear(); stop.clear()
             H().apply_file(p, locations=False)   # PBF は点 → 道の順に並んでいるので1回で読める
             D().apply_file(p, locations=False)
-            L().apply_file(p, locations=False)
             pos = snap(sig, seqs, deg, loc, walk, stop)
             for i, (la, ln, nm) in sig.items():
                 if i in pos: la, ln = pos[i]
