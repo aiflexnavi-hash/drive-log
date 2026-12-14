@@ -1,0 +1,76 @@
+# 市区町村の形（muni/<都道府県>.json）を OpenStreetMap から作る（scripts/build-muni-jp.py）。
+# みんなび（minnavi.net）でタクシー乗務中に自分の営業区域の色を変える・空車で区域の外に出たら「営業区域外」と出すのに使う。
+# ほかのブランチで動いたときはそのブランチに入れる。main で動いたとき（月1回）は muni-update ブランチに入れて PR にする。
+name: muni
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "17 20 6 * *" }]
+  push:
+    paths: [".github/workflows/muni.yml", "scripts/build-muni-jp.py"]
+concurrency: { group: muni, cancel-in-progress: true }
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  region:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [hokkaido, tohoku, kanto, chubu, kansai, chugoku, shikoku, kyushu]
+    defaults:
+      run: { shell: "bash -eo pipefail {0}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q osmium shapely && sudo apt-get install -y -qq osmium-tool >/dev/null
+      - name: 地図をダウンロード（${{ matrix.r }}）
+        run: |
+          curl -fL --retry 8 --retry-all-errors --retry-delay 30 --speed-limit 100000 --speed-time 60 -A "minnavi-muni-builder/0.1 (+https://minnavi.net)" \
+            -o r.pbf "https://download.geofabrik.de/asia/japan/${{ matrix.r }}-latest.osm.pbf"
+          ls -la r.pbf
+      - name: 都道府県・市区町村・空港の形を抜き出す
+        run: |
+          osmium tags-filter r.pbf r/boundary=administrative wr/aeroway=aerodrome -o f.pbf
+          rm r.pbf
+          python3 scripts/build-muni-jp.py f.pbf -o ${{ matrix.r }}.jsonl
+          wc -l ${{ matrix.r }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with: { name: "muni-${{ matrix.r }}", path: "${{ matrix.r }}.jsonl", retention-days: 3 }
+  build:
+    needs: region
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run: { shell: "bash -eo pipefail {0}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "muni-*", merge-multiple: true, path: sj }
+      - name: 都道府県ごとに分ける
+        run: |
+          pip install -q shapely
+          ls -la sj
+          test "$(ls sj | wc -l)" -ge 8 || { echo "::error::地方がそろっていません（$(ls sj | tr '\n' ' ')）。失敗した地方だけ流し直す"; exit 1; }
+          rm -rf muni
+          python3 scripts/build-muni-jp.py --merge sj/*.jsonl -d muni
+          ls muni | wc -l; du -sh muni
+          python3 scripts/build-muni-jp.py --show -d muni 大阪/大阪市 大阪/八尾市 大阪/堺市 大阪/豊中市 大阪/島本町 東京/千代田区 北海道/札幌市 沖縄/那覇市
+          python3 -c "import json;print(list(json.load(open('muni/apt.json')))[:40])"
+      - name: 入れる
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          B="${GITHUB_REF_NAME}"
+          if [ "$B" = main ]; then B=muni-update; git checkout -B "$B"; fi
+          git add -A muni
+          git commit -m "市区町村の形を作り直す（OpenStreetMap、$(date -u +%F)）" || exit 0
+          if [ "$B" = muni-update ]; then
+            git push -f origin "$B"
+            gh api repos/${{ github.repository }}/pulls -f title="市区町村の形を作り直す" -f head="$B" -f base=main -f body="月に1回の作り直し（OpenStreetMap の市区町村の境）。中身を見てから取り込む。" || true
+          else
+            git pull --no-rebase --no-edit -X ours origin "$B" || true
+            git push origin "HEAD:$B"
+          fi
