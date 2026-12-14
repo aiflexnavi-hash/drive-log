@@ -1440,7 +1440,7 @@ async function dayData(){
   const kmLater=[];
   const days={}, add=(k,o)=>{ (days[k]=days[k]||[]).push(o); }, have=new Set(reps.map(r=>r.id));
   reps.forEach(r=>{ if(!r.date) return; const t=r.total!=null?Number(r.total)||0:(r.rides||[]).reduce((a,x)=>a+(Number(x.fare)||0),0);
-    add(r.date,{id:r.id,km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||null,start:r.start||null,end:r.end||null,rep:true,at:Number(r.at)||0,hasSh:shifts.some(sh=>sh.id===r.id||sh.id===r.shift)}); });
+    add(r.date,{id:r.id,km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||(()=>{ /* 時間の欄がない日報は出庫〜入庫の時刻から（夜をまたぐ時は翌日） */ const f=t=>{ const q=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return q?Number(q[1])*60+Number(q[2]):null; }, a=f(r.start), b=f(r.end); if(a==null||b==null) return null; const d=(b-a+1440)%1440; return d>=30?d/60:null; })(),start:r.start||null,end:r.end||null,rep:true,at:Number(r.at)||0,hasSh:shifts.some(sh=>sh.id===r.id||sh.id===r.shift)}); });
   shifts.forEach(sh=>{ if(!sh.start||have.has(sh.id)) return; const my=evs.filter(e=>e.shift===sh.id), rd=my.filter(e=>e.type==="dropoff");
     const t=rd.reduce((a,e)=>a+(Number(e.amount)||0),0), fee=my.filter(e=>e.type==="dispatch_cancel").reduce((a,e)=>a+(Number(e.fee)||0),0)+rd.reduce((a,e)=>a+(Number(e.tip)||0),0);
     const odo=(sh.odoStart!=null&&sh.odoEnd!=null&&sh.odoEnd>sh.odoStart)?sh.odoEnd-sh.odoStart:null;
@@ -1715,6 +1715,11 @@ function monthCard(box,p,days){ const today=ymd(new Date()), set=G.set||{};
     if(!mtHas(p,set)||V.mtEdit) mtAsk(c,p,days);
     kv(c,"営収（税込）・"+m.n+"乗務",fmtYen(m.inc)+"円",true);
     if(m.hrs>0.5) kv(c,"営収/h",fmtYen(Math.round(m.inc/m.hrs))+"円",true);
+    // 総勤務時間（出庫〜入庫の合計。12/14 パールさん「総勤務時間が欲しいね」）。時間のわからない乗務があれば、その数も出す
+    if(m.hrs>0.5){ const hm2=h=>{ const t=Math.round(h*60); return Math.floor(t/60)+"時間"+String(t%60).padStart(2,"0")+"分"; };
+      const xs=Object.keys(days).filter(k=>k>=p.from&&k<=p.to).flatMap(k=>days[k].filter(x=>!x.live)), nh=xs.filter(x=>x.hours>0).length;
+      kv(c,"総勤務時間",hm2(m.hrs)); if(nh) kv(c,"1乗務の平均",hm2(m.hrs/nh));
+      if(nh<xs.length) c.append(mk("div","font-size:14px;margin:-2px 0 4px",(xs.length-nh)+"乗務は出庫・入庫の時刻がないので入っていません（日報を直すと入ります）。","note")); }
     if(!set.indiv&&set.duty&&DUTY[set.duty]&&m.hrs>0.5){ const lim=DUTY[set.duty].month; kv(c,"拘束時間（国の基準は月"+lim+"時間まで）","約"+Math.round(m.hrs)+"時間",false,m.hrs>lim?"var(--wait)":null); }
     if(m.hb>=1) kv(c,"実車率（走った距離のうち、お客様を乗せていた割合）",Math.round(m.hk/m.hb*100)+"%（空車 約"+fmtYen(Math.round(m.hb-m.hk))+" km）");
     if(set.indiv){ kv(c,"経費",fmtYen(m.exp)+"円",true); kv(c,"手元に残る額（営収＋キャンセル代等−経費）",fmtYen(m.inc+m.fee-m.exp)+"円",true,"var(--vacant)");
@@ -1806,7 +1811,13 @@ async function calRender(){
     pv.dataset.free="1"; nx.dataset.free="1"; pv.style.minHeight=nx.style.minHeight="52px";
     r.append(pv,mk("div","text-align:center;font-size:17px;font-weight:800;line-height:1.3",p.label.replace("（","\n（")),nx); r.lastChild.previousSibling.style.whiteSpace="pre-line"; box.append(r); }
   const m=monthSum(p,days), w=workLeft(p);
-  { const c=mk("div","font-size:18px;text-align:center"); const a=mk("span",null,"営収 "+fmtYen(m.inc)+"円","yv"); c.append(a,document.createTextNode("・"+m.n+"乗務"+(w.has?"・出番 残り"+w.left+"回":""))); box.append(c); }
+  /* 営収と手取りの切り替え（12/14 パールさん「営収と手取り切り替えられると分かりやすい」）。手取り＝会社員は税抜営収×歩合率（月度の足切り前は足切りの率）、個人タクシーは営収＋キャンセル代等−経費 */
+  const tk=localStorage.getItem("calMode")==="take", indiv=!!set.indiv, rate=(N.ashi&&m.ex<N.ashi&&N.ashiRate)?N.ashiRate:(N.rate||set.rate||0.6);
+  const xsOf=k=>(V.extras&&V.extras[k])||[], takeOf=(k,ds)=>indiv?ds.reduce((a,x)=>a+x.inc,0)+xsOf(k).reduce((a,x)=>a+(x.kind==="expense"?-1:1)*(Number(x.amount)||0),0):Math.round(ds.reduce((a,x)=>a+(x.ex||Math.round(x.inc/1.1)),0)*rate);
+  { const r=mk("div","display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0");
+    [["営収",false],["手取り",true]].forEach(([lb,v])=>{ const b=btn(lb,v===tk?"vacant":"ghost",()=>{ try{ localStorage.setItem("calMode",v?"take":"inc"); }catch(e){} calRender(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(v===tk)); b.style.cssText="min-height:44px;font-size:17px"; r.append(b); }); box.append(r); }
+  { const c=mk("div","font-size:18px;text-align:center"); const a=mk("span",null,tk?"手取り "+fmtYen(indiv?m.inc+m.fee-m.exp:Math.round(m.ex*rate))+"円":"営収 "+fmtYen(m.inc)+"円","yv"); c.append(a,document.createTextNode("・"+m.n+"乗務"+(w.has?"・出番 残り"+w.left+"回":""))); box.append(c);
+    if(tk) box.append(mk("div","font-size:14px;text-align:center",indiv?"手取り＝営収＋キャンセル代等−経費":"手取り＝税抜営収×歩合 "+Math.round(rate*100)+"%（見込み。税金・社会保険は引く前）","note")); }
   const g=mk("div",null,null,"calg");
   "日月火水木金土".split("").forEach((x,i)=>{ const e=mk("div",i===0?"color:#ff8a80":i===6?"color:#82b1ff":null,x,"w"); g.append(e); });
   const d0=new Date(p.from+"T12:00:00"), d1=new Date(p.to+"T12:00:00");
@@ -1814,7 +1825,7 @@ async function calRender(){
   for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){ const k=ymd(d), ds=days[k]||[], inc=ds.reduce((a,x)=>a+x.inc,0);
     const b=document.createElement("button"); b.type="button"; b.dataset.free="1"; b.dataset.k=k;
     b.append(mk("span",dayColor(k)?"color:"+dayColor(k):null,(d.getDate()===1||k===p.from?(d.getMonth()+1)+"/":"")+d.getDate()));
-    const sm=document.createElement("small"); sm.textContent=ds.length?(inc>0?man(inc):"●"):""; sm.className="yv"; b.append(sm);
+    const sm=document.createElement("small"); const tv=tk?takeOf(k,ds):inc; sm.textContent=ds.length?(tv>0?man(tv):"●"):""; sm.className="yv"; b.append(sm);
     /* 乗務した日は、出番に入れていなくても青い枠（12/14 パールさん「12-9がカレンダーだと青枠がない」） */ if(wd.has(k)||ds.length) b.classList.add("plan"); if(ds.length) b.classList.add("done"); if(k===today) b.classList.add("today"); if(k===V.calDay) b.classList.add("sel");
     b.addEventListener("click",async()=>{
       if(V.calMark){ const s2=new Set((G.set&&G.set.workDays)||[]); if(s2.has(k)) s2.delete(k); else s2.add(k); const arr=[...s2].sort();
@@ -1825,7 +1836,7 @@ async function calRender(){
   box.append(g);
   { const mb=btn(V.calMark?"選び終わった":"出番の日をまとめて選ぶ（過去も）",V.calMark?"vacant":"ghost",()=>{ V.calMark=!V.calMark; calRender(); if(!V.calMark) toast("✓ 出番を保存しました。日報がまだの日はホームに出ます"); });
     mb.dataset.free="1"; mb.style.cssText="width:100%;min-height:60px;font-size:19px;margin-top:8px"; box.append(mb); }
-  box.append(mk("div","font-size:15px","赤い字＝日曜・祝日　青い枠＝出番（予定と、乗務した日）　塗り＝乗務した日　数字＝その日の営収","note"));
+  box.append(mk("div","font-size:15px","赤い字＝日曜・祝日　青い枠＝出番（予定と、乗務した日）　塗り＝乗務した日　数字＝その日の"+(tk?"手取り":"営収"),"note"));
   // 選んだ日の中身
   { const k=V.calDay, ds=days[k]||[], c=mk("div",null,null,"card");
     c.append(mk("h3",null,mdk(k)+(jpHol(k)?"　"+jpHol(k):"")+(wd.has(k)||ds.length?"　出番":"")));

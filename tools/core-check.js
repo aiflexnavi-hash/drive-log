@@ -547,6 +547,15 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(bulk === '2026-11-01x2,2026-11-02x1,2026-11-03x2', '前の日報を5枚まとめて選ぶと、3日分の日報に分かれる（日付のない2ページ目は前の日の続き：' + bulk + '）');
     // 乗務した日は、出番に入れていなくてもカレンダーで青い枠（12/14 パールさん「12-9がカレンダーだと青枠がない」）
     ok(await p.evaluate(async k => { G.set = Object.assign({}, G.set || {}, { workDays: [] }); V.calDay = k; V.calP = k; document.querySelector('#tabs [data-v="cal"]').click(); await new Promise(r => setTimeout(r, 1500)); const b = document.querySelector('#vCal .calg button[data-k="' + k + '"]'); return !!b && b.classList.contains('plan') && b.classList.contains('done'); }, k), '乗務した日は、出番に入れていなくても青い枠');
+    // 月度の成績に総勤務時間（12/14 パールさん「総勤務時間が欲しいね」）
+    const tw = await p.evaluate(() => { const t = document.getElementById('vCal').innerText; const m = /総勤務時間\s*(\d+)時間(\d\d)分\s*1乗務の平均\s*(\d+)時間(\d\d)分/.exec(t); return m ? m.slice(1).join(',') : t.slice(t.indexOf('営収/h'), t.indexOf('営収/h') + 80); });
+    ok(/^\d+,\d\d,\d+,\d\d$/.test(tw), '月度の成績に「総勤務時間」と1乗務の平均が出る（' + tw + '）');
+    // 営収と手取りの切り替え（12/14 パールさん）
+    if (process.env.SHOTS) await p.exposeFunction('__shot', async () => { await p.evaluate(() => document.getElementById('vCal').scrollIntoView({ block: 'start' })); await p.screenshot({ path: process.env.SHOTS + '/take-1.png' }); await p.evaluate(() => [...document.querySelectorAll('#vCal .card h3')].find(h => /月度/.test(h.textContent)).scrollIntoView({ block: 'start' })); await p.screenshot({ path: process.env.SHOTS + '/take-2.png' }); });
+    const sw = await p.evaluate(async () => { const t0 = document.getElementById('vCal').innerText; [...document.querySelectorAll('#vCal button')].find(x => x.textContent === '手取り').click(); await new Promise(r => setTimeout(r, 1200));
+      if (window.__shot) await window.__shot(); const t1 = document.getElementById('vCal').innerText; const r = { a: /営収 [\d,]+円・/.test(t0), b: /手取り [\d,]+円・/.test(t1) && /歩合 60%/.test(t1) && /数字＝その日の手取り/.test(t1), cell: (document.querySelector('#vCal .calg button.done small') || {}).textContent };
+      [...document.querySelectorAll('#vCal button')].find(x => x.textContent === '営収').click(); await new Promise(r2 => setTimeout(r2, 800)); r.back = /営収 [\d,]+円・/.test(document.getElementById('vCal').innerText); return r; });
+    ok(sw.a && sw.b && sw.back, 'カレンダーの上で「営収／手取り」を切り替えられる（手取り＝税抜×歩合、日の数字も手取り：' + sw.cell + '）');
     // 乗務中の記録は消す一覧に出ない
     await p.evaluate(() => record('shift_start')); await p.waitForTimeout(1500);
     const live = await p.evaluate(async () => { V.dataAt = 0; const d = await dayData(), t = ymd(new Date()); return dayDelItems(t, d).length + '/' + (d[t] || []).filter(x => x.live).length; });
