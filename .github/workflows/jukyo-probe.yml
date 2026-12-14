@@ -1,0 +1,24 @@
+# 住居表示の号（住居番号）の位置の表を探す下調べ（アドレス・ベース・レジストリ、デジタル庁）。一度動かして消す
+name: jukyo-probe
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/jukyo-probe.yml"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          A=https://catalog.registries.digital.go.jp/api/3/action
+          for q in "住居マスター位置参照拡張" "rsdt_pos" "住居表示"; do
+            echo "== $q"
+            curl -fsS -G "$A/package_search" --data-urlencode "q=$q" --data-urlencode rows=20 | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['result']; print('count',d['count'])
+          for p in d['results']:
+            print(p['name'],'|',p['title'],'|',p.get('license_id'))
+            for r in p.get('resources',[])[:4]: print('   ',r.get('url'), r.get('size'))
+          " || true
+          done
+          curl -fsS "$A/package_list" | python3 -c "import json,sys; l=json.load(sys.stdin)['result']; print(len(l)); print([x for x in l if 'rsdt' in x or 'pos' in x][:40])" || true
