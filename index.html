@@ -1440,7 +1440,7 @@ async function dayData(){
   const kmLater=[];
   const days={}, add=(k,o)=>{ (days[k]=days[k]||[]).push(o); }, have=new Set(reps.map(r=>r.id));
   reps.forEach(r=>{ if(!r.date) return; const t=r.total!=null?Number(r.total)||0:(r.rides||[]).reduce((a,x)=>a+(Number(x.fare)||0),0);
-    add(r.date,{id:r.id,km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||null,start:r.start||null,end:r.end||null,rep:true,at:Number(r.at)||0}); });
+    add(r.date,{id:r.id,km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||null,start:r.start||null,end:r.end||null,rep:true,at:Number(r.at)||0,hasSh:shifts.some(sh=>sh.id===r.id||sh.id===r.shift)}); });
   shifts.forEach(sh=>{ if(!sh.start||have.has(sh.id)) return; const my=evs.filter(e=>e.shift===sh.id), rd=my.filter(e=>e.type==="dropoff");
     const t=rd.reduce((a,e)=>a+(Number(e.amount)||0),0), fee=my.filter(e=>e.type==="dispatch_cancel").reduce((a,e)=>a+(Number(e.fee)||0),0)+rd.reduce((a,e)=>a+(Number(e.tip)||0),0);
     const odo=(sh.odoStart!=null&&sh.odoEnd!=null&&sh.odoEnd>sh.odoStart)?sh.odoEnd-sh.odoStart:null;
@@ -1790,6 +1790,7 @@ async function calRender(){
   if(!V.calDay||V.calDay<p.from||V.calDay>p.to) V.calDay=(today>=p.from&&today<=p.to)?today:p.to;
   // 日報を撮る・読み込む（入庫タブはなくした。12/14）
   { const nb=btn("📷 日報を撮る・読み込む","vacant",()=>setView("after")); nb.dataset.free="1"; nb.style.cssText="width:100%;min-height:60px;font-size:20px"; box.append(nb); }
+  dayUndoBar(box);
   // 月度の切り替え
   { const r=mk("div","display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center");
     const pv=btn("◀ 前","ghost",()=>{ const d=new Date(p.from+"T12:00:00"); d.setDate(d.getDate()-1); V.calP=ymd(d); calRender(); });
@@ -1829,16 +1830,6 @@ async function calRender(){
       if(x.hours>0.2) kv(t,"営収/h",fmtYen(Math.round(x.inc/x.hours))+"円",true);
       const b=btn("この日の日報を見る","ghost",()=>goShift(x.id)); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:8px"; t.append(b);
       if(!x.rep&&!x.live){ const o=btn("日報を出力（画像・PDF）","ghost",()=>nippoOut(x.id)); o.dataset.free="1"; o.style.cssText="width:100%;margin-top:8px"; t.append(o); }
-      if(!x.rep&&!x.live){ const armed=V.delArm&&V.delArm.id===x.id&&Date.now()-V.delArm.at<5000;
-        const dz=btn(armed?"もう一度押すと、この乗務を丸ごと消します":"この乗務を丸ごと消す（試し・業務外）",armed?"cruise":"ghost",async()=>{
-          if(!(V.delArm&&V.delArm.id===x.id&&Date.now()-V.delArm.at<5000)){ V.delArm={id:x.id,at:Date.now()}; calRender(); setTimeout(()=>{ if(V.delArm&&V.delArm.id===x.id){ V.delArm=null; if(V.cur==="cal") calRender(); } },5100); return; }
-          V.delArm=null;
-          try{ const col=async(c,q)=>{ for(const d of (await q).docs) await S.db.collection(c).doc(d.id).delete(); };
-            await col("events",S.db.collection("events").where("shift","==",x.id).get());
-            await col("tracks",S.db.collection("tracks").where("shift","==",x.id).get());
-            await S.db.collection("shifts").doc(x.id).delete();
-            toast("✓ この乗務を消しました"); V.dataAt=0; G.monthFor=null; calRender(); }catch(e){ toast("消せませんでした",false); } });
-        dz.dataset.free="1"; dz.style.cssText="width:100%;margin-top:8px;font-size:16px"; t.append(dz); }
       c.append(t); });
     if(k<=today&&!ds.some(x=>x.live)){ const rp=ds.find(x=>x.rep), ap=ds.find(x=>!x.rep);
       if(V.formDay===k) c.append(dayForm(k,rp,ap));
@@ -1876,12 +1867,69 @@ async function calRender(){
           w.append(mk("div","font-weight:700","経費（個人タクシー）")); if(rcB) w.append(rcB); if(rcN) w.append(rcN); w.append(ch,i,li,ok,cc); xb.append(w); }
         else { const b=btn("経費を入れる（燃料など）","ghost",()=>{ V.expDay=k; V.expCat=null; calRender(); }); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:8px;min-height:52px;font-size:17px"; xb.append(b); } }
       c.append(xb); }
+    // この日の記録を消す（12/14 パールさん「カレンダーの日付からその日を削除できる機能も欲しい」）。中身を見て選んでから消す。10分は元に戻せる
+    { const n=dayDelItems(k,days).length; if(n){ const db0=btn("🗑 この日の記録を消す","ghost",()=>dayDelOpen(k)); db0.dataset.free="1"; db0.style.cssText="width:100%;margin-top:12px;min-height:52px;font-size:17px;color:var(--bad,#ff6b6b);border-color:var(--bad,#ff6b6b)"; c.append(db0); } }
     if(k>=today||!ds.length){ const on=wd.has(k); const u=btn(on?"出番から外す":"この日を出番にする","ghost",async()=>{ const s2=new Set((G.set&&G.set.workDays)||[]); if(on) s2.delete(k); else s2.add(k);
         try{ await settingsPatch({workDays:[...s2].sort()}); toast(on?"✓ 出番から外しました":"✓ 出番にしました"); G.monthFor=null; calRender(); }catch(e){ toast("保存できませんでした",false); } });
       u.dataset.free="1"; u.style.cssText="width:100%;margin-top:8px"; c.append(u); }
     box.append(c); }
   monthCard(box,p,days);
 }
+/* ===== その日の記録を消す（12/14）=====
+   カレンダーで選んだ日の、日報・アプリの記録（押した記録と走った跡ごと）・キャンセル代/経費を、中身を見て選んで消す。
+   乗務中の記録は消さない。消す前に中身をとっておき、10分のあいだは「元に戻す」で同じ番号のまま戻す。
+   消した記録は保存先からも消えるので、ほかのスマホ・みんなの記録（乗り場の回転など）からも外れる */
+function dayDelItems(k,days){ const ds=((days||V.data||{})[k]||[]).concat((V.dups&&V.dups[k])||[]), out=[], seen=new Set();
+  ds.forEach(x=>{ if(x.live||seen.has(x.id)) return; seen.add(x.id);
+    out.push({key:(x.rep?"r:":"s:")+x.id, rep:!!x.rep, id:x.id, t:(x.rep?"日報":"アプリの記録")+"　"+(x.start||"")+(x.end?"〜"+x.end:""),
+      d:"営収 "+fmtYen(x.inc)+"円・乗車 "+x.rides+"回"+(x.rep?(x.hasSh?"（同じ乗務の押した記録・走った跡も）":""):"（押した記録・走った跡も）")}); });
+  ((V.extras&&V.extras[k])||[]).forEach(x=>out.push({key:"x:"+x.id, ex:true, id:x.id, t:x.kind==="expense"?"経費"+(x.cat?"［"+x.cat+"］":""):"キャンセル代等"+(x.app?"［"+x.app+"］":""), d:fmtYen(Number(x.amount)||0)+"円"}));
+  return out; }
+// 消す前に、元に戻せるように中身をとっておく（同じ番号で戻す）
+async function dayDelGrab(it){ const db=S.db, got=[], one=async(c,id)=>{ try{ const d=await db.collection(c).doc(id).get(); if(d.exists) got.push({c,id,d:d.data()}); }catch(e){} };
+  if(it.ex){ await one("extras",it.id); return got; }
+  if(it.rep){ await one("reports",it.id); }
+  // 日報と同じ番号の乗務（押した記録・走った跡）も一緒に（日報だけ消すと、アプリの記録としてまた出てくる）
+  const sh=it.rep?(()=>{ const r=got.find(g=>g.c==="reports"); return (r&&r.d&&r.d.shift)||it.id; })():it.id;
+  await one("shifts",sh);
+  if(got.some(g=>g.c==="shifts")) for(const c of ["events","tracks"]){ try{ (await db.collection(c).where("shift","==",sh).get()).docs.forEach(d=>got.push({c,id:d.id,d:d.data()})); }catch(e){} }
+  return got; }
+function dayDelOpen(k){ const days=V.data||{}, items=dayDelItems(k,days); if(!items.length) return;
+  const ov=mk("div","position:fixed;inset:0;z-index:4300;background:var(--bg);overflow:auto;padding:12px 12px 24px;padding-top:calc(12px + var(--sat,0px))"); ov.id="dayDelOv";
+  const bx=mk("div","max-width:560px;margin:0 auto"); ov.append(bx); document.body.append(ov);
+  const fb=document.getElementById("fbFloat"); if(fb) fb.style.visibility="hidden";
+  const close=()=>{ if(fb) fb.style.visibility=""; ov.remove(); };
+  const top=mk("div","display:flex;align-items:center;gap:8px;margin-bottom:8px"); top.append(mk("h2","font-size:22px;margin:0;flex:1",mdk(k)+" の記録を消す"));
+  const x=btn("✕","ghost",close); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px"; top.append(x); bx.append(top);
+  bx.append(mk("div","font-size:17px;line-height:1.5;margin-bottom:8px","消すものを選んでください（押すと外れます）。"));
+  const on=new Set(items.map(i=>i.key)); const list=mk("div","display:flex;flex-direction:column;gap:8px"); bx.append(list);
+  const go=btn("","vacant",async()=>{ const pick=items.filter(i=>on.has(i.key)); if(!pick.length) return; go.disabled=true; go.textContent="消しています…";
+    try{ const keep=[]; for(const it of pick) (await dayDelGrab(it)).forEach(g=>{ if(!keep.some(o=>o.c===g.c&&o.id===g.id)) keep.push(g); });
+      for(const g of keep) await S.db.collection(g.c).doc(g.id).delete();
+      V.dayUndo={k,docs:keep,at:Date.now(),n:pick.length}; try{ localStorage.setItem("dayUndo",JSON.stringify(V.dayUndo)); }catch(e){ try{ localStorage.removeItem("dayUndo"); }catch(e2){} }
+      if(pick.some(i=>!i.ex)&&N.pick&&keep.some(g=>g.c==="shifts"&&g.id===N.pick)) N.pick=null;
+      V.data=null; V.dataAt=0; G.monthFor=null; close(); toast("✓ "+mdk(k)+" の記録を "+pick.length+"件 消しました。10分は元に戻せます");
+      try{ if(typeof myData==="function") myData(true).catch(()=>{}); }catch(e){} viewRefresh(); }
+    catch(e){ go.disabled=false; draw(); toast("消せませんでした。電波のよい所でもう一度押してください",false); } });
+  go.dataset.free="1"; go.style.cssText="width:100%;min-height:64px;font-size:21px;margin-top:14px;background:var(--bad,#ff6b6b);color:#fff";
+  const draw=()=>{ list.replaceChildren(); items.forEach(it=>{ const sel=on.has(it.key);
+      const r=btn("","ghost",()=>{ if(sel) on.delete(it.key); else on.add(it.key); draw(); }); r.dataset.free="1"; r.setAttribute("aria-pressed",String(sel));
+      r.style.cssText="width:100%;min-height:64px;display:grid;grid-template-columns:36px 1fr;gap:10px;align-items:center;text-align:left;padding:8px 12px;"+(sel?"border-color:var(--bad,#ff6b6b)":"opacity:.6");
+      const bxx=mk("span","font-size:26px;line-height:1",sel?"☑":"☐"); const tx=mk("span","display:flex;flex-direction:column;gap:2px"); tx.append(mk("b","font-size:18px",it.t),mk("span","font-size:15px;color:var(--muted)",it.d));
+      r.append(bxx,tx); list.append(r); });
+    const n=items.filter(i=>on.has(i.key)).length; go.textContent=n?"選んだ "+n+"件を消す":"消すものを選んでください"; go.disabled=!n; go.style.opacity=n?"1":".5"; };
+  draw(); bx.append(go);
+  bx.append(mk("div","font-size:15px;line-height:1.5;margin-top:8px","消したあと10分のあいだは、カレンダーの上の「元に戻す」で戻せます。ほかのスマホ・みんなの記録からも外れます。出番の予定はそのままです。","note"));
+  const cc=btn("やめる","ghost",close); cc.dataset.free="1"; cc.style.cssText="width:100%;min-height:52px;margin-top:10px;font-size:18px"; bx.append(cc); }
+// 消したあとの「元に戻す」（10分）
+function dayUndoBar(box){ let u=V.dayUndo; if(!u){ try{ u=JSON.parse(localStorage.getItem("dayUndo")||"null"); }catch(e){ u=null; } V.dayUndo=u||null; }
+  if(!u||Date.now()-u.at>10*60000){ if(u){ V.dayUndo=null; try{ localStorage.removeItem("dayUndo"); }catch(e){} } return; }
+  const b=btn("↪ 消した "+mdk(u.k)+" の記録を元に戻す（"+u.n+"件）","cruise",async()=>{ b.disabled=true;
+    try{ for(const g of u.docs) await S.db.collection(g.c).doc(g.id).set(g.d); V.dayUndo=null; try{ localStorage.removeItem("dayUndo"); }catch(e){}
+      V.data=null; V.dataAt=0; G.monthFor=null; V.calDay=u.k; V.calP=u.k; toast("✓ "+mdk(u.k)+" の記録を元に戻しました"); try{ if(typeof myData==="function") myData(true).catch(()=>{}); }catch(e){} viewRefresh(); }
+    catch(e){ b.disabled=false; toast("戻せませんでした。もう一度押してください",false); } });
+  b.dataset.free="1"; b.style.cssText="width:100%;min-height:56px;font-size:18px;margin-bottom:8px"; box.append(b);
+  setTimeout(()=>{ if(V.cur==="cal"&&V.dayUndo===u) calRender(); },Math.max(1000,10*60000-(Date.now()-u.at))); }
 const N={ shifts:[], pick:null, busy:false, rest:null, limits:null, cam:[] };
 function camRender(){ const box=$("camState"); box.replaceChildren(); if(!N.cam.length){ $("camBtn").textContent="カメラで日報を撮る"; return; }
   $("camBtn").textContent=(N.cam.length+1)+"枚目を撮る";

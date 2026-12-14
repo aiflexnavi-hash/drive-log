@@ -495,5 +495,47 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(/おつかれさまでした/.test(end) && /この乗務の日報を撮る/.test(end), '入庫したら、その日の成績と「この乗務の日報を撮る」が開く');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
+  // 13) カレンダーの日から、その日の記録を消す（12/14 パールさん「カレンダーの日付からその日を削除できる機能も欲しい」）
+  console.log('13) カレンダーで選んだ日の記録を、中身を見て選んで消せる。10分は元に戻せる。乗務中の記録は出ない');
+  { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('lastCar', 'JPN TAXI'); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(4000);
+    const k = await p.evaluate(async () => { const d = await dayData(); return Object.keys(d).find(k => d[k].some(x => x.rep && x.id === 'sh1')); });
+    const cnt = () => p.evaluate(async () => { const n = async (c, q) => (await (q || S.db.collection(c)).get()).docs.length; return { rep: (await S.db.collection('reports').doc('sh1').get()).exists, sh: (await S.db.collection('shifts').doc('sh1').get()).exists, ev: await n('events', S.db.collection('events').where('shift', '==', 'sh1')), tr: await n('tracks', S.db.collection('tracks').where('shift', '==', 'sh1')), sh2: (await S.db.collection('shifts').doc('sh2').get()).exists }; });
+    await p.evaluate(async k => { await S.db.collection('extras').add({ date: k, kind: 'campaign', app: 'GO', amount: 500, at: Date.now() }); V.dataAt = 0; ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); V.calDay = k; V.calP = k; document.querySelector('#tabs [data-v="cal"]').click(); }, k); await p.waitForTimeout(2500);
+    const before = await cnt();
+    const has = await p.evaluate(() => { const b = [...document.querySelectorAll('#vCal button')].find(x => /この日の記録を消す/.test(x.textContent)); if (b) b.scrollIntoView({ block: 'center' }); return !!b; });
+    ok(has, '選んだ日のカードに「この日の記録を消す」がある');
+    ok(!(await p.evaluate(() => [...document.querySelectorAll('#vCal button')].some(x => /丸ごと消す/.test(x.textContent)))), '乗務ごとの「丸ごと消す」は、この1つにまとめた（ボタンが散らからない）');
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/daydel-1.png' });
+    await p.evaluate(() => [...document.querySelectorAll('#vCal button')].find(x => /この日の記録を消す/.test(x.textContent)).click()); await p.waitForTimeout(500);
+    const sheet = await p.evaluate(() => { const o = document.getElementById('dayDelOv'); return o ? o.innerText : ''; });
+    ok(/の記録を消す/.test(sheet) && /日報/.test(sheet) && /営収 5,000円・乗車 2回/.test(sheet) && /キャンセル代等［GO］/.test(sheet) && /選んだ 2件を消す/.test(sheet), '押すと、消すものの中身（日報の営収・回数、キャンセル代）が全部選ばれた状態で出る（押しただけでは消えない）');
+    ok((await cnt()).rep, '画面を開いただけでは消えない');
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/daydel-2.png' });
+    // キャンセル代は外して、日報だけ消す
+    await p.evaluate(() => [...document.querySelectorAll('#dayDelOv button')].find(x => /キャンセル代等/.test(x.textContent)).click()); await p.waitForTimeout(200);
+    ok(/選んだ 1件を消す/.test(await p.evaluate(() => document.getElementById('dayDelOv').innerText)), '押すと外れて、消す数が変わる');
+    await p.evaluate(() => [...document.querySelectorAll('#dayDelOv button')].find(x => /件を消す/.test(x.textContent)).click()); await p.waitForTimeout(1500);
+    const after = await cnt();
+    ok(before.rep && before.sh && before.ev > 0 && before.tr > 0 && !after.rep && !after.sh && after.ev === 0 && after.tr === 0 && after.sh2, '日報と、同じ乗務の押した記録・走った跡が消え、ほかの日は残る（前 ' + JSON.stringify(before) + '）');
+    const cal = await p.evaluate(() => document.getElementById('vCal').innerText);
+    ok(/元に戻す（1件）/.test(cal) && /キャンセル代等/.test(cal) && !/営収\s*5,000円/.test(cal.split('この日の記録')[0].slice(-400)), '消したあと、カレンダーの上に「元に戻す」。外したキャンセル代は残る');
+    ok(await p.evaluate(() => !document.getElementById('dayDelOv')), '消したら画面が閉じる');
+    if (process.env.SHOTS) { await p.evaluate(() => document.getElementById('vCal').scrollIntoView({ block: 'start' })); await p.screenshot({ path: process.env.SHOTS + '/daydel-3.png' }); }
+    // 開き直しても（アプリを閉じても）10分は戻せる
+    await p.reload(); await p.waitForTimeout(4000);
+    await p.evaluate(k => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); V.calDay = k; V.calP = k; document.querySelector('#tabs [data-v="cal"]').click(); }, k); await p.waitForTimeout(2500);
+    const ub = await p.evaluate(() => { const b = [...document.querySelectorAll('#vCal button')].find(x => /元に戻す/.test(x.textContent)); if (b) b.click(); return !!b; }); await p.waitForTimeout(2000);
+    const back = await cnt();
+    ok(ub && back.rep && back.sh && back.ev === before.ev && back.tr === before.tr, '開き直しても「元に戻す」が出て、押すと同じ中身で戻る（' + JSON.stringify(back) + '）');
+    ok(await p.evaluate(async k => { V.dataAt = 0; const d = await dayData(); return (d[k] || []).some(x => x.rep && x.id === 'sh1'); }, k), '戻した日報がカレンダーにまた出る');
+    ok(!(await p.evaluate(() => [...document.querySelectorAll('#vCal button')].some(x => /元に戻す/.test(x.textContent)))), '戻したら「元に戻す」は消える');
+    // 乗務中の記録は消す一覧に出ない
+    await p.evaluate(() => record('shift_start')); await p.waitForTimeout(1500);
+    const live = await p.evaluate(async () => { V.dataAt = 0; const d = await dayData(), t = ymd(new Date()); return dayDelItems(t, d).length + '/' + (d[t] || []).filter(x => x.live).length; });
+    ok(/^0\/1$/.test(live), '乗務中の記録は消す一覧に出ない（' + live + '）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await c.close(); }
   await b.close();
   console.log(fails.length ? '\n✗ ' + fails.length + '件 だめ' : '\n✓ 全部よし'); process.exit(fails.length ? 1 : 0); })();
