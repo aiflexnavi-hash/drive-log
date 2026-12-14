@@ -25,7 +25,7 @@ def ent_label(nm, stname, c, p):
     for pre in (stname + '駅', stname):
         if pre and nm.startswith(pre): nm = nm[len(pre):].strip()
     if REF.match(nm): return nm + ' 出口'
-    if ENT_NAME.search(nm) and len(nm) <= 10 and '入口' not in nm: return nm
+    if ENT_NAME.search(nm) and 2 <= len(nm) <= 10 and '入口' not in nm: return nm
     return side(c, p) + '側の入口'
 
 
