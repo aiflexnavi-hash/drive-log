@@ -2235,12 +2235,10 @@ function nippoParse(rs){ const L=nipLines(rs), all=L.map(l=>l.t).join("\n"), o={
   let dm=o.date?null:all.match(/(20\d\d)\s*[年\/.-]\s*(\d{1,2})\s*[月\/.-]\s*(\d{1,2})/); if(dm) o.date=dm[1]+"-"+p2(dm[2])+"-"+p2(dm[3]);
   else if(!o.date&&(dm=all.match(/(?:令和|R)\s*(\d{1,2})\s*[年\/.-]\s*(\d{1,2})\s*[月\/.-]\s*(\d{1,2})/))) o.date=(2018+Number(dm[1]))+"-"+p2(dm[2])+"-"+p2(dm[3]);
   nipTplApply(L,o); o.rides=nipRides(L,o.fareX); nipDropRest(o);
-  // 障害者割引（日報に欄があれば、その金額と回数）
-  o.disc=nipFind(L,/(障\s*害\s*者?|身\s*障|障)\s*割\s*引?(\s*(額|金額|計))?/,t=>{ const v=nipNum(nipYenFix(t)); return v!=null&&v>=10&&v<200000?Math.round(v):null; },/回\s*数|件\s*数|[市区町村]|\d{1,2}\s*[:：]\s*\d{2}/);
-  o.discN=nipFind(L,/(障\s*害\s*者?|身\s*障|障)\s*割\s*引?\s*(回\s*数|件\s*数|回)/,t=>{ const v=nipNum(t); return v!=null&&v>=1&&v<=99&&Number.isInteger(v)?v:null; },/[市区町村]|\d{1,2}\s*[:：]\s*\d{2}/);
-  if(o.discN==null){ const n=(o.rides||[]).filter(x=>x.disc).length; if(n) o.discN=n; }
-  // 障害者割引は運賃の1割なので、割引の合計は営収の約1/9まで。それより大きいのは別の数字を読んだもの（12/11 パールさん「障害者割おかしい」営収33,810円に7,242円）→ 入れずに知らせる
-  if(o.disc!=null&&o.total>0&&o.disc>o.total*0.12){ o.discOdd=o.disc; o.disc=null; }
+  // 割引等：日報の「各種料金」のマイナス（障害者割引・遠距離割などをまとめた額）。見せるだけで、営収の計算には使わない
+  // （会社によって引く・引かないが違い、カード・アプリ手数料の負担も会社ごとに違うため。12/15 パールさん「難しくて計算できないからいい」）
+  // 「障害者割引」の欄から数字を拾うのはやめた：ETC料金（実車 710）を障害者割引と読み違えた（12/15）
+  o.disc=nipFind(L,/各\s*種\s*料\s*金/,t=>{ const m=String(t).match(/[-−ー‐－▲△]\s*(\d[\d,，.]*)/); if(!m) return null; const v=nipNum(nipYenFix(m[1])); return v!=null&&v>=1&&v<200000?Math.round(v):null; });
   // 総営収が読めず、明細が乗車回数どおり全部読めたときは、明細の合計を営収にする（確認画面で知らせる）
   if(o.total==null&&o.rides.length>=2&&o.count===o.rides.length&&o.rides.every(x=>x.fare>0)){ o.total=o.rides.reduce((a,x)=>a+x.fare,0); o.totalFromRides=true; }
   nipFeeFix(o); if(o.rides.length>=2&&(o.count==null||o.rides.length>o.count)) o.count=o.rides.length;
@@ -2391,8 +2389,7 @@ function nipConfirm(o,rest){ rest=rest||[]; const out=$("nipOut"); out.replaceCh
   const st=row("出庫","time",o.start), en=row("入庫","time",o.end), km=row("走行km","number",o.km), hr=row("実車率（%）","number",o.hired_rate);
   const err=mk("div","font-size:16px",null,"err");
   if(o.restDropped) w.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)","「休」などの行（"+o.restDropped+"）は乗車ではないので外しました。乗車だった場合は撮り直すか、営収と回数を直してください。"));
-  if(o.discOdd) w.append(mk("div","font-size:15px;line-height:1.5;color:var(--cruise);margin:4px 0","障害者割引の欄で読めた "+fmtYen(o.discOdd)+"円 は、営収に比べて大きすぎる（割引は運賃の1割）ので入れていません。日報に障害者割引があれば、下に入れてください"));
-    const dsA=row("障害者割引の額","number",o.disc,"なければ空のまま"), dsN=row("障害者割引の回数","number",o.discN,"なければ空のまま"); [dsA,dsN].forEach(i=>{ if(o.disc==null&&o.discN==null) i.style.borderColor="var(--line)"; });
+    const dsA=row("割引等（各種料金のマイナス）","number",o.disc,"なければ空のまま"), dsN={value:""}; if(o.disc==null) dsA.style.borderColor="var(--line)";
   if(o.totalFromRides) w.append(mk("div","font-size:16px;color:var(--warn,#ffb74d)","営収の欄が読めなかったので、乗車の合計を入れました。日報の総営収と同じか確かめてください。"));
   tot.addEventListener("input",sumUpd); dt.addEventListener("change",()=>{ o.date=dt.value; drawRides(); }); drawRides();
   const ok=btn("この内容で保存する","vacant",async()=>{
@@ -2535,7 +2532,7 @@ function nipShow(doc,evs){ if(TX.gate&&txRepOk(doc)) setTimeout(()=>txPass("nipp
     { const nR=doc.rides.length||doc.count||0; kv("乗車回数・客単価",nR+"回・"+(nR?fmtYen(Math.round(tot/nR))+"円":"–")); }
     kv("実車率",doc.hired_rate!=null?doc.hired_rate+"%":null);
     kv("「休」の合計",doc.restTotal||null);
-    { const dn=doc.discN||(doc.rides||[]).filter(x=>x.disc).length||0; kv("障害者割引",doc.disc||dn?(dn?dn+"回":"")+(dn&&doc.disc?"・":"")+(doc.disc?fmtYen(doc.disc)+"円":""):null); }
+    { kv("割引等",doc.disc?fmtYen(doc.disc)+"円":null); }
     kv("走行・km単価",doc.km?doc.km+"km・"+fmtYen(Math.round(tot/doc.km))+"円/km":null);
     kv("安全運転の点数",doc.safety!=null?doc.safety+"点":null);
     kv("最高速度（実車/空車）",doc.vmax_hired||doc.vmax_empty?(doc.vmax_hired||"?")+" / "+(doc.vmax_empty||"?")+"km/h":null);

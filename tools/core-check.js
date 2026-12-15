@@ -129,6 +129,9 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     if (process.env.SHOTS) { await p.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); rulesListOpen(); }); await p.waitForTimeout(600);
       await p.evaluate(() => { const h = [...document.querySelectorAll('h3')].find(x => /記録から見つかった/.test(x.textContent)); if (h) h.scrollIntoView(); }); await p.waitForTimeout(300); await p.screenshot({ path: process.env.SHOTS + '/stands-list.png' });
       await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent === 'ここのルールを書く'); if (b) b.click(); }); await p.waitForTimeout(1500); await p.screenshot({ path: process.env.SHOTS + '/stands-write.png' }); }
+    // 日報の「各種料金」のマイナスは「割引等」。ETC料金（実車 710）を障害者割引と読まない（12/15 パールさん「障害者割になってるけど遠距離割」）
+    const dz = await p.evaluate(() => { const t = ['乗務員日報', '身障割引 Uber配車 GO配車 貸切料金 遠距離割', '入庫 1957 90 6180 0 6041', '出庫 1957 90 6160 0 5999', '差引 0 0 20 0 42', '基本料金 3,000', '後続料金 21,100', '迎車料金 1,200', '各種料金 -420', '総営収 24,880', 'ETC料金', '実車 710', '空車 0', '合計 710'].join('\n'); const o = nippoParse([{ text: t, lines: [] }]); const o2 = nippoParse([{ text: '各種料金 420\n総営収 24,880', lines: [] }]); return [o.disc, o.discN == null ? 'n' : o.discN, o2.disc == null ? 'n' : o2.disc].join(','); });
+    ok(dz === '420,n,n', '日報の「各種料金 -420」を割引等として読み、ETC料金の710は割引にしない（' + dz + '）');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   // 2) 前のアプリからの引き継ぎ
