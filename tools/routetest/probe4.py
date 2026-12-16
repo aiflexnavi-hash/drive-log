@@ -3,6 +3,7 @@ import json, sys, random, math
 from valhalla import Actor
 A = Actor(sys.argv[1])
 N = int(sys.argv[2]) if len(sys.argv) > 2 else 300
+MP = float(sys.argv[3]) if len(sys.argv) > 3 else 5
 random.seed(7)
 BB = (34.705, 135.59, 34.775, 135.715)
 def dec(s):
@@ -28,7 +29,7 @@ while stats['routes'] + stats['fail'] < N:
     sl = hav(o, d)
     if sl < 1.5 or sl > 6: continue
     try:
-        rr = A.route({'locations': [{'lat': o[0], 'lon': o[1], 'type': 'break'}, {'lat': d[0], 'lon': d[1], 'type': 'break'}], 'costing': 'auto', 'units': 'kilometers', 'language': 'ja-JP', 'directions_type': 'instructions'})
+        rr = A.route({'locations': [{'lat': o[0], 'lon': o[1], 'type': 'break'}, {'lat': d[0], 'lon': d[1], 'type': 'break'}], 'costing': 'auto', 'costing_options': {'auto': {'maneuver_penalty': MP, 'use_tolls': 1}}, 'units': 'kilometers', 'language': 'ja-JP', 'directions_type': 'instructions'})
     except Exception: stats['fail'] += 1; continue
     t = rr['trip']; L = t['summary']['length']; leg = t['legs'][0]; pts = dec(leg['shape']); man = leg['maneuvers']
     stats['routes'] += 1; tot_man += len(man); tot_km += L
@@ -37,7 +38,7 @@ while stats['routes'] + stats['fail'] < N:
         stats[k] += 1
         if len(ex[k]) < 8: ex[k].append(tag + ' ' + extra)
     if L / sl > 1.6: flag('circuit', f'直線{sl:.1f}km')
-    if any(m['type'] in (5, 6, 7, 8) for m in man[1:-1]): flag('uturn')
+    if any(m['type'] in (12, 13) for m in man): flag('uturn')
     for i in range(1, len(man) - 2):
         if man[i]['length'] < 0.06 and man[i+1]['length'] < 0.06 and man[i]['type'] in (9,10,11,14,15,16,12,13) and man[i+1]['type'] in (9,10,11,14,15,16,12,13): flag('zigzag', f"{man[i]['instruction']}"); break
     for i in range(1, len(man) - 1):
@@ -56,7 +57,7 @@ while stats['routes'] + stats['fail'] < N:
                 flag('sidepass', f"{'/'.join(nm[i][0][:1])} から {gap*1000:.0f}m 離れて戻る"); break
         else: continue
         break
-print('件数', json.dumps(stats, ensure_ascii=False), '曲がり/km', round(tot_man / max(tot_km, 1), 2))
+print('maneuver_penalty', MP, '件数', json.dumps(stats, ensure_ascii=False), '曲がり/km', round(tot_man / max(tot_km, 1), 2))
 for k, v in ex.items():
     if v: print('--', k)
     for s in v: print('  ', s)
