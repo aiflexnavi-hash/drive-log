@@ -1,0 +1,28 @@
+# 本物の OSM で、道の種類と名前を見る（tools/routetest）。結果はログ
+name: routetest
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/routetest.yml", "tools/routetest/**"]
+concurrency: { group: routetest, cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run: { shell: "bash -eo pipefail {0}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pyvalhalla && sudo apt-get install -y -qq osmium-tool >/dev/null
+      - name: 関西の地図
+        run: |
+          curl -fL --retry 8 --retry-all-errors --retry-delay 30 --speed-limit 100000 --speed-time 60 -A "minnavi-routetest/0.1 (+https://minnavi.net)" \
+            -o r.pbf "https://download.geofabrik.de/asia/japan/kansai-latest.osm.pbf"
+          osmium extract -b 135.58,34.70,135.72,34.78 r.pbf -o a.pbf && rm r.pbf && ls -la a.pbf
+      - name: Valhalla の道を作る
+        run: |
+          mkdir -p tiles
+          python3 -c "from valhalla import get_config; import json; json.dump(get_config(tile_extract='', tile_dir='tiles'), open('conf.json','w'))"
+          python3 -m valhalla valhalla_build_tiles -c conf.json a.pbf > build.log 2>&1 || { tail -30 build.log; exit 1; }
+      - name: 引いて道の種類を見る
+        run: python3 tools/routetest/probe.py conf.json
