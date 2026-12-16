@@ -119,7 +119,9 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     pill();
   }
   // 入庫後（日報）の画面を開いていれば、新しい記録で描き直す
-  function refreshAfter(){ try{ if(typeof goalLoad==="function"){ if(typeof G==="object") G.monthFor=null; goalLoad(); } }catch(e){} try{ if(document.body.classList.contains("after") && typeof nipLoad==="function") nipLoad(); }catch(e){} }
+  function refreshAfter(){ try{ if(typeof goalLoad==="function"){ if(typeof G==="object") G.monthFor=null; goalLoad(); } }catch(e){} try{ if(document.body.classList.contains("after") && typeof nipLoad==="function") nipLoad(); }catch(e){}
+    // 別のスマホで付けた記録が届いたら、開いている「ホーム／カレンダー」も描き直す（12/16 パールさん「開き直したらなおった」：iPhone のカレンダーに昨日の営収が出ていなかった）。入力中は触らない
+    try{ if(typeof V==="object"&&(V.cur==="home"||V.cur==="cal")&&typeof viewRefresh==="function"){ const a=document.activeElement; if(!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !V.formDay && !V.campDay && !V.expDay){ V.dataAt=0; viewRefresh(); } } }catch(e){} }
   // 同じ時間帯の乗務が2つある（Claude 内アプリと位置が取れる版で別々に出庫した）ときは、早いほうに1つにまとめる
   function mergeShifts(){
     const sh=Object.values(store).filter(s=>s.c==="shifts"&&s.d&&s.d.start).sort((a,b)=>a.d.start-b.d.start);
