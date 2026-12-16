@@ -1563,6 +1563,7 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
   const curP=()=>period(st.pa||today)||p0, curDk=()=>(st.dk&&allDays.includes(st.dk)?st.dk:lastDay);
   const step=dir=>{ if(st.mode==="day"){ const i=allDays.indexOf(curDk()), j=Math.max(0,Math.min(allDays.length-1,i+dir)); st.dk=allDays[j]; }
     else { const q=curP(), d=new Date((dir<0?q.from:q.to)+"T12:00:00"); d.setDate(d.getDate()+dir); const n=period(ymd(d)); if(!n) return; if(dir>0&&n.from>p0.to) return; if(dir<0&&allDays.length&&n.to<allDays[0]) return; st.pa=ymd(d); } draw(); };
+  const det=mk("div","display:flex;flex-direction:column;gap:8px");
   const cv=document.createElement("canvas"); cv.width=1080; cv.height=1350; cv.style.cssText="width:100%;max-width:420px;align-self:center;border-radius:12px";
   // 見せる中身を決める（良い所だけ）
   const facts=()=>{ const out={badges:[],big:"",bigSub:"",boxes:[],bars:[],barLab:[],best:-1,title:""};
@@ -1622,13 +1623,20 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
     if(qr){ g.imageSmoothingEnabled=false; g.drawImage(qr,W-72-200,1130,200,200); g.imageSmoothingEnabled=true; }
     g.fillStyle="#ffffff"; g.font="700 40px "+F; g.fillText("タクシー乗務員の無料アプリ",72,1192);
     g.fillStyle="#9fb3c8"; g.font="500 30px "+F; g.fillText("日報を撮るだけ・どこ行く？・終電まで",72,1240);
-    if(code){ g.fillStyle="#7fd4ff"; g.font="700 34px "+F; g.fillText("紹介コード "+code.toUpperCase(),72,1300); } };
+    if(code){ g.fillStyle="#7fd4ff"; g.font="700 34px "+F; g.fillText("紹介コード "+code.toUpperCase(),72,1300); }
+    // 画像の下に、数字の一覧（締め日の見返し用。画像には入らない）
+    det.textContent="";
+    try{ if(st.mode==="month"){ monthCard(det,curP(),days,true); }
+      else { const k=curDk(), xs=(days[k]||[]).filter(x=>!x.live), c=mk("div",null,null,"card"); c.append(mk("h3",null,k?mdk(k)+"の乗務":"乗務"));
+        const sum=f=>xs.reduce((a,x)=>a+(Number(x[f])||0),0), inc=sum("inc"), ex=sum("ex"), r=sum("rides"), h=sum("hours"), km=sum("km"), hk=sum("hk"), hb=sum("hkBase");
+        kv(c,"営収（税込）",fmtYen(inc)+"円",true); if(ex) kv(c,"営収（税抜）",fmtYen(ex)+"円",true); if(r) kv(c,"乗車回数",r+"回"); if(h>0.3){ kv(c,"乗務時間",Math.round(h*10)/10+"時間"); kv(c,"営収/h",fmtYen(Math.round(inc/h))+"円",true); } if(r&&inc) kv(c,"1回あたり",fmtYen(Math.round(inc/r))+"円",true);
+        if(hb>=1) kv(c,"実車率",Math.round(hk/hb*100)+"%"); if(km>=1){ kv(c,"走行距離","約 "+fmtYen(Math.round(km))+" km"); kv(c,"キロ収（営収÷走行距離）",(Math.round(inc/km*10)/10).toLocaleString("ja-JP")+"円/km",true); } det.append(c); } }catch(e){} };
   draw();
   const tg=btn("金額を出す","ghost wide",()=>{ st.yen=!st.yen; tg.textContent=st.yen?"金額を隠す":"金額を出す"; draw(); });
   const sv=btn("画像を保存・共有","vacant wide",async()=>{ const blob=await new Promise(r=>cv.toBlob(r,"image/png")); const name="成績カード-"+today.replace(/-/g,"")+".png";
     try{ if(S.dl) await S.dl.save({filename:name,data:blob}); else { const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click(); } toast("✓ 画像にしました"); }catch(e){ toast("保存できませんでした",false); } });
   tg.dataset.free=sv.dataset.free="1";
-  ov.append(head,tabs,nav,cv,mk("p","font-size:16px","良い所だけを出しています。金額は初めは隠しています。会社名・名前・場所は入りません。下のQRとコードから、見た人がアプリを入れられます。","note"),tg,sv); document.body.append(ov); }
+  ov.append(head,tabs,nav,cv,det,mk("p","font-size:16px","良い所だけを出しています。金額は初めは隠しています。会社名・名前・場所は入りません。下のQRとコードから、見た人がアプリを入れられます。","note"),tg,sv); document.body.append(ov); }
 function monthSum(p,days){ let inc=0,ex=0,n=0,hrs=0,fee=0,exp=0,km=0,hk=0,hb=0,lit=0,fuelYen=0; Object.keys(V.extras||{}).forEach(k=>{ if(k>=p.from&&k<=p.to) V.extras[k].forEach(x=>{ if(x.kind==="expense"){ exp+=Number(x.amount)||0; if(x.liters){ lit+=Number(x.liters)||0; fuelYen+=Number(x.amount)||0; } } else fee+=Number(x.amount)||0; }); }); Object.keys(days).forEach(k=>{ if(k<p.from||k>p.to) return; days[k].forEach(x=>{ inc+=x.inc; fee+=x.fee||0; ex+=x.ex; if(x.inc>0||x.rep) n++; if(x.hours) hrs+=x.hours; km+=x.km||0; hk+=x.hk||0; hb+=x.hkBase||0; }); }); return {inc,ex,n,hrs,fee,exp,km,hk,hb,lit,fuelYen}; }
 function kv(box,k,v,yen,color){ const r=mk("div",null,null,"kv"); const a=mk("span",null,k), b=mk("b",color?"color:"+color:null,v); if(yen) b.className="yv"; r.append(a,b); box.append(r); return r; }
 function goShift(id){ N.pick=id; setView("after"); setTimeout(()=>{ try{ nipRender(); nipShowSaved(id); }catch(e){} },300); }
@@ -1729,19 +1737,21 @@ async function homeRender(){
   try{ if(TESTER_OPEN&&APK_ANDROID){ box.append(mk("div","margin:14px 0 0;font-size:13px;color:var(--muted);text-align:center;line-height:1.5",TESTER_PERK)); const a=mk("a","display:block;margin:4px 0 4px;font-size:15px;color:var(--muted);text-align:center","Google Play の先行版テスターに申し込む"); a.href="https://forms.gle/Gdc7jviyFQwvio367"; a.target="_blank"; a.rel="noopener"; a.addEventListener("click",()=>{ try{ window.APP_HIT&&window.APP_HIT("tester_link"); }catch(e){} }); box.append(a); } }catch(e){}
 }
 // 月度の成績（記録タブ。カレンダーで見ている月度の分。12/14 ホームから移す）
-function monthCard(box,p,days){ const today=ymd(new Date()), set=G.set||{};
+function monthCard(box,p,days,noAsk){ const today=ymd(new Date()), set=G.set||{};
   if(p){ const m=monthSum(p,days), w=workLeft(p), mt=mtOf(p,set), c=mk("div",null,null,"card");
     c.append(mk("h3",null,p.label));
-    if(!mtHas(p,set)||V.mtEdit) mtAsk(c,p,days);
+    if(!noAsk&&(!mtHas(p,set)||V.mtEdit)) mtAsk(c,p,days);
     kv(c,"営収（税込）・"+m.n+"乗務",fmtYen(m.inc)+"円",true);
     if(m.hrs>0.5) kv(c,"営収/h",fmtYen(Math.round(m.inc/m.hrs))+"円",true);
     // 総勤務時間（出庫〜入庫の合計。12/14 パールさん「総勤務時間が欲しいね」）。時間のわからない乗務があれば、その数も出す
     if(m.hrs>0.5){ const hm2=h=>{ const t=Math.round(h*60); return Math.floor(t/60)+"時間"+String(t%60).padStart(2,"0")+"分"; };
       const xs=Object.keys(days).filter(k=>k>=p.from&&k<=p.to).flatMap(k=>days[k].filter(x=>!x.live)), nh=xs.filter(x=>x.hours>0).length;
-      kv(c,"総勤務時間",hm2(m.hrs)); if(nh) kv(c,"1乗務の平均",hm2(m.hrs/nh));
+      kv(c,"総勤務時間（拘束時間）",hm2(m.hrs)); if(nh) kv(c,"1乗務の平均",hm2(m.hrs/nh));
       if(nh<xs.length) c.append(mk("div","font-size:14px;margin:-2px 0 4px",(xs.length-nh)+"乗務は出庫・入庫の時刻がないので入っていません（日報を直すと入ります）。","note")); }
     if(!set.indiv&&set.duty&&DUTY[set.duty]&&m.hrs>0.5){ const lim=DUTY[set.duty].month; kv(c,"拘束時間（国の基準は月"+lim+"時間まで）","約"+Math.round(m.hrs)+"時間",false,m.hrs>lim?"var(--wait)":null); }
     if(m.hb>=1) kv(c,"実車率（走った距離のうち、お客様を乗せていた割合）",Math.round(m.hk/m.hb*100)+"%（空車 約"+fmtYen(Math.round(m.hb-m.hk))+" km）");
+    // 走行距離とキロ収（営収÷走行距離）は、会社員の乗務員にも出す（12/16 パールさん「キロ収や走行距離とかさ」）
+    if(!set.indiv&&m.km>=1){ kv(c,"走行距離（メーター、なければアプリの目安）","約 "+fmtYen(Math.round(m.km))+" km"); kv(c,"キロ収（営収÷走行距離）",(Math.round(m.inc/m.km*10)/10).toLocaleString("ja-JP")+"円/km",true); if(m.hk>=1) kv(c,"実車キロ収（営収÷実車の距離）",(Math.round(m.inc/m.hk*10)/10).toLocaleString("ja-JP")+"円/km",true); }
     if(set.indiv){ kv(c,"経費",fmtYen(m.exp)+"円",true); kv(c,"手元に残る額（営収＋キャンセル代等−経費）",fmtYen(m.inc+m.fee-m.exp)+"円",true,"var(--vacant)");
       if(m.km>=1){ kv(c,"走行距離（メーター、なければアプリの目安）","約 "+fmtYen(Math.round(m.km))+" km");
         if(m.exp>0) kv(c,"1kmあたりの経費（経費÷走行距離）",(Math.round(m.exp/m.km*10)/10).toLocaleString("ja-JP")+"円",true);

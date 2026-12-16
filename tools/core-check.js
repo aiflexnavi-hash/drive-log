@@ -147,8 +147,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
       window.dayData = async () => D;
       try { await cardOpen(); const ov = document.getElementById('cardOv'), T = ov.children[2].children[1], first = T.options[T.selectedIndex].textContent, hasP1 = first === p1.label.replace(/（.*$/, '');
         T.value = T.options[T.options.length - 1].value; T.dispatchEvent(new Event('change')); const last = T.options[T.selectedIndex].textContent; const r = { n: T.options.length, hasP1, oldest: last === p3.label.replace(/（.*$/, ''), t3: T.options.length >= 3 };
-        const png = ov.querySelector('canvas').toDataURL('image/png'); ov.remove(); r.png = png.length > 1000; window.__cardPng = png; return JSON.stringify(r); } finally { window.dayData = keep; } });
-    ok(/"hasP1":true,"oldest":true,"t3":true,"png":true/.test(sj), '締め日：締まった月度が最初に出て、3か月前まで選べる（' + sj + '）');
+        r.det = /営収（税込）/.test(ov.innerText) && /総勤務時間/.test(ov.innerText); const png = ov.querySelector('canvas').toDataURL('image/png'); ov.remove(); r.png = png.length > 1000; window.__cardPng = png; return JSON.stringify(r); } finally { window.dayData = keep; } });
+    ok(/"hasP1":true,"oldest":true,"t3":true,"det":true,"png":true/.test(sj), '締め日：締まった月度が最初に出て、3か月前まで選べる（' + sj + '）');
     if (process.env.CARDSHOT) { const png = await p.evaluate(() => window.__cardPng); require('fs').writeFileSync(process.env.CARDSHOT, Buffer.from(png.split(',')[1], 'base64')); }
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
