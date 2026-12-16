@@ -1865,6 +1865,7 @@ async function calRender(){
   { const r=mk("div","display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0");
     [["営収",false],["手取り",true]].forEach(([lb,v])=>{ const b=btn(lb,v===tk?"vacant":"ghost",()=>{ try{ localStorage.setItem("calMode",v?"take":"inc"); }catch(e){} calRender(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(v===tk)); b.style.cssText="min-height:44px;font-size:17px"; r.append(b); }); box.append(r); }
   { const c=mk("div","font-size:18px;text-align:center"); const a=mk("span",null,tk?"手取り "+fmtYen(indiv?m.inc+m.fee-m.exp:Math.round(m.ex*rate))+"円":"営収 "+fmtYen(m.inc)+"円","yv"); c.append(a,document.createTextNode("・"+m.n+"乗務"+(w.has?"・出番 残り"+w.left+"回":""))); box.append(c);
+    if(m.hrs>0.3){ const hh=Math.floor(m.hrs), mm=Math.round((m.hrs-hh)*60); const c2=mk("div","font-size:17px;text-align:center;color:var(--mut,#9fb3c8)","拘束 "+hh+"時間"+(mm?String(mm).padStart(2,"0")+"分":"")+(tk?"":"・営収/h "+fmtYen(Math.round(m.inc/m.hrs))+"円")); box.append(c2); }
     if(tk) box.append(mk("div","font-size:14px;text-align:center",indiv?"手取り＝営収＋キャンセル代等−経費":"手取り＝税抜営収×歩合 "+Math.round(rate*100)+"%（見込み。税金・社会保険は引く前）","note")); }
   const g=mk("div",null,null,"calg");
   "日月火水木金土".split("").forEach((x,i)=>{ const e=mk("div",i===0?"color:#ff8a80":i===6?"color:#82b1ff":null,x,"w"); g.append(e); });
