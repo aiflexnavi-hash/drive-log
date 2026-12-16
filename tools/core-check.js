@@ -580,7 +580,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     // 乗務した日は、出番に入れていなくてもカレンダーで青い枠（12/14 パールさん「12-9がカレンダーだと青枠がない」）
     ok(await p.evaluate(async k => { G.set = Object.assign({}, G.set || {}, { workDays: [] }); V.calDay = k; V.calP = k; document.querySelector('#tabs [data-v="cal"]').click(); await new Promise(r => setTimeout(r, 1500)); const b = document.querySelector('#vCal .calg button[data-k="' + k + '"]'); return !!b && b.classList.contains('plan') && b.classList.contains('done'); }, k), '乗務した日は、出番に入れていなくても青い枠');
     // 月度の成績に総勤務時間（12/14 パールさん「総勤務時間が欲しいね」）
-    const tw = await p.evaluate(() => { const t = document.getElementById('vCal').innerText; const m = /総勤務時間\s*(\d+)時間(\d\d)分\s*1乗務の平均\s*(\d+)時間(\d\d)分/.exec(t); return m ? m.slice(1).join(',') : t.slice(t.indexOf('営収/h'), t.indexOf('営収/h') + 80); });
+    const tw = await p.evaluate(() => { const t = document.getElementById('vCal').innerText; const m = /総勤務時間（拘束時間）\s*(\d+)時間(\d\d)分\s*1乗務の平均\s*(\d+)時間(\d\d)分/.exec(t); return m ? m.slice(1).join(',') : t.slice(t.indexOf('営収/h'), t.indexOf('営収/h') + 80); });
     ok(/^\d+,\d\d,\d+,\d\d$/.test(tw), '月度の成績に「総勤務時間」と1乗務の平均が出る（' + tw + '）');
     // 営収と手取りの切り替え（12/14 パールさん）
     if (process.env.SHOTS) await p.exposeFunction('__shot', async () => { await p.evaluate(() => document.getElementById('vCal').scrollIntoView({ block: 'start' })); await p.screenshot({ path: process.env.SHOTS + '/take-1.png' }); await p.evaluate(() => [...document.querySelectorAll('#vCal .card h3')].find(h => /月度/.test(h.textContent)).scrollIntoView({ block: 'start' })); await p.screenshot({ path: process.env.SHOTS + '/take-2.png' }); });
