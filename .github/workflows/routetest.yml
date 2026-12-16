@@ -25,4 +25,4 @@ jobs:
           python3 -c "from valhalla import get_config; import json; json.dump(get_config(tile_extract='', tile_dir='tiles'), open('conf.json','w'))"
           python3 -m valhalla valhalla_build_tiles -c conf.json a.pbf > build.log 2>&1 || { tail -30 build.log; exit 1; }
       - name: 引いて道の種類を見る
-        run: python3 tools/routetest/for mp in 5 30 120; do python3 tools/routetest/probe4.py conf.json 400 $mp; done
+        run: python3 tools/routetest/probe3.py conf.json; for mp in 5 30 120; do python3 tools/routetest/probe4.py conf.json 400 $mp; done
