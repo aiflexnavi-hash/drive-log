@@ -1574,7 +1574,7 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
       out.title=(d.getMonth()+1)+"/"+d.getDate()+"（"+"日月火水木金土"[d.getDay()]+"）の乗務";
       if(all.length>=5&&rank===1) out.badges.push(["★ 自己ベスト更新","#f5c542"]); else if(all.length>=10&&rank/all.length<=0.1) out.badges.push(["★ 自分の上位 "+Math.max(1,Math.round(rank/all.length*100))+"%","#f5c542"]);
       out.big=st.yen?"¥"+fmtYen(inc):(r?"乗車 "+r+" 回":"お疲れさまでした"); out.bigSub=st.yen?"営収（税込）":"";
-      if(st.yen&&r) out.boxes.push(["乗車",r+"回"]); if(st.yen&&h>0.5) out.boxes.push(["1時間あたり","¥"+fmtYen(Math.round(inc/h))]); if(h>0.5) out.boxes.push(["乗務",Math.round(h*10)/10+"h"]);
+      if(st.yen&&r) out.boxes.push(["乗車",r+"回"]); if(st.yen&&h>0.5) out.boxes.push(["1時間あたり","¥"+fmtYen(Math.round(inc/h))]);
       if(!st.yen&&all.length>=3) out.boxes.push(["これまでの日で",rank+"番目"]);
       out.hint="この日と、ほかの日の営収";
       const ks=allDays.filter(z=>z<=k).slice(-14); out.bars=ks.map(dayInc); out.barLab=ks.map(z=>String(Number(z.slice(8)))); out.best=ks.indexOf(k); out.hi=true;
@@ -1592,7 +1592,7 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
     const ks=[]; for(let d=new Date(p.from+"T12:00:00"); ymd(d)<=p.to; d.setDate(d.getDate()+1)) ks.push(ymd(d));
     out.bars=ks.map(dayInc); out.barLab=ks.map(z=>String(Number(z.slice(8)))); const mx=Math.max(...out.bars); out.best=mx>0?out.bars.indexOf(mx):-1;
     if(mx>0) out.boxes.push(["最高の日",st.yen?"¥"+fmtYen(mx):out.barLab[out.best]+"日"]);
-    if(st.yen&&per) out.boxes.push(["平均営収","¥"+fmtYen(Math.round(per))]); else if(m.hb>=1) out.boxes.push(["実車率",Math.round(m.hk/m.hb*100)+"%"]); else if(m.hrs>0.5) out.boxes.push(["乗務",Math.round(m.hrs)+"h"]);
+    if(st.yen&&per) out.boxes.push(["平均営収","¥"+fmtYen(Math.round(per))]); else if(m.hb>=1) out.boxes.push(["実車率",Math.round(m.hk/m.hb*100)+"%"]);;
     out.hint="日ごとの営収";
     return out; };
   const draw=()=>{ Object.keys(tb).forEach(k=>tb[k].className=st.mode===k?"vacant":"ghost"); tb.day.hidden=!lastDay;
@@ -1602,7 +1602,13 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
     const key=st.mode==="day"?curDk():curP().to; nvT.textContent=""; opts.forEach(([v,l])=>{ const o=document.createElement("option"); o.value=v; o.textContent=l; nvT.append(o); }); nvT.value=key;
     if(st.mode==="day"){ const i=allDays.indexOf(curDk()); nvL.disabled=i<=0; nvR.disabled=i<0||i>=allDays.length-1; }
     else { const q=curP(); nvL.disabled=!!(allDays.length&&q.from<=allDays[0]); nvR.disabled=q.to>=p0.to; }
-    const f=facts(), g=cv.getContext("2d"), W=1080, H=1350, F='"Hiragino Sans","Noto Sans JP",sans-serif';
+    const f=facts(); const ksA=st.mode==="day"?[curDk()].filter(Boolean):Object.keys(days).filter(k=>k>=curP().from&&k<=curP().to);
+    const A={r:0,h:0,km:0,inc:0,best:0,kc:{}}; ksA.forEach(k=>(days[k]||[]).filter(x=>!x.live).forEach(x=>{ A.r+=Number(x.rides)||0; A.h+=Number(x.hours)||0; A.km+=Number(x.km)||0; A.inc+=x.inc||0; (x.rl||[]).forEach(q=>{ if(q.f>A.best) A.best=q.f; }); Object.keys(x.kc||{}).forEach(n=>{ A.kc[n]=(A.kc[n]||0)+x.kc[n]; }); }));
+    const tiles=[]; if(A.r) tiles.push(["乗車回数",A.r+"回"]); if(A.h>0.3) tiles.push(["拘束時間",(Math.round(A.h*10)/10)+"h"]); if(A.km>=1) tiles.push(["走行距離",fmtYen(Math.round(A.km))+" km"]);
+    if(st.yen){ if(A.h>0.3&&A.inc) tiles.push(["営収/h","¥"+fmtYen(Math.round(A.inc/A.h))]); if(A.km>=1&&A.inc) tiles.push(["キロ収",(Math.round(A.inc/A.km*10)/10).toLocaleString("ja-JP")+"円/km"]); if(A.best) tiles.push(["最高の1乗車","¥"+fmtYen(A.best)]); }
+    const kline=["アプリ","手上げ","乗り場","付け待ち"].filter(n=>A.kc[n]).map(n=>n+" "+A.kc[n]).join("　");
+    const rowsT=Math.ceil(Math.min(6,tiles.length)/3), dh=(rowsT?rowsT*146:0)+(kline?64:0), H=1100+(dh?dh+20:0)+240; cv.height=H;
+    const g=cv.getContext("2d"), W=1080, F='"Hiragino Sans","Noto Sans JP",sans-serif';
     g.fillStyle="#0b1420"; g.fillRect(0,0,W,H);
     const gold=f.badges.some(b=>b[1]==="#f5c542");
     const gr=g.createRadialGradient(900,160,40,900,160,760); gr.addColorStop(0,gold?"rgba(245,197,66,.35)":"rgba(40,110,180,.5)"); gr.addColorStop(1,"rgba(11,20,32,0)"); g.fillStyle=gr; g.fillRect(0,0,W,H);
@@ -1622,16 +1628,19 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
       const step=f.bars.length>20?5:1, lb=f.barLab[i]; if(lb&&(best||(Number(lb)%step===0&&step>1)||step===1)){ g.fillStyle=best?"#ffe08a":"#6f86a0"; g.font=(best?"700 ":"500 ")+"26px "+F; const tw=g.measureText(lb).width; g.fillText(lb,x+cw*0.32-tw/2,base+36); } });
     g.fillStyle="rgba(255,255,255,.15)"; g.fillRect(72,base+2,W-144,3);
     // 下：紹介のQRとコード（見た人がそのまま入れられる）
-    g.fillStyle="rgba(255,255,255,.06)"; g.fillRect(0,1110,W,240);
-    if(qr){ g.imageSmoothingEnabled=false; g.drawImage(qr,W-72-200,1130,200,200); g.imageSmoothingEnabled=true; }
-    g.fillStyle="#ffffff"; g.font="700 40px "+F; g.fillText("タクシー乗務員の無料アプリ",72,1192);
-    g.fillStyle="#9fb3c8"; g.font="500 30px "+F; g.fillText("日報を撮るだけ・どこ行く？・終電まで",72,1240);
-    if(code){ g.fillStyle="#7fd4ff"; g.font="700 34px "+F; g.fillText("紹介コード "+code.toUpperCase(),72,1300); }
+    { const fy=H-240; let ty=1100; const tw3=(W-144-2*16)/3; tiles.slice(0,6).forEach(([lab,val],i)=>{ const x=72+(i%3)*(tw3+16), y=ty+Math.floor(i/3)*146; g.fillStyle="rgba(255,255,255,.07)"; g.beginPath(); g.roundRect(x,y,tw3,130,20); g.fill(); g.fillStyle="#9fb3c8"; g.font="500 28px "+F; g.fillText(lab,x+20,y+44); let s3=46; g.font="700 "+s3+"px "+F; while(g.measureText(val).width>tw3-40&&s3>26){ s3-=3; g.font="700 "+s3+"px "+F; } g.fillStyle="#fff"; g.fillText(val,x+20,y+104); });
+    if(kline){ const y=ty+rowsT*146+(rowsT?0:0)+36; g.fillStyle="#9fb3c8"; g.font="500 30px "+F; g.fillText("乗り方　",72,y); const lw=g.measureText("乗り方　").width; g.fillStyle="#fff"; g.font="700 32px "+F; g.fillText(kline,72+lw,y); } }
+    g.fillStyle="rgba(255,255,255,.06)"; g.fillRect(0,H-240,W,240);
+    if(qr){ g.imageSmoothingEnabled=false; g.drawImage(qr,W-72-200,H-220,200,200); g.imageSmoothingEnabled=true; }
+    g.fillStyle="#ffffff"; g.font="700 40px "+F; g.fillText("タクシー乗務員の無料アプリ",72,H-158);
+    g.fillStyle="#9fb3c8"; g.font="500 30px "+F; g.fillText("日報を撮るだけ・どこ行く？・終電まで",72,H-110);
+    if(code){ g.fillStyle="#7fd4ff"; g.font="700 34px "+F; g.fillText("紹介コード "+code.toUpperCase(),72,H-50); }
     // 画像の下に、数字の一覧（締め日の見返し用。画像には入らない）
     det.textContent="";
     // 高額トップ3（いちばん高かった乗車。月度は期間の中から、乗務は1日の中から）
-    const top3=(ks)=>{ const L=[]; ks.forEach(k=>(days[k]||[]).filter(x=>!x.live).forEach(x=>(x.rl||[]).forEach(r=>{ if(r.f>0) L.push({...r,k}); }))); L.sort((a,b)=>b.f-a.f); const t=L.slice(0,3); if(!t.length) return null;
-      const c=mk("div",null,null,"card"); c.append(mk("h3",null,"高額トップ3")); t.forEach((r,i)=>{ const where=(r.from||r.to)?(r.from||"?")+" → "+(r.to||"?"):""; const row=kv(c,(i+1)+"位　"+mdk(r.k).replace(/（.*）/,"")+(r.on?" "+r.on:""),fmtYen(r.f)+"円",true); if(where){ const w=mk("div","font-size:14px;margin:-4px 0 6px",where,"note"); c.append(w); } }); return c; };
+    const skipKey=r=>r.k+"|"+(r.on||"")+"|"+r.f; const skipGet=()=>{ try{ return JSON.parse(localStorage.getItem("minnavi.card.skip")||"[]"); }catch(e){ return []; } }; const skipSet=v=>{ try{ localStorage.setItem("minnavi.card.skip",JSON.stringify(v.slice(-100))); }catch(e){} };
+    const top3=(ks)=>{ const sk=skipGet(), L=[]; ks.forEach(k=>(days[k]||[]).filter(x=>!x.live).forEach(x=>(x.rl||[]).forEach(r=>{ if(r.f>0&&!sk.includes(skipKey({...r,k}))) L.push({...r,k}); }))); L.sort((a,b)=>b.f-a.f); const t=L.slice(0,3); if(!t.length) return null;
+      const c=mk("div",null,null,"card"); c.append(mk("h3",null,"高額トップ3")); t.forEach((r,i)=>{ const where=(r.from||r.to)?(r.from||"?")+" → "+(r.to||"?"):""; const row=kv(c,(i+1)+"位　"+mdk(r.k).replace(/（.*）/,"")+(r.on?" "+r.on:""),fmtYen(r.f)+"円",true); if(where){ const w=mk("div","font-size:14px;margin:-4px 0 6px",where,"note"); c.append(w); } const xb=btn("読み違い・外す","ghost",()=>{ const v=skipGet(); v.push(skipKey(r)); skipSet(v); toast("外しました（この画面のトップ3から）"); draw(); }); xb.dataset.free="1"; xb.style.cssText="min-height:44px;font-size:15px;margin:0 0 8px"; c.append(xb); }); c.append(mk("div","font-size:14px","日報の読み取りで金額と場所が合っていない乗車は、「読み違い・外す」で外せます。元の日報の行は、日報の画面で直せます。","note")); return c; };
     let tcard=null, kcard=null; try{ const tk=st.mode==="month"?Object.keys(days).filter(k=>k>=curP().from&&k<=curP().to):[curDk()].filter(Boolean); tcard=top3(tk); const kc={}; tk.forEach(k=>(days[k]||[]).filter(x=>!x.live).forEach(x=>Object.keys(x.kc||{}).forEach(n=>{ kc[n]=(kc[n]||0)+x.kc[n]; }))); const tot=Object.values(kc).reduce((a,b)=>a+b,0);
       if(tot){ kcard=mk("div",null,null,"card"); kcard.append(mk("h3",null,"乗り方の件数（合計 "+tot+"回）")); ["アプリ","手上げ","乗り場","付け待ち","不明"].forEach(n=>{ if(kc[n]) kv(kcard,n,kc[n]+"回"+(n!=="不明"?"（"+Math.round(kc[n]/tot*100)+"%）":"")); }); if(kc["不明"]) kcard.append(mk("div","font-size:14px","「不明」は、日報から乗り方が読めなかった乗車です（日報に GO・Uber の印があればアプリになります）。","note")); } }catch(e){}
     try{ if(st.mode==="month"){ monthCard(det,curP(),days,true); }
@@ -1643,8 +1652,9 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
   const tg=btn("金額を出す","ghost wide",()=>{ st.yen=!st.yen; tg.textContent=st.yen?"金額を隠す":"金額を出す"; draw(); });
   const sv=btn("画像を保存・共有","vacant wide",async()=>{ const blob=await new Promise(r=>cv.toBlob(r,"image/png")); const name="成績カード-"+today.replace(/-/g,"")+".png";
     try{ if(S.dl) await S.dl.save({filename:name,data:blob}); else { const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click(); } toast("✓ 画像にしました"); }catch(e){ toast("保存できませんでした",false); } });
-  tg.dataset.free=sv.dataset.free="1";
-  ov.append(head,tabs,nav,cv,det,mk("p","font-size:16px","良い所だけを出しています。金額は初めは隠しています。会社名・名前・場所は入りません。下のQRとコードから、見た人がアプリを入れられます。","note"),tg,sv); document.body.append(ov); }
+  const sh=btn("スクショ用に大きく見る（1枚に収まります）","ghost wide",()=>{ const o=mk("div","position:fixed;inset:0;z-index:70;background:#0b1420;display:flex;align-items:center;justify-content:center"); o.id="cardShot"; const im=document.createElement("img"); im.src=cv.toDataURL("image/png"); im.style.cssText="max-width:100%;max-height:100%;object-fit:contain"; o.append(im); o.addEventListener("click",()=>o.remove()); document.body.append(o); });
+  tg.dataset.free=sv.dataset.free=sh.dataset.free="1";
+  ov.append(head,tabs,nav,cv,det,mk("p","font-size:16px","良い所だけを出しています。金額は初めは隠しています。画像には、回数・拘束時間・走行距離・乗り方の件数も入ります（場所は入りません）。会社名・名前・場所は入りません。下のQRとコードから、見た人がアプリを入れられます。","note"),tg,sh,sv); document.body.append(ov); }
 function monthSum(p,days){ let inc=0,ex=0,n=0,hrs=0,fee=0,exp=0,km=0,hk=0,hb=0,lit=0,fuelYen=0; Object.keys(V.extras||{}).forEach(k=>{ if(k>=p.from&&k<=p.to) V.extras[k].forEach(x=>{ if(x.kind==="expense"){ exp+=Number(x.amount)||0; if(x.liters){ lit+=Number(x.liters)||0; fuelYen+=Number(x.amount)||0; } } else fee+=Number(x.amount)||0; }); }); Object.keys(days).forEach(k=>{ if(k<p.from||k>p.to) return; days[k].forEach(x=>{ inc+=x.inc; fee+=x.fee||0; ex+=x.ex; if(x.inc>0||x.rep) n++; if(x.hours) hrs+=x.hours; km+=x.km||0; hk+=x.hk||0; hb+=x.hkBase||0; }); }); return {inc,ex,n,hrs,fee,exp,km,hk,hb,lit,fuelYen}; }
 function kv(box,k,v,yen,color){ const r=mk("div",null,null,"kv"); const a=mk("span",null,k), b=mk("b",color?"color:"+color:null,v); if(yen) b.className="yv"; r.append(a,b); box.append(r); return r; }
 function goShift(id){ N.pick=id; setView("after"); setTimeout(()=>{ try{ nipRender(); nipShowSaved(id); }catch(e){} },300); }
