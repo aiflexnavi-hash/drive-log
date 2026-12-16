@@ -132,9 +132,14 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     // 日報の「各種料金」のマイナスは「割引等」。ETC料金（実車 710）を障害者割引と読まない（12/15 パールさん「障害者割になってるけど遠距離割」）
     const dz = await p.evaluate(() => { const t = ['乗務員日報', '身障割引 Uber配車 GO配車 貸切料金 遠距離割', '入庫 1957 90 6180 0 6041', '出庫 1957 90 6160 0 5999', '差引 0 0 20 0 42', '基本料金 3,000', '後続料金 21,100', '迎車料金 1,200', '各種料金 -420', '総営収 24,880', 'ETC料金', '実車 710', '空車 0', '合計 710'].join('\n'); const o = nippoParse([{ text: t, lines: [] }]); const o2 = nippoParse([{ text: '各種料金 420\n総営収 24,880', lines: [] }]); return [o.disc, o.discN == null ? 'n' : o.discN, o2.disc == null ? 'n' : o2.disc].join(','); });
     ok(dz === '420,n,n', '日報の「各種料金 -420」を割引等として読み、ETC料金の710は割引にしない（' + dz + '）');
-    // 成績カードは過去の月度・過去の乗務にも切り替えられる（12/16 パールさん「過去のは出せないの？」）
-    const cn = await p.evaluate(async () => { await cardOpen(); const ov = document.getElementById('cardOv'), nav = ov.children[2], L = nav.children[0], T = nav.children[1], R = nav.children[2]; const a = T.textContent; let b = a; if (!L.disabled) { L.click(); b = T.textContent; R.click(); } const c = T.textContent; ov.querySelectorAll('button').forEach(x => { if (x.textContent === '今回の乗務') x.click(); }); const d = T.textContent; ov.remove(); return [/月度/.test(a), b !== a || L.disabled, c === a, /\d+\/\d+/.test(d)].join(','); });
-    ok(cn === 'true,true,true,true', '成績カードで前の月度・前の乗務に切り替えられる（' + cn + '）');
+    // 成績カードは過去の月度・過去の乗務を全部選べる（12/16 パールさん「過去の全部出せるようにしとき」「締め日に見れないとか」）
+    const cn = await p.evaluate(async () => { await cardOpen(); const ov = document.getElementById('cardOv'), nav = ov.children[2], L = nav.children[0], T = nav.children[1], R = nav.children[2];
+      const r = { n: T.options.length, lab: /月度/.test(T.options[T.selectedIndex].textContent) };
+      const first = T.options[T.options.length - 1].value; T.value = first; T.dispatchEvent(new Event('change')); r.back = T.value === first && (L.disabled || T.options.length === 1); // いちばん古い月度まで選べる
+      T.value = T.options[0].value; T.dispatchEvent(new Event('change')); r.fwd = R.disabled; // 今の月度では「次」が押せない
+      ov.querySelectorAll('button').forEach(x => { if (x.textContent === '今回の乗務') x.click(); }); r.days = T.options.length >= 1 && /\d+\/\d+/.test(T.options[0].textContent);
+      ov.remove(); return JSON.stringify(r); });
+    ok(/"lab":true,"back":true,"fwd":true,"days":true/.test(cn), '成績カードで過去の月度・過去の乗務を一覧から選べる（' + cn + '）');
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   // 2) 前のアプリからの引き継ぎ

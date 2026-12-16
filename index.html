@@ -1552,12 +1552,14 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
   const allDays=Object.keys(days).filter(k=>dayInc(k)>0).sort(), lastDay=allDays.filter(k=>k<=today).pop()||null;
   const code=await refMine().catch(()=>null), qr=code?refQr(refLink(code),300):null;
   const st={yen:false, mode:"month"};
+  // 締め日のあと、新しい月度にまだ営収がないときは、いま締まった月度から見せる（12/16 パールさん「締め日に見れないとか」）
+  { const dv=new Date(p0.from+"T12:00:00"); dv.setDate(dv.getDate()-1); const pr=period(ymd(dv)); if(pr&&!allDays.some(k=>k>=p0.from&&k<=p0.to)&&allDays.some(k=>k>=pr.from&&k<=pr.to)) st.pa=ymd(dv); }
   const ov=mk("div","position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + var(--sat,0px));display:flex;flex-direction:column;gap:10px"); ov.id="cardOv";
   const head=mk("div","display:flex;align-items:center;gap:8px"); const x=btn("✕","ghost",()=>ov.remove()); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px;margin-left:auto";
   head.append(mk("h3","margin:0","成績カード"),x);
   const tabs=mk("div",null,null,"chips"); const tb={}; [["month","今月度"],["day","今回の乗務"]].forEach(([k,l])=>{ const b=btn(l,"ghost",()=>{ st.mode=k; draw(); }); b.dataset.free="1"; tb[k]=b; tabs.append(b); });
   // 過去も見られる：月度は前の月度・次の月度、乗務は前の乗務・次の乗務へ（12/16 パールさん「過去のは出せないの？」）
-  const nav=mk("div","display:flex;align-items:center;gap:8px"); const nvL=btn("◀ 前","ghost",()=>step(-1)), nvR=btn("次 ▶","ghost",()=>step(1)), nvT=mk("div","flex:1;text-align:center;font-size:17px;font-weight:700"); nvL.dataset.free=nvR.dataset.free="1"; nvL.style.minHeight=nvR.style.minHeight="48px"; nav.append(nvL,nvT,nvR);
+  const nav=mk("div","display:flex;align-items:center;gap:8px"); const nvL=btn("◀ 前","ghost",()=>step(-1)), nvR=btn("次 ▶","ghost",()=>step(1)), nvT=mk("select","flex:1;min-height:48px;font-size:17px;font-weight:700;text-align:center;background:var(--card,#1a2433);color:inherit;border:1px solid var(--line);border-radius:12px;padding:0 8px"); nvL.dataset.free=nvR.dataset.free="1"; nvL.style.minHeight=nvR.style.minHeight="48px"; nvT.dataset.free="1"; nvT.onchange=()=>{ if(st.mode==="day") st.dk=nvT.value; else st.pa=nvT.value; draw(); }; nav.append(nvL,nvT,nvR);
   const curP=()=>period(st.pa||today)||p0, curDk=()=>(st.dk&&allDays.includes(st.dk)?st.dk:lastDay);
   const step=dir=>{ if(st.mode==="day"){ const i=allDays.indexOf(curDk()), j=Math.max(0,Math.min(allDays.length-1,i+dir)); st.dk=allDays[j]; }
     else { const q=curP(), d=new Date((dir<0?q.from:q.to)+"T12:00:00"); d.setDate(d.getDate()+dir); const n=period(ymd(d)); if(!n) return; if(dir>0&&n.from>p0.to) return; if(dir<0&&allDays.length&&n.to<allDays[0]) return; st.pa=ymd(d); } draw(); };
@@ -1590,8 +1592,12 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
     out.hint="日ごとの営収";
     return out; };
   const draw=()=>{ Object.keys(tb).forEach(k=>tb[k].className=st.mode===k?"vacant":"ghost"); tb.day.hidden=!lastDay;
-    if(st.mode==="day"){ const i=allDays.indexOf(curDk()); nvT.textContent=curDk()?mdk(curDk()):""; nvL.disabled=i<=0; nvR.disabled=i<0||i>=allDays.length-1; }
-    else { const q=curP(); nvT.textContent=q.label.replace(/（.*$/,""); nvL.disabled=!!(allDays.length&&q.from<=allDays[0]); nvR.disabled=q.to>=p0.to; }
+    // 選ぶ一覧：記録のある月度（古い月度から今まで）・乗務した日（新しい順）を全部入れる
+    const opts=[]; if(st.mode==="day"){ allDays.slice().reverse().forEach(k=>opts.push([k,(k.slice(0,4)!==today.slice(0,4)?k.slice(0,4)+"年 ":"")+mdk(k)])); }
+    else { let q=allDays.length?period(allDays[0]):p0, g=0; while(q&&g++<400){ opts.unshift([q.to,q.label.replace(/（.*$/,"")]); if(q.to>=p0.to) break; const d=new Date(q.to+"T12:00:00"); d.setDate(d.getDate()+1); q=period(ymd(d)); } }
+    const key=st.mode==="day"?curDk():curP().to; nvT.textContent=""; opts.forEach(([v,l])=>{ const o=document.createElement("option"); o.value=v; o.textContent=l; nvT.append(o); }); nvT.value=key;
+    if(st.mode==="day"){ const i=allDays.indexOf(curDk()); nvL.disabled=i<=0; nvR.disabled=i<0||i>=allDays.length-1; }
+    else { const q=curP(); nvL.disabled=!!(allDays.length&&q.from<=allDays[0]); nvR.disabled=q.to>=p0.to; }
     const f=facts(), g=cv.getContext("2d"), W=1080, H=1350, F='"Hiragino Sans","Noto Sans JP",sans-serif';
     g.fillStyle="#0b1420"; g.fillRect(0,0,W,H);
     const gold=f.badges.some(b=>b[1]==="#f5c542");
