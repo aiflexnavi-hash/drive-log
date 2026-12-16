@@ -1435,6 +1435,9 @@ const wk=k=>"日月火水木金土"[new Date(k+"T12:00:00").getDay()];
 const mdk=k=>{ const d=new Date(k+"T12:00:00"); return (d.getMonth()+1)+"/"+d.getDate()+"（"+(jpHol(k)?"祝":wk(k))+"）"; };
 const man=v=>v>=10000?(Math.round(v/1000)/10)+"万":v>0?fmtYen(v):"";
 // 日ごとの乗務（日報があれば日報、なければアプリの記録）をまとめる
+// 乗り方の数：アプリ・手上げ・乗り場・付け待ち（分からないものは「不明」）
+function kindNorm(k){ k=String(k||""); if(/アプリ|迎車|GO|Uber/.test(k)) return "アプリ"; if(/手上げ/.test(k)) return "手上げ"; if(/乗り場/.test(k)) return "乗り場"; if(/付け待ち/.test(k)) return "付け待ち"; return "不明"; }
+function kindCount(ks){ const o={}; ks.forEach(k=>{ const n=kindNorm(k); o[n]=(o[n]||0)+1; }); return o; }
 async function dayData(){
   if(!S.db) return {};
   if(V.data&&Date.now()-V.dataAt<60000) return V.data;
@@ -1447,12 +1450,12 @@ async function dayData(){
   const kmLater=[];
   const days={}, add=(k,o)=>{ (days[k]=days[k]||[]).push(o); }, have=new Set(reps.map(r=>r.id));
   reps.forEach(r=>{ if(!r.date) return; const t=r.total!=null?Number(r.total)||0:(r.rides||[]).reduce((a,x)=>a+(Number(x.fare)||0),0);
-    add(r.date,{id:r.id,km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||(()=>{ /* 時間の欄がない日報は出庫〜入庫の時刻から（夜をまたぐ時は翌日） */ const f=t=>{ const q=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return q?Number(q[1])*60+Number(q[2]):null; }, a=f(r.start), b=f(r.end); if(a==null||b==null) return null; const d=(b-a+1440)%1440; return d>=30?d/60:null; })(),start:r.start||null,end:r.end||null,rep:true,at:Number(r.at)||0,hasSh:shifts.some(sh=>sh.id===r.id||sh.id===r.shift)}); });
+    add(r.date,{id:r.id,kc:kindCount((r.rides||[]).map(x=>x.kind||(x.app?"アプリ":""))),rl:(r.rides||[]).map(x=>({f:Number(x.fare)||0,from:x.from||"",to:x.to||"",on:x.on||""})),km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||(()=>{ /* 時間の欄がない日報は出庫〜入庫の時刻から（夜をまたぐ時は翌日） */ const f=t=>{ const q=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return q?Number(q[1])*60+Number(q[2]):null; }, a=f(r.start), b=f(r.end); if(a==null||b==null) return null; const d=(b-a+1440)%1440; return d>=30?d/60:null; })(),start:r.start||null,end:r.end||null,rep:true,at:Number(r.at)||0,hasSh:shifts.some(sh=>sh.id===r.id||sh.id===r.shift)}); });
   shifts.forEach(sh=>{ if(!sh.start||have.has(sh.id)) return; const my=evs.filter(e=>e.shift===sh.id), rd=my.filter(e=>e.type==="dropoff");
     const t=rd.reduce((a,e)=>a+(Number(e.amount)||0),0), fee=my.filter(e=>e.type==="dispatch_cancel").reduce((a,e)=>a+(Number(e.fee)||0),0)+rd.reduce((a,e)=>a+(Number(e.tip)||0),0);
     const odo=(sh.odoStart!=null&&sh.odoEnd!=null&&sh.odoEnd>sh.odoStart)?sh.odoEnd-sh.odoStart:null;
     if(sh.end&&sh.kmApp==null) kmLater.push(sh.id);
-    add(ymd(new Date(sh.start)),{id:sh.id,km:odo!=null?odo:(Number(sh.kmApp)||0),hk:Number(sh.kmHiredApp)||0,hkBase:sh.kmHiredApp!=null?Number(sh.kmApp)||0:0,inc:t,fee,ex:Math.round(t/1.1),rides:rd.length,hours:sh.end?(sh.end-sh.start)/3600000:null,start:hhmm(sh.start),end:sh.end?hhmm(sh.end):null,live:!sh.end,rep:false}); });
+    add(ymd(new Date(sh.start)),{id:sh.id,kc:kindCount(my.filter(e=>e.type==="pickup").map(e=>e.kind)),rl:rd.map(e=>({f:Number(e.amount)||0,from:"",to:"",on:e.at?hhmm(e.at):""})),km:odo!=null?odo:(Number(sh.kmApp)||0),hk:Number(sh.kmHiredApp)||0,hkBase:sh.kmHiredApp!=null?Number(sh.kmApp)||0:0,inc:t,fee,ex:Math.round(t/1.1),rides:rd.length,hours:sh.end?(sh.end-sh.start)/3600000:null,start:hhmm(sh.start),end:sh.end?hhmm(sh.end):null,live:!sh.end,rep:false}); });
   // 同じ乗務の「日報」と「アプリの記録」は1回だけ数える（12/6 パールさん「二重計上？」）。日報の id が乗務と違うとき（写真から読んだ日報など）も、
   // 同じ日で出庫の時刻が90分以内、または営収が同じなら同じ乗務とみなし、アプリの記録は合計から外して、その日の中身にだけ並べる
   V.dups={}; const hm2m=t=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return m?Number(m[1])*60+Number(m[2]):null; };
@@ -1626,11 +1629,16 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
     if(code){ g.fillStyle="#7fd4ff"; g.font="700 34px "+F; g.fillText("紹介コード "+code.toUpperCase(),72,1300); }
     // 画像の下に、数字の一覧（締め日の見返し用。画像には入らない）
     det.textContent="";
+    // 高額トップ3（いちばん高かった乗車。月度は期間の中から、乗務は1日の中から）
+    const top3=(ks)=>{ const L=[]; ks.forEach(k=>(days[k]||[]).filter(x=>!x.live).forEach(x=>(x.rl||[]).forEach(r=>{ if(r.f>0) L.push({...r,k}); }))); L.sort((a,b)=>b.f-a.f); const t=L.slice(0,3); if(!t.length) return null;
+      const c=mk("div",null,null,"card"); c.append(mk("h3",null,"高額トップ3")); t.forEach((r,i)=>{ const where=(r.from||r.to)?(r.from||"?")+" → "+(r.to||"?"):""; const row=kv(c,(i+1)+"位　"+mdk(r.k).replace(/（.*）/,"")+(r.on?" "+r.on:""),fmtYen(r.f)+"円",true); if(where){ const w=mk("div","font-size:14px;margin:-4px 0 6px",where,"note"); c.append(w); } }); return c; };
+    let tcard=null, kcard=null; try{ const tk=st.mode==="month"?Object.keys(days).filter(k=>k>=curP().from&&k<=curP().to):[curDk()].filter(Boolean); tcard=top3(tk); const kc={}; tk.forEach(k=>(days[k]||[]).filter(x=>!x.live).forEach(x=>Object.keys(x.kc||{}).forEach(n=>{ kc[n]=(kc[n]||0)+x.kc[n]; }))); const tot=Object.values(kc).reduce((a,b)=>a+b,0);
+      if(tot){ kcard=mk("div",null,null,"card"); kcard.append(mk("h3",null,"乗り方の件数（合計 "+tot+"回）")); ["アプリ","手上げ","乗り場","付け待ち","不明"].forEach(n=>{ if(kc[n]) kv(kcard,n,kc[n]+"回"+(n!=="不明"?"（"+Math.round(kc[n]/tot*100)+"%）":"")); }); if(kc["不明"]) kcard.append(mk("div","font-size:14px","「不明」は、日報から乗り方が読めなかった乗車です（日報に GO・Uber の印があればアプリになります）。","note")); } }catch(e){}
     try{ if(st.mode==="month"){ monthCard(det,curP(),days,true); }
       else { const k=curDk(), xs=(days[k]||[]).filter(x=>!x.live), c=mk("div",null,null,"card"); c.append(mk("h3",null,k?mdk(k)+"の乗務":"乗務"));
         const sum=f=>xs.reduce((a,x)=>a+(Number(x[f])||0),0), inc=sum("inc"), ex=sum("ex"), r=sum("rides"), h=sum("hours"), km=sum("km"), hk=sum("hk"), hb=sum("hkBase");
         kv(c,"営収（税込）",fmtYen(inc)+"円",true); if(ex) kv(c,"営収（税抜）",fmtYen(ex)+"円",true); if(r) kv(c,"乗車回数",r+"回"); if(h>0.3){ kv(c,"乗務時間",Math.round(h*10)/10+"時間"); kv(c,"営収/h",fmtYen(Math.round(inc/h))+"円",true); } if(r&&inc) kv(c,"1回あたり",fmtYen(Math.round(inc/r))+"円",true);
-        if(hb>=1) kv(c,"実車率",Math.round(hk/hb*100)+"%"); if(km>=1){ kv(c,"走行距離","約 "+fmtYen(Math.round(km))+" km"); kv(c,"キロ収（営収÷走行距離）",(Math.round(inc/km*10)/10).toLocaleString("ja-JP")+"円/km",true); } det.append(c); } }catch(e){} };
+        if(hb>=1) kv(c,"実車率",Math.round(hk/hb*100)+"%"); if(km>=1){ kv(c,"走行距離","約 "+fmtYen(Math.round(km))+" km"); kv(c,"キロ収（営収÷走行距離）",(Math.round(inc/km*10)/10).toLocaleString("ja-JP")+"円/km",true); } det.append(c); } }catch(e){} if(kcard) det.append(kcard); if(tcard) det.append(tcard); };
   draw();
   const tg=btn("金額を出す","ghost wide",()=>{ st.yen=!st.yen; tg.textContent=st.yen?"金額を隠す":"金額を出す"; draw(); });
   const sv=btn("画像を保存・共有","vacant wide",async()=>{ const blob=await new Promise(r=>cv.toBlob(r,"image/png")); const name="成績カード-"+today.replace(/-/g,"")+".png";
