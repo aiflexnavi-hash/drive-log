@@ -34,14 +34,13 @@ def route(o, label, extra=None):
     except Exception as ex: print(label, o, 'NG', str(ex)[:100]); return
     t = rr['trip']; print('==', label, o, round(t['summary']['length'], 2), 'km', round(t['summary']['time']), '秒', names_of(t['legs'][0]['shape']))
     for m in t['legs'][0]['maneuvers']: print('     type', m['type'], m.get('street_names'), round(m['length'], 3), 'km', m['instruction'])
-# 南側の出発点：信号の南 0.3〜1.5km、府道20号の線上（trace で拾った道の点は使わず、近くの点から）
-for dla in (-0.0030, -0.0050, -0.0075, -0.0100, -0.0135):
-    for dlo in (0.0, -0.0004, 0.0004):
-        route((SIG[0] + dla, SIG[1] + dlo), '南から')
-
-# パールさんの出発地（南野一丁目12番付近）の候補
-for o in [(34.7332, 135.6433), (34.7332, 135.6460), (34.7332, 135.6475), (34.7340, 135.6470), (34.7350, 135.6480), (34.7320, 135.6470)]:
-    route(o, '出発地候補')
-# 無視して右折した場所（塚脇町・中野一丁目の近く、国道170の東側の道）から
+# アプリと同じ形（auto、use_tolls:1、heading ±60）で、右折した所から引き直す
+def route2(o, hd, label):
+    a = {'lat': o[0], 'lon': o[1], 'type': 'break', 'heading': hd, 'heading_tolerance': 60}
+    try: rr = A.route({'locations': [a, {'lat': D[0], 'lon': D[1], 'type': 'break'}], 'costing': 'auto', 'costing_options': {'auto': {'use_tolls': 1}}, 'units': 'kilometers', 'language': 'ja-JP', 'directions_type': 'instructions'})
+    except Exception as ex: print(label, o, hd, 'NG', str(ex)[:100]); return
+    t = rr['trip']; print('==', label, o, 'heading', hd, round(t['summary']['length'], 2), 'km', names_of(t['legs'][0]['shape']))
+    for m in t['legs'][0]['maneuvers'][:4]: print('     type', m['type'], m.get('street_names'), round(m['length'], 3), 'km', m['instruction'])
 for o in [(34.7368, 135.6433), (34.7367, 135.6443), (34.7366, 135.6452), (34.7372, 135.6448), (34.7362, 135.6440), (34.7374, 135.6438)]:
-    route(o, '右折した所')
+    for hd in (0, 45, 90, 135, 180, 270):
+        route2(o, hd, '右折した所+向き')
