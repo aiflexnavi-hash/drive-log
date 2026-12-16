@@ -140,6 +140,16 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
       ov.querySelectorAll('button').forEach(x => { if (x.textContent === '今回の乗務') x.click(); }); r.days = T.options.length >= 1 && /\d+\/\d+/.test(T.options[0].textContent);
       ov.remove(); return JSON.stringify(r); });
     ok(/"lab":true,"back":true,"fwd":true,"days":true/.test(cn), '成績カードで過去の月度・過去の乗務を一覧から選べる（' + cn + '）');
+    // 締め日の流れ：新しい月度に営収がまだないときは締まった月度が最初に出て、3か月前まで一覧から選べる（12/16 パールさん「締め日に見れないとか」）
+    const sj = await p.evaluate(async () => { const keep = window.dayData; const t = ymd(new Date()), p0 = period(t); const mk2 = q => { const d = new Date(q.from + 'T12:00:00'); d.setDate(d.getDate() + 3); return ymd(d); };
+      const prev = q => { const d = new Date(q.from + 'T12:00:00'); d.setDate(d.getDate() - 1); return period(ymd(d)); };
+      const p1 = prev(p0), p2 = prev(p1), p3 = prev(p2); const D = {}; [p1, p2, p3].forEach((q, i) => { D[mk2(q)] = [{ inc: 30000 + i * 5000, rides: 10, hours: 12 }]; });
+      window.dayData = async () => D;
+      try { await cardOpen(); const ov = document.getElementById('cardOv'), T = ov.children[2].children[1], first = T.options[T.selectedIndex].textContent, hasP1 = first === p1.label.replace(/（.*$/, '');
+        T.value = T.options[T.options.length - 1].value; T.dispatchEvent(new Event('change')); const last = T.options[T.selectedIndex].textContent; const r = { n: T.options.length, hasP1, oldest: last === p3.label.replace(/（.*$/, ''), t3: T.options.length >= 3 };
+        const png = ov.querySelector('canvas').toDataURL('image/png'); ov.remove(); r.png = png.length > 1000; window.__cardPng = png; return JSON.stringify(r); } finally { window.dayData = keep; } });
+    ok(/"hasP1":true,"oldest":true,"t3":true,"png":true/.test(sj), '締め日：締まった月度が最初に出て、3か月前まで選べる（' + sj + '）');
+    if (process.env.CARDSHOT) { const png = await p.evaluate(() => window.__cardPng); require('fs').writeFileSync(process.env.CARDSHOT, Buffer.from(png.split(',')[1], 'base64')); }
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   // 2) 前のアプリからの引き継ぎ
