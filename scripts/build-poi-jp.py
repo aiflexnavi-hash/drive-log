@@ -22,7 +22,11 @@ def classify(t):
         if t.get('parking') == 'street_side' and not t.get('name'): return None   # 路肩の一列は点にしない（地図が点だらけになる）
         return 'p'
     if am == 'taxi': return 'x'
-    if am == 'fuel' and t.get('fuel:lpg') == 'yes': return 'l'
+    if am == 'fuel':
+        # LPG（オートガス）は OpenStreetMap の書き方がばらばら：fuel:lpg=yes（正式）・fuel:autogas=yes・名前や看板に「オートガス」「LPG」とあるもの。ガソリンスタンドの名前だけでは入れない
+        nm = ' '.join(t.get(k, '') for k in ('name', 'name:ja', 'brand', 'operator')).upper()
+        if t.get('fuel:lpg') == 'yes' or t.get('fuel:autogas') == 'yes' or 'オートガス' in nm or 'AUTOGAS' in nm or 'ＬＰＧ' in nm or 'LPG' in nm: return 'l'
+        return None
     if am == 'toilets':
         if acc in ('private', 'no'): return None
         return 'w'

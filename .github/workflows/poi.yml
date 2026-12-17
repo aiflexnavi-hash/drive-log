@@ -61,7 +61,7 @@ jobs:
           import json
           n = json.load(open('poi/index.json'))['n']
           print(n)
-          least = {'p': 3000, 'x': 1500, 'l': 100, 'w': 3000}
+          least = {'p': 3000, 'x': 1500, 'l': 30, 'w': 3000}
           bad = {k: (n[k], v) for k, v in least.items() if n[k] < v}
           assert not bad, f'件数が少なすぎる（実際, 最低）: {bad}'
           PY

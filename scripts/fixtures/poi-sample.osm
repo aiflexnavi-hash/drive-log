@@ -8,6 +8,8 @@
   <node id="6" lat="35.70000" lon="139.78000"><tag k="amenity" v="taxi"/><tag k="name" v="駅前乗り場"/></node>
   <node id="7" lat="35.71000" lon="139.79000"><tag k="amenity" v="fuel"/><tag k="fuel:lpg" v="yes"/><tag k="brand" v="ガス屋"/></node>
   <node id="8" lat="35.71100" lon="139.79100"><tag k="amenity" v="fuel"/><tag k="fuel:diesel" v="yes"/></node>
+  <node id="11" lat="35.71200" lon="139.79200"><tag k="amenity" v="fuel"/><tag k="name" v="〇〇オートガススタンド"/></node>
+  <node id="12" lat="35.71300" lon="139.79300"><tag k="amenity" v="fuel"/><tag k="fuel:autogas" v="yes"/></node>
   <node id="9" lat="35.72000" lon="139.80000"><tag k="amenity" v="toilets"/><tag k="fee" v="no"/><tag k="wheelchair" v="yes"/></node>
   <node id="10" lat="35.72100" lon="139.80100"><tag k="amenity" v="toilets"/><tag k="access" v="private"/></node>
   <node id="20" lat="35.73000" lon="139.81000"/><node id="21" lat="35.73000" lon="139.81100"/><node id="22" lat="35.73100" lon="139.81100"/><node id="23" lat="35.73100" lon="139.81000"/>
