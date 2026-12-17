@@ -374,7 +374,9 @@ const SIGHT_TXT={seen_hail:"🙋 手上げのお客様",seen_rank:"🚉 乗り�
 const MN_API=(/(^|\.)minnavi\.net$/.test(location.hostname)?"":"https://minnavi.net")+"/api/taxi/";
 const SG={seen:new Set(),t:0,box:null};
 function sightDk(t){ const d=new Date(t); return dayKind(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")); }
-async function sightPost(op,body){ const r=await fetch(MN_API+op,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({dev:window.APP_DEV||null,...body})}); return r.json(); }
+// みんなびの「共有しない」（minnavi.app.prefs の share）を、タクシー側も守る。送る分（sight・pass）だけ止める。受け取る分（near・sum・ranks）は変えない。欧州の時間帯は、本人が「OK」を押すまで送らない（みんなび側の shareOn と同じ）（12/17 統合で二重になっていた）
+function mnShareOff(){ try{ const p=JSON.parse(localStorage.getItem("minnavi.app.prefs")||"null"); if(p&&p.share===false) return true; if(/^Europe\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone||"")) return !(p&&p.share===true); }catch(e){} return false; }
+async function sightPost(op,body){ if((op==="sight"||op==="pass")&&mnShareOff()){ try{ if(!localStorage.getItem("sightOffNote")){ localStorage.setItem("sightOffNote","1"); toast("みんなびで「共有しない」にしているので、みんなへの知らせは送りません（みんなびの好みで変えられます）"); } }catch(e){} return {ok:false,shareOff:true}; } const r=await fetch(MN_API+op,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({dev:window.APP_DEV||null,...body})}); return r.json(); }
 async function sightSend(doc){ if(doc.lat==null) return; let pl=""; try{ pl=await Promise.race([plName(doc.lat,doc.lng),new Promise(ok=>setTimeout(()=>ok(""),3000))])||""; }catch(e){}
   try{ const r=await sightPost("sight",{kind:doc.type,lat:doc.lat,lng:doc.lng,at:doc.at,dk:sightDk(doc.at),n:doc.type==="other_count"?parseInt(doc.n,10)||0:doc.type==="other_took"?Number(doc.n)||1:doc.gap!=null?doc.gap:null,pl:String(pl).split(" ")[0]});
     // みんなへの知らせに出るのは、タクシー乗務員と確かめた人の分だけ（いたずら対策）。まだの人には一度だけ知らせる
