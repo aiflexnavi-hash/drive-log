@@ -3252,7 +3252,10 @@ function refEnter(pre){ const ov=mk("div","position:fixed;inset:0;z-index:4100;b
     if(!REF_RE.test(v)) return; if(G.set&&G.set.refCode===v){ msg.textContent="自分のコードは入れられません"; return; }
     msg.textContent="確かめています…";
     try{ const api=window.claude&&window.claude.use?await window.claude.use("ref"):null; const r=api?await api.get({look:v}):null;
-      if(!r||!r.found){ msg.textContent="このコードは見つかりませんでした"; return; } ok={v,co:r.co||null}; save.disabled=false; msg.textContent="✓ 見つかりました"; }catch(e){ msg.textContent="確かめられませんでした。電波のある所でもう一度"; } };
+      if(!r||!r.found){ msg.textContent="このコードは見つかりませんでした"; go.hidden=true;
+        // みんなびの紹介コード（m-）を、こちらに入れた人：コードを預けて、みんなびの地図へ回す（12/17 コードが2種類あるのが原因で止まった）
+        if(txIn()){ try{ localStorage.setItem("minnavi.ref.from",v); }catch(e){} msg.textContent="これは、みんなびの紹介コードのようです。コードは預けました。下のボタンでみんなびの地図に戻ると、自動で入ります"; go.hidden=false; } return; } go.hidden=true; ok={v,co:r.co||null}; save.disabled=false; msg.textContent="✓ 見つかりました"; }catch(e){ msg.textContent="確かめられませんでした。電波のある所でもう一度"; } };
+  const go=btn("みんなびの地図へ戻る（コードは自動で入ります）","ghost",()=>{ location.href="/app/"; }); go.dataset.free="1"; go.hidden=true; go.style.cssText="min-height:48px;margin-top:8px";
   inp.addEventListener("input",check);
   const paste=btn("貼り付け","ghost",async()=>{ try{ const t=await navigator.clipboard.readText(); const v=String(t||"").replace(/[^A-Za-z0-9]/g,"").slice(0,6); if(v){ inp.value=v.toUpperCase(); check(); } else msg.textContent="コピーされたコードがありません"; }catch(e){ msg.textContent="入力欄を長押しして「貼り付け」を選んでください"; } });
   paste.dataset.free="1"; paste.style.cssText="min-height:48px;margin-top:8px";
@@ -3263,7 +3266,7 @@ function refEnter(pre){ const ov=mk("div","position:fixed;inset:0;z-index:4100;b
     try{ const t=await qrRead(f); const m=/(?:from=)?r-([a-z0-9]{6})/i.exec(t||"")||/^\s*([A-Za-z0-9]{6})\s*$/.exec(t||"");
       if(!m){ msg.textContent=t?"紹介のQRではないようです":"QRが読めませんでした。光が映り込まないよう少し斜めから、QRを大きく撮ってください"; return; }
       inp.value=m[1].toUpperCase(); check(); }catch(e){ msg.textContent="QRが読めませんでした。6文字を手で入れてください"; } });
-  pn.append(x,mk("div","font-size:20px;font-weight:700;margin-top:6px","紹介コードを入れる"),mk("div","font-size:15px;line-height:1.5;margin-top:4px","紹介してくれた人のアプリに出ている6文字です。QRを撮っても入ります。入れられるのは一度だけです。","note"),inp,paste,qr,qf,msg,refFollowBox("in",()=>G.set&&G.set.refFollow,(on,cb)=>refFollowSave(on,cb)),save);
+  pn.append(x,mk("div","font-size:20px;font-weight:700;margin-top:6px","紹介コードを入れる"),mk("div","font-size:15px;line-height:1.5;margin-top:4px","紹介してくれた人のアプリに出ている6文字です。QRを撮っても入ります。入れられるのは一度だけです。","note"),inp,paste,qr,qf,msg,go,refFollowBox("in",()=>G.set&&G.set.refFollow,(on,cb)=>refFollowSave(on,cb)),save);
   ov.append(pn); ov.addEventListener("click",e=>{ if(e.target===ov) ov.remove(); }); document.body.append(ov); setTimeout(()=>{ if(pre){ inp.value=String(pre).toUpperCase().slice(0,6); check(); } else inp.focus(); },100); }
 /* ---------- タクシー乗務員だけ（12/7 パールさん「みんなび統合するにあたってタクシー機能を使えるのはタクシー運転手限定に」「123のどれか一つでOK」） ----------
    みんなびの中で開いたときだけ。確かめるまで、タクシーの画面は確かめ方だけを出す。自分で「乗務員です」と押すだけの道は作らない。
