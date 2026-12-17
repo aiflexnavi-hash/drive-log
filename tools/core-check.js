@@ -81,7 +81,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   console.log('1) ホームの答え（日報＋押した記録が混ざった6乗務）');
   { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.clock.install({ time: NOW });
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('minnavi.app.trial', '1'); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('minnavi.app.trial', '1'); });
     await p.goto('https://minnavi.net/driver/app/'); await p.clock.runFor(6000);
     const t = await p.evaluate(async () => { const d = document.createElement('div'); document.body.append(d); await answersRender(true, d); await new Promise(r => setTimeout(r, 1500)); return d.innerText; });
     await p.clock.runFor(3000);
@@ -161,7 +161,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   // 2) 前のアプリからの引き継ぎ
   console.log('2) 前のアプリから引き継ぐ');
   { const c = await ctx(b, dev => dev === OLD ? data() : []); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('minnavi.app.trial', '1'); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('minnavi.app.trial', '1'); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(3500);
     ok(await p.isVisible('text=前のドライバーアプリから引き継ぐ'), '確かめ画面に「前のドライバーアプリから引き継ぐ」がある');
     await p.click('text=前のドライバーアプリから引き継ぐ'); await p.fill('#takeOv input', OLD.match(/.{1,4}/g).join('-'));
@@ -175,7 +175,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   console.log('3) 手上げ客・人通りを押す → 近くの人に知らせ・みんなのまとめ');
   { const c = await ctx(b, () => data()); const errs = [];
     const mkp = async (dev) => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message));
-      await p.addInitScript(d => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify(d)); }, dev);
+      await p.addInitScript(d => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify(d)); }, dev);
       await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(3500); return p; };
     const A = await mkp('aaaaaaaa11112222'); await A.evaluate(() => record('shift_start')); await A.waitForTimeout(800);
     await A.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; }); await A.evaluate(() => record('seen_hail')); await A.evaluate(() => record('people_many')); await A.evaluate(() => record('taxi_out')); await A.waitForTimeout(4000);
@@ -208,7 +208,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   // 4) 開いてすぐ下の「地図」を押しても、地図の乗車地が書かれている（12/9 パールさん「配車データが反映されてない」）
   console.log('4) 開いてすぐ地図へ');
   { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(1500);
     await p.waitForSelector('#mnNav a', { state: 'attached', timeout: 8000 }).catch(() => {}); await p.evaluate(() => { const el = document.querySelector('#mnNav a'); if (el) el.click(); });
     await p.waitForURL(/\/app\/\?from=taxi/, { timeout: 8000 }).catch(() => {});
@@ -218,7 +218,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   // 5) 全画面は右へのスワイプで閉じる。端からでなく、画面の真ん中から指を右へ動かしても（12/9 パールさん iPhone「スワイプで消えません」）
   console.log('5) 全画面をスワイプで閉じる');
   { const c = await ctx(b, () => data(), { hasTouch: true, isMobile: true }); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(2500);
     const swipe = (x0, y0, x1, y1) => p.evaluate(([x0, y0, x1, y1]) => new Promise(res => { const el = document.elementFromPoint(x0, y0) || document.body;
       const T = (x, y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y }); const ev = (k, x, y) => el.dispatchEvent(new TouchEvent(k, { bubbles: true, cancelable: true, touches: k === 'touchend' ? [] : [T(x, y)], changedTouches: [T(x, y)] }));
@@ -236,7 +236,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   // 6) みんなびの「別のスマホを足す」で同じIDにしたとき、タクシーの記録の番号もそろう（12/9 パールさん「みんなびIDを統一したら？」）
   console.log('6) みんなびIDをそろえるとタクシーの記録もそろう');
   { const c = await ctx(b, dev => dev === OLD ? data() : []); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript((old) => { if (sessionStorage.getItem('t6')) return; sessionStorage.setItem('t6', '1'); localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify('zz99yy88xx77ww66'));
+    await p.addInitScript((old) => { if (sessionStorage.getItem('t6')) return; sessionStorage.setItem('t6', '1'); localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify('zz99yy88xx77ww66'));
       localStorage.setItem('docs2', JSON.stringify({ 'events/here1': { c: 'events', i: 'here1', u: 1, d: { type: 'pickup', at: 1765000000000 } } })); localStorage.setItem('mnTaxiMove', btoa(JSON.stringify({ dev: old })).replace(/=+$/, '')); }, OLD);
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(6000);
     const st = await p.evaluate(() => ({ dev: JSON.parse(localStorage.getItem('dev')), prev: JSON.parse(localStorage.getItem('devPrev') || 'null'), left: localStorage.getItem('mnTaxiMove'), ev: Object.keys(JSON.parse(localStorage.getItem('docs2') || '{}')).filter(k => /^events\//.test(k)).length }));
@@ -248,7 +248,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   console.log('7) ランキング（場所を出さない・フォロー・同じ地域は会社で決まる）');
   { const docs = data().map(d => d.c === 'reports' && d.i === 'settings' ? { ...d, d: { company: '金沢第一交通', office: '', rankOn: true, nick: 'テスト', cutoff: 15, rate: 0.55, ashi: 0, setupDone: 1 } } : d);
     const c = await ctx(b, () => docs); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(5000);
     await p.evaluate(() => { const d = document.getElementById('rankBox'); if (d) d.open = true; RK.scope = 'area'; rankRender(true); }); await p.waitForTimeout(2500);
     const t = await p.evaluate(() => document.getElementById('rankIn').innerText);
@@ -309,7 +309,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   console.log('8) 乗り場の横を通ったら台数を聞く → みんなに出る');
   { SIGHTS.length = 0; const c = await ctx(b, () => []); const errs = [];
     const mkp = async (dev) => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message));
-      await p.addInitScript(d => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify(d)); localStorage.setItem('minnavi.app.did', '0123456789abcdef'); }, dev);
+      await p.addInitScript(d => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('dev', JSON.stringify(d)); localStorage.setItem('minnavi.app.did', '0123456789abcdef'); }, dev);
       await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(3500);
       await p.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.remove(); }); }); return p; };
     const A = await mkp('aaaaaaaa55556666'); await A.evaluate(() => record('shift_start')); await A.waitForTimeout(800);
@@ -371,7 +371,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     // 日報：合計欄 5,300円。明細は 01:21 の行が読めておらず、05:11 の行を 2,000円 と読み違えた（足し算 3,700円・差 1,600円）
     g.push({ c: 'reports', i: 'shG', u: 950, d: { shift: 'shG', date: new Date(st + 9 * 3600000).toISOString().slice(0, 10), start: '22:00', end: '05:00', total: 5300, verified: 'photo', rests: [], rides: [{ on: '00:55', off: '01:05', fare: 1700, from: '北区曽根崎', to: '北区西天満' }, { on: '03:00', off: '03:11', fare: 2000, from: '北区天満', to: '都島区' }] } });
     const c = await ctx(b, () => data().concat(g)); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(2500);
     const txt = async () => { await p.evaluate(() => nipShowSaved('shG')); await p.waitForTimeout(1200); return p.evaluate(() => ({ t: (document.getElementById('nipOut') || {}).textContent || '', box: !!document.getElementById('nipGap') })); };
     await p.evaluate(() => { ['setupOv','geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); document.querySelector('#tabs [data-v="after"]').click(); }); await p.waitForTimeout(1500);
@@ -393,7 +393,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await c.close(); }
   console.log('10) 乗車・降車に営業区域の印（またぐ乗車は2つの区域）→ みんなのまとめは自分の区域で数える');
   { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(4000);
     await p.evaluate(() => record('shift_start')); await p.waitForTimeout(600); await p.evaluate(() => { S.pos = { lat: 34.7005, lng: 135.5012, acc: 10, at: Date.now() }; record('pickup', { kind: '手上げ' }); }); await p.waitForTimeout(3000);
     await p.evaluate(() => plFill()); await p.waitForTimeout(2500);
@@ -430,7 +430,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     await c.close(); }
   console.log('11) カレンダーの日から「その日の成績」（売上 税抜・目標達成・回数・単価・距離）と走行履歴（実車/空車の線・乗車の番号・再生）');
   { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(4000);
     const k = await p.evaluate(async () => { const d = await dayData(); const ks = Object.keys(d).filter(k => d[k].some(x => x.rep && x.id === 'sh1')); return ks[0]; });
     await p.evaluate(k => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); V.calDay = k; V.calP = k; document.querySelector('#tabs [data-v="cal"]').click(); }, k); await p.waitForTimeout(2500);
@@ -468,7 +468,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   // 12) 画面の整理（タブは3つ・見た様子は1つのボタン・入庫したら成績→日報）
   console.log('12) タブは「乗務・記録・その他」の3つ、見た様子の報告は1つにまとめ、入庫したら成績と「日報を撮る」');
   { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('lastCar', 'JPN TAXI'); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('lastCar', 'JPN TAXI'); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(4000);
     await p.evaluate(() => { ['setupOv', 'geoOv'].forEach(id => { const g = document.getElementById(id); if (g) g.style.display = 'none'; }); });
     const tabs = await p.evaluate(() => [...document.querySelectorAll('#tabs button')].filter(x => x.offsetParent !== null).map(x => x.textContent.replace(' ●', '')).join(','));
@@ -532,7 +532,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
   // 13) カレンダーの日から、その日の記録を消す（12/14 パールさん「カレンダーの日付からその日を削除できる機能も欲しい」）
   console.log('13) カレンダーで選んだ日の記録を、中身を見て選んで消せる。10分は元に戻せる。乗務中の記録は出ない');
   { const c = await ctx(b, () => data()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 3, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('lastCar', 'JPN TAXI'); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('taxiOk', JSON.stringify({ how: 'nippo', at: 1 })); localStorage.setItem('lastCar', 'JPN TAXI'); });
     await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(4000);
     const k = await p.evaluate(async () => { const d = await dayData(); return Object.keys(d).find(k => d[k].some(x => x.rep && x.id === 'sh1')); });
     const cnt = () => p.evaluate(async () => { const n = async (c, q) => (await (q || S.db.collection(c)).get()).docs.length; return { rep: (await S.db.collection('reports').doc('sh1').get()).exists, sh: (await S.db.collection('shifts').doc('sh1').get()).exists, ev: await n('events', S.db.collection('events').where('shift', '==', 'sh1')), tr: await n('tracks', S.db.collection('tracks').where('shift', '==', 'sh1')), sh2: (await S.db.collection('shifts').doc('sh2').get()).exists }; });

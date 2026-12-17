@@ -1576,10 +1576,18 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
       out.title=(d.getMonth()+1)+"/"+d.getDate()+"（"+"日月火水木金土"[d.getDay()]+"）の乗務";
       if(all.length>=5&&rank===1) out.badges.push(["★ 自己ベスト更新","#f5c542"]); else if(all.length>=10&&rank/all.length<=0.1) out.badges.push(["★ 自分の上位 "+Math.max(1,Math.round(rank/all.length*100))+"%","#f5c542"]);
       out.big=st.yen?"¥"+fmtYen(inc):(r?"乗車 "+r+" 回":"お疲れさまでした"); out.bigSub=st.yen?"営収（税込）":"";
-      if(st.yen&&r) out.boxes.push(["乗車",r+"回"]); if(st.yen&&h>0.5) out.boxes.push(["1時間あたり","¥"+fmtYen(Math.round(inc/h))]);
-      if(!st.yen&&all.length>=3) out.boxes.push(["これまでの日で",rank+"番目"]);
+      // 日別のカード：棒は「この乗務の1時間ごとの営収」（横＝時刻の「時」。夜勤は日付をまたいでも出庫の時間から順に並ぶ。空いた時間は棒なし）。載る数字は「良い方」（営収・営収/hの上位％）で見せる（12/17 パールさん「日別なのに棒グラフへん」）
+      const rl=[]; (days[k]||[]).filter(x=>!x.live).forEach(x=>(x.rl||[]).forEach(q=>{ const m2=/^(\d{1,2}):(\d{2})/.exec(String(q.on||"")); if(q.f>0&&m2) rl.push({f:q.f,t:Number(m2[1])*60+Number(m2[2])}); }));
+      const perHs=allDays.map(z=>({v:dayHrs(z)>0.5?dayInc(z)/dayHrs(z):null})).filter(o=>o.v!=null).map(o=>o.v).sort((a,b)=>b-a), myPh=h>0.5?inc/h:null, rankPh=myPh!=null?perHs.findIndex(v=>v<=myPh+0.001)+1:0;
+      const pI=all.length>=5?rank/all.length:1, pH=perHs.length>=5&&rankPh>0?rankPh/perHs.length:1;
+      let pick=null; if(Math.min(pI,pH)<=0.5){ pick=pI<=pH?["営収",pI]:["営収/h",pH]; out.boxes.push([pick[0]+"（これまでの日で）","上位 "+Math.max(1,Math.round(pick[1]*100))+"%"]); }
+      if(rl.length>=2){ const t0=rl[0].t, base=Math.floor(t0/60)*60, off=t=>((t-base)%1440+1440)%1440; let nb=0; rl.forEach(q=>{ nb=Math.max(nb,Math.floor(off(q.t)/60)+1); });
+        out.bars=new Array(nb).fill(0); out.cnt=new Array(nb).fill(0); rl.forEach(q=>{ const b=Math.floor(off(q.t)/60); out.bars[b]+=q.f; out.cnt[b]++; });
+        out.barLab=out.bars.map((_,b)=>String(Math.floor(base/60+b)%24)); const mxh=Math.max(...out.bars); out.best=out.bars.indexOf(mxh); out.bestLab=out.barLab[out.best];
+        if(!pick&&mxh>0) out.boxes.push(["いちばん良かった時間",out.bestLab+"時台"]);
+        out.cap="横：時刻（時）　高さ：その1時間の営収　●：乗せた回数"; out.hint="この乗務の1時間ごとの営収"; out.hi=true; return out; }
       out.hint="この日と、ほかの日の営収";
-      const ks=allDays.filter(z=>z<=k).slice(-14); out.bars=ks.map(dayInc); out.barLab=ks.map(z=>String(Number(z.slice(8)))); out.best=ks.indexOf(k); out.hi=true;
+      { const ks=allDays.filter(z=>z<=k).slice(-14); out.bars=ks.map(dayInc); out.barLab=ks.map(z=>String(Number(z.slice(8)))); out.best=ks.indexOf(k); out.hi=true; out.cap="横：乗務した日　高さ：その日の営収"; }
       return out; }
     const p=period(st.pa||today)||p0, m=monthSum(p,days), prevTo=new Date(p.from+"T12:00:00"); prevTo.setDate(prevTo.getDate()-1); const pp=period(ymd(prevTo)), pm=pp?monthSum(pp,days):null, mt=mtOf(p,set);
     out.title=p.label.replace(/（.*$/,"");
@@ -1622,11 +1630,13 @@ async function cardOpen(){ const days=await dayData(); const today=ymd(new Date(
     if(f.bigSub){ g.fillStyle="#9fb3c8"; g.font="500 32px "+F; g.fillText(f.bigSub,74,yBig+50); }
     const yBox=yBig+90, n=Math.min(3,f.boxes.length), bw=n?(W-144-(n-1)*20)/n:0;
     f.boxes.slice(0,3).forEach(([lab,val],i)=>{ const x=72+i*(bw+20); g.fillStyle="rgba(255,255,255,.07)"; g.beginPath(); g.roundRect(x,yBox,bw,150,22); g.fill(); g.fillStyle="#9fb3c8"; g.font="500 30px "+F; g.fillText(lab,x+24,yBox+50); let s2=52; g.font="700 "+s2+"px "+F; while(g.measureText(val).width>bw-48&&s2>30){ s2-=4; g.font="700 "+s2+"px "+F; } g.fillStyle="#fff"; g.fillText(val,x+24,yBox+118); });
+    if(f.cap){ g.fillStyle="#6f86a0"; g.font="500 26px "+F; g.fillText(f.cap,72,yBox+182); }
     // 棒グラフ（いちばん良い日を金色に）
     const top=yBox+200, base=1040, mx=Math.max(1,...f.bars), cw=(W-144)/Math.max(1,f.bars.length);
     f.bars.forEach((v,i)=>{ const h=v?Math.max(8,v/mx*(base-top-50)):0, x=72+i*cw+cw*0.18, y=base-h, best=i===f.best;
       const lg=g.createLinearGradient(0,y,0,base); if(best){ lg.addColorStop(0,"#ffd25e"); lg.addColorStop(1,"#f5a524"); } else { lg.addColorStop(0,"#2f8fe0"); lg.addColorStop(1,"#14b8c8"); } g.fillStyle=lg; g.fillRect(x,y,cw*0.64,h);
       if(best&&v&&st.yen){ g.fillStyle="#ffe08a"; g.font="700 30px "+F; const t="¥"+fmtYen(v), tw=g.measureText(t).width; g.fillText(t,Math.min(W-72-tw,Math.max(72,x+cw*0.32-tw/2)),y-14); }
+      if(f.cnt&&f.cnt[i]){ g.fillStyle="#cfe9ff"; g.font="600 24px "+F; const t3="●".repeat(Math.min(f.cnt[i],4)), tw3=g.measureText(t3).width; g.fillText(t3,x+cw*0.32-tw3/2,y-(best&&st.yen?52:14)); }
       const step=f.bars.length>20?5:1, lb=f.barLab[i]; if(lb&&(best||(Number(lb)%step===0&&step>1)||step===1)){ g.fillStyle=best?"#ffe08a":"#6f86a0"; g.font=(best?"700 ":"500 ")+"26px "+F; const tw=g.measureText(lb).width; g.fillText(lb,x+cw*0.32-tw/2,base+36); } });
     g.fillStyle="rgba(255,255,255,.15)"; g.fillRect(72,base+2,W-144,3);
     // 下：紹介のQRとコード（見た人がそのまま入れられる）
