@@ -5,12 +5,13 @@
 # 1か所 = [緯度, 経度, 種類, 名前, 番号, 補足]
 #   種類  p = 無料の駐車場（amenity=parking かつ fee=no） x = タクシー乗り場（amenity=taxi）
 #         l = LPGスタンド（amenity=fuel かつ fuel:lpg=yes） w = トイレ（amenity=toilets）
+#         e = 充電スタンド（amenity=charging_station、自転車だけは除く） s = 銭湯・公衆浴場（amenity=public_bath）
 #   番号  OpenStreetMap の番号（点は n123、線・面は w123）。みんなの報告（もう無い・有料だった など）が、どの場所かを指すのに使う
 #   補足  あるものだけの辞書：c=台数 h=営業時間 s=停められる時間 a=使える人（customers=お客さんだけ）f=有料（yes）か無料（no）w=車いす対応
 # データ © OpenStreetMap contributors（ODbL）。出す側（minnavi.net）は必ず出典を表示する。ここでは Google のデータを一切使わない。
 import sys, json, math, os
 
-KINDS = ('p', 'x', 'l', 'w')
+KINDS = ('p', 'x', 'l', 'w', 'e', 's')
 
 def classify(t):
     """タグ → 種類。当てはまらなければ None"""
@@ -30,6 +31,14 @@ def classify(t):
     if am == 'toilets':
         if acc in ('private', 'no'): return None
         return 'w'
+    if am == 'charging_station':
+        # 自転車だけの充電は入れない（車の充電：motorcar=yes か、車・自転車の指定が無いもの）
+        if t.get('bicycle') == 'yes' and t.get('motorcar') != 'yes': return None
+        if acc in ('private', 'no'): return None
+        return 'e'
+    if am == 'public_bath':
+        if acc in ('private', 'no'): return None
+        return 's'
     return None
 
 def extra(t, k):
@@ -44,6 +53,9 @@ def extra(t, k):
     if k == 'w':
         if t.get('fee') in ('yes', 'no'): e['f'] = t['fee']
         if t.get('wheelchair') in ('yes', 'limited', 'no'): e['w'] = t['wheelchair']
+    if k == 'e':
+        if t.get('capacity', '').isdigit(): e['c'] = int(t['capacity'])
+        if t.get('operator') or t.get('brand'): e['b'] = (t.get('operator') or t.get('brand'))[:30]
     if k == 'l' and (t.get('brand') or t.get('operator')): e['b'] = (t.get('brand') or t.get('operator'))[:30]
     return nm[:40], e
 
