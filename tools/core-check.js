@@ -88,6 +88,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     const t2 = await p.evaluate(() => [...document.querySelectorAll('div')].map(x => x.innerText).filter(x => /みんなの記録から/.test(x)).sort((a, b) => b.length - a.length)[0] || '');
     const all = t + '\n' + t2;
     ok(/今から出るなら|粘る/.test(all), '「今から出るなら／粘る？」が出る');
+    const rlb = await p.evaluate(() => { const b = rideListBox([{ type: 'pickup', kind: '乗り場', place: '新大阪駅', at: 1000 }, { type: 'dropoff', amount: 3200, place: '西中島', pay: 'カード', pax: 1, at: 2000 }, { type: 'pickup', kind: '手上げ', at: 3000 }, { type: 'dropoff', amount: 1800, at: 4000 }]); return b ? b.innerText : ''; });
+    ok(/乗車一覧（2回・5,000円）/.test(rlb) && /新大阪駅 → 西中島/.test(rlb) && /乗り場/.test(rlb) && /手上げ/.test(rlb) && /カード/.test(rlb) && /3,200円/.test(rlb), '入庫後の「乗車一覧」に、時刻・場所・乗り方・支払・金額が1回ずつ出る');
     ok(/どこ行く？\n(?!この時間はまだ)/.test(all), '「どこ行く？」に場所が出る');
     ok(/乗り場・付け待ちの回転は？\n[^\n]*\d+分/.test(all), '自分の「乗り場の回転」に待ち時間が出る（日報を撮った日でも、押した記録を使う）');
     ok(/乗り場の回転（並んでから乗るまで）/.test(all), 'みんなの「乗り場の回転」が出る');

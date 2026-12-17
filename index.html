@@ -2041,6 +2041,24 @@ async function nipLoad(){
 }
 /* 納金チェック：支払い方法ごとの回数と金額（入庫のあとの精算用） */
 const KVS="display:grid;grid-template-columns:1fr auto;gap:8px";
+function rideListBox(evs){
+  const ev=[...evs].sort((a,b)=>(a.at||0)-(b.at||0)); const rows=[]; let pk=null;
+  ev.forEach(e=>{ if(e.type==="pickup"){ pk=e; } else if(e.type==="dropoff"){ rows.push({pk,dr:e}); pk=null; } });
+  if(!rows.length) return null;
+  const w=document.createElement("div"); w.className="sheet"; w.id="rideList"; w.style.cssText="margin-top:10px";
+  const tot=rows.reduce((a,r)=>a+(Number(r.dr.amount)||0),0);
+  const t=document.createElement("div"); t.className="sub"; t.style.fontSize="16px"; t.textContent="この乗務の乗車一覧（"+rows.length+"回・"+fmtYen(tot)+"円）"; w.append(t);
+  const KC={"アプリ":"#7fd4ff","手上げ":"#ffd25e","乗り場":"#3ddc97","付け待ち":"#c9a3ff"};
+  rows.forEach((r,i)=>{ const a=r.pk&&r.pk.at, d=r.dr.at, kind=kindNorm(r.pk&&(r.pk.kind||(r.pk.app?"アプリ":""))), from=(r.pk&&r.pk.place)||"", to=r.dr.place||"";
+    const row=document.createElement("div"); row.style.cssText="display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline;padding:10px 0;"+(i?"border-top:1px solid var(--line)":"");
+    const tm=mk("div","font-size:17px;font-weight:700;white-space:nowrap",(a?hhmm(a):"--:--")+"→"+(d?hhmm(d):"--:--"));
+    const pl=mk("div","font-size:17px;min-width:0;word-break:break-all",(from||to)?(from||"？")+" → "+(to||"？"):"（場所の記録なし）");
+    const yen=mk("b","font-size:19px;white-space:nowrap",r.dr.amount?fmtYen(r.dr.amount)+"円":"金額なし","yv"); if(!r.dr.amount) yen.style.color="var(--wait)";
+    pl.style.cssText="grid-column:1 / -1;order:3;font-size:17px;word-break:break-all"; row.append(tm,yen,pl);
+    const sub=[]; if(kind&&kind!=="不明") sub.push(["●"+kind,KC[kind]||"var(--muted)"]); else sub.push(["乗り方なし","var(--muted)"]);
+    if(r.dr.pay) sub.push([r.dr.pay,"var(--muted)"]); if(r.dr.pax) sub.push([r.dr.pax+"人","var(--muted)"]); if(r.dr.toll) sub.push(["高速 "+fmtYen(r.dr.toll)+"円","var(--muted)"]); if(r.dr.tip) sub.push(["チップ "+fmtYen(r.dr.tip)+"円","var(--muted)"]);
+    const sb=mk("div","grid-column:1 / -1;font-size:15px;display:flex;gap:12px;flex-wrap:wrap"); sub.forEach(([x,c])=>{ const sp=document.createElement("span"); sp.textContent=x; sp.style.color=c; sb.append(sp); }); row.append(sb); w.append(row); });
+  return w; }
 function nokinBox(evs){
   const rd=evs.filter(e=>e.type==="dropoff"); const w=document.createElement("div"); w.className="sheet"; w.id="nokin"; w.style.cssText="font-size:19px;line-height:1.7;margin-top:10px";
   const t=document.createElement("div"); t.className="sub"; t.style.fontSize="16px"; t.textContent="納金チェック（支払い方法ごと）"; w.append(t);
@@ -2067,8 +2085,8 @@ async function nipShowSaved(id){
         const end=sh&&sh.end||Date.now(), hrs=sh?(end-sh.start)/3600000:0;
         const box=document.createElement("div"); box.className="sheet"; box.style.fontSize="20px"; box.style.lineHeight="1.7";
         const t=document.createElement("div"); t.className="sub"; t.style.fontSize="16px"; t.textContent="この乗務のまとめ（アプリの記録から）"; box.append(t);
-        [["車種",sh&&sh.car],["出庫〜入庫",sh?hhmm(sh.start)+"〜"+(sh.end?hhmm(sh.end):"乗務中"):null],["拘束",hrs?hm(end-sh.start):null],["営収",fmtYen(tot)+"円"],["乗車",rd.length+"回"],["営収/h",hrs>0.2?fmtYen(Math.round(tot/hrs))+"円":null],["客単価",rd.length?fmtYen(Math.round(tot/rd.length))+"円":null],["キャンセル料・チップ（営収とは別・個人に入る）",fee?fmtYen(fee)+"円":null]].forEach(([k,v])=>{ if(v==null) return; const d=document.createElement("div"); d.textContent=k+"："+v; box.append(d); });
-        out.append(box); out.append(nokinBox(evs)); }
+        [["車種",sh&&sh.car],["出庫〜入庫",sh?hhmm(sh.start)+"〜"+(sh.end?hhmm(sh.end):"乗務中"):null],["拘束",hrs?hm(end-sh.start):null],["営収",fmtYen(tot)+"円"],["乗車",rd.length+"回"],["営収/h",hrs>0.2?fmtYen(Math.round(tot/hrs))+"円":null],["1回あたり",rd.length?fmtYen(Math.round(tot/rd.length))+"円":null],["キャンセル料・チップ（営収とは別・個人に入る）",fee?fmtYen(fee)+"円":null]].forEach(([k,v])=>{ if(v==null) return; const d=document.createElement("div"); d.textContent=k+"："+v; box.append(d); });
+        out.append(box); { const rl=rideListBox(evs); if(rl) out.append(rl); } out.append(nokinBox(evs)); }
       const p=document.createElement("p"); p.className="note"; p.style.fontSize="17px"; p.textContent="この乗務の日報はまだ取り込んでいません。"; out.append(p); return; }
     const doc=r.data();
     const evs= id.startsWith("past-") ? [] : (await S.db.collection("events").where("shift","==",id).orderBy("at").get()).docs.map(d=>({id:d.id,...d.data()}));
