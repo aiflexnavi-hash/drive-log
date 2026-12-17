@@ -121,6 +121,7 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     { const vis = all + '\n' + await p.evaluate(() => document.body.innerText); ok(!/(?<![お旅乗顧来集])客(?!様|単価)/.test(vis), '画面に「客」と書かない（お客様・方。12/9 パールさん）'); }
     const nN = await p.evaluate(async () => { let n = 0; for (let i = 0; i < 20; i++) { const d = await dayData(); n = Object.values(d).flat().filter(x => x.inc === 49860).length; if (n) break; await new Promise(r => setTimeout(r, 300)); } return n; });   // 保存先からの読み込みが済むまで待つ（読み込み前に数えると0件になる）
     ok(nN === 1, '夜をまたぐ乗務を、日報（次の日の日付）とアプリの記録で二重に数えない（' + nN + '件）');
+    { const kk = await p.evaluate(async () => { const d = await dayData(); const x = Object.values(d).flat().find(y => y.id === 'sh2'); return x ? JSON.stringify(x.kc) : 'none'; }); ok(/乗り場/.test(kk) && /手上げ/.test(kk) && !/不明/.test(kk), '日報のある乗務でも、アプリで入れた乗り方（手上げ・乗り場など）が「不明」にならず数えられる（' + kk + '）'); }
     const gl = await p.evaluate(() => [...document.querySelectorAll('a')].filter(a => /を見る$|見る$/.test(a.textContent)).map(a => [a.getAttribute('href'), a.target]));
     ok(gl.length && gl.every(([h, t]) => /^\/app\/\?from=taxi&look=[0-9.]+,[0-9.]+&name=/.test(h) && t !== '_blank'), '「〇〇を見る」はみんなびの地図をこの画面のまま開く（タクシーの画面に戻されない・行き先に入れず地図で見せる）（' + gl.length + '件）');
     const sh = await p.evaluate(() => JSON.parse(localStorage.getItem('minnavi.taxi.stands') || 'null'));

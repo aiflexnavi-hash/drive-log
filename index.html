@@ -1451,13 +1451,17 @@ async function dayData(){
   V.extras={}; try{ (await S.db.collection("extras").get()).docs.forEach(d=>{ const x={id:d.id,...d.data()}; if(x.date) (V.extras[x.date]=V.extras[x.date]||[]).push(x); }); }catch(e){}
   const kmLater=[];
   const days={}, add=(k,o)=>{ (days[k]=days[k]||[]).push(o); }, have=new Set(reps.map(r=>r.id));
+  /* 日報の乗車には乗り方がないので、同じ乗務のアプリの記録（乗り方を押した記録）から、乗車時刻が30分以内のものを移す（12/17 パールさん「毎回入れてるのに不明になる」） */
+  const pkOf=id=>evs.filter(e=>e.shift===id&&e.type==="pickup"&&e.at).map(e=>{ const d=new Date(e.at); return {m:d.getHours()*60+d.getMinutes(),k:e.kind||""}; });
+  const fillK=(R,pk)=>{ try{ if(!R.kk||!pk||!pk.length) return; const hm=t=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return m?Number(m[1])*60+Number(m[2]):null; }; const used=new Set();
+    R.kk=R.kk.map((kv,i)=>{ if(kindNorm(kv)!=="不明") return kv; const on=hm((R.rl[i]||{}).on); if(on==null) return kv; let bi=-1,bd=31; pk.forEach((q,j)=>{ if(used.has(j)||kindNorm(q.k)==="不明") return; const d=Math.min(Math.abs(q.m-on),1440-Math.abs(q.m-on)); if(d<bd){ bd=d; bi=j; } }); if(bi<0) return kv; used.add(bi); return pk[bi].k; }); R.kc=kindCount(R.kk); }catch(e){} };
   reps.forEach(r=>{ if(!r.date) return; const t=r.total!=null?Number(r.total)||0:(r.rides||[]).reduce((a,x)=>a+(Number(x.fare)||0),0);
-    add(r.date,{id:r.id,kc:kindCount((r.rides||[]).map(x=>x.kind||(x.app?"アプリ":""))),rl:(r.rides||[]).map(x=>({f:Number(x.fare)||0,from:x.from||"",to:x.to||"",on:x.on||""})),km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||(()=>{ /* 時間の欄がない日報は出庫〜入庫の時刻から（夜をまたぐ時は翌日） */ const f=t=>{ const q=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return q?Number(q[1])*60+Number(q[2]):null; }, a=f(r.start), b=f(r.end); if(a==null||b==null) return null; const d=(b-a+1440)%1440; return d>=30?d/60:null; })(),start:r.start||null,end:r.end||null,rep:true,at:Number(r.at)||0,hasSh:shifts.some(sh=>sh.id===r.id||sh.id===r.shift)}); });
+    const it={id:r.id,kk:(r.rides||[]).map(x=>x.kind||(x.app?"アプリ":"")),kc:kindCount((r.rides||[]).map(x=>x.kind||(x.app?"アプリ":""))),rl:(r.rides||[]).map(x=>({f:Number(x.fare)||0,from:x.from||"",to:x.to||"",on:x.on||""})),km:Number(r.km)||0,hk:Number(r.km_hired)||0,hkBase:r.km_hired?Number(r.km)||0:0,inc:t,ex:r.total_ex||Math.round(t/1.1),rides:r.count!=null?r.count:(r.rides||[]).length,hours:r.hours||(()=>{ /* 時間の欄がない日報は出庫〜入庫の時刻から（夜をまたぐ時は翌日） */ const f=t=>{ const q=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return q?Number(q[1])*60+Number(q[2]):null; }, a=f(r.start), b=f(r.end); if(a==null||b==null) return null; const d=(b-a+1440)%1440; return d>=30?d/60:null; })(),start:r.start||null,end:r.end||null,rep:true,at:Number(r.at)||0,hasSh:shifts.some(sh=>sh.id===r.id||sh.id===r.shift)}; add(r.date,it); fillK(it,pkOf(r.shift||r.id)); });
   shifts.forEach(sh=>{ if(!sh.start||have.has(sh.id)) return; const my=evs.filter(e=>e.shift===sh.id), rd=my.filter(e=>e.type==="dropoff");
     const t=rd.reduce((a,e)=>a+(Number(e.amount)||0),0), fee=my.filter(e=>e.type==="dispatch_cancel").reduce((a,e)=>a+(Number(e.fee)||0),0)+rd.reduce((a,e)=>a+(Number(e.tip)||0),0);
     const odo=(sh.odoStart!=null&&sh.odoEnd!=null&&sh.odoEnd>sh.odoStart)?sh.odoEnd-sh.odoStart:null;
     if(sh.end&&sh.kmApp==null) kmLater.push(sh.id);
-    add(ymd(new Date(sh.start)),{id:sh.id,kc:kindCount(my.filter(e=>e.type==="pickup").map(e=>e.kind)),rl:rd.map(e=>({f:Number(e.amount)||0,from:"",to:"",on:e.at?hhmm(e.at):""})),km:odo!=null?odo:(Number(sh.kmApp)||0),hk:Number(sh.kmHiredApp)||0,hkBase:sh.kmHiredApp!=null?Number(sh.kmApp)||0:0,inc:t,fee,ex:Math.round(t/1.1),rides:rd.length,hours:sh.end?(sh.end-sh.start)/3600000:null,start:hhmm(sh.start),end:sh.end?hhmm(sh.end):null,live:!sh.end,rep:false}); });
+    add(ymd(new Date(sh.start)),{id:sh.id,pk:my.filter(e=>e.type==="pickup"&&e.at).map(e=>{ const d=new Date(e.at); return {m:d.getHours()*60+d.getMinutes(),k:e.kind||""}; }),kc:kindCount(my.filter(e=>e.type==="pickup").map(e=>e.kind)),rl:rd.map(e=>({f:Number(e.amount)||0,from:"",to:"",on:e.at?hhmm(e.at):""})),km:odo!=null?odo:(Number(sh.kmApp)||0),hk:Number(sh.kmHiredApp)||0,hkBase:sh.kmHiredApp!=null?Number(sh.kmApp)||0:0,inc:t,fee,ex:Math.round(t/1.1),rides:rd.length,hours:sh.end?(sh.end-sh.start)/3600000:null,start:hhmm(sh.start),end:sh.end?hhmm(sh.end):null,live:!sh.end,rep:false}); });
   // 同じ乗務の「日報」と「アプリの記録」は1回だけ数える（12/6 パールさん「二重計上？」）。日報の id が乗務と違うとき（写真から読んだ日報など）も、
   // 同じ日で出庫の時刻が90分以内、または営収が同じなら同じ乗務とみなし、アプリの記録は合計から外して、その日の中身にだけ並べる
   V.dups={}; const hm2m=t=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return m?Number(m[1])*60+Number(m[2]):null; };
@@ -1474,7 +1478,9 @@ async function dayData(){
     const C=own.length?own.map(r=>({r,k})):[-1,1].flatMap(n=>{ const kk=dOff(k,n); return appOn(kk)?[]:(days[kk]||[]).filter(x=>x.rep).map(r=>({r,k:kk})); });
     days[k]=days[k].filter(x=>{ if(x.rep||x.live) return true; const a=hm2m(x.start);
       const hit=C.find(({r})=>{ const b=hm2m(r.start); const near=a!=null&&b!=null&&Math.min(Math.abs(a-b),1440-Math.abs(a-b))<=90; return near||(x.inc>0&&r.inc===x.inc); });
-      if(hit) (V.dups[hit.k]=V.dups[hit.k]||[]).push(x); return !hit; }); });
+      if(hit){ (V.dups[hit.k]=V.dups[hit.k]||[]).push(x);
+        fillK(hit.r,x.pk); }
+      return !hit; }); });
   Object.keys(days).forEach(k=>{ if(!days[k].length) delete days[k]; });
   V.data=days; V.dataAt=(reps.length||shifts.length)?Date.now():0;   // 読み込み前の空っぽは覚えない（開いてすぐのカレンダーが1分空のままになる）
   // 走行距離：メーターが入っていればメーター、なければアプリの位置から出した目安を乗務に1回だけ保存しておく
