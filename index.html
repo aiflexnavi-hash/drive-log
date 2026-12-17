@@ -3241,7 +3241,7 @@ function refFollowBox(side,get,setv){ const w=mk("div","margin-top:10px;padding:
   const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=get()!==false; cb.style.cssText="width:24px;height:24px;flex:none"; cb.addEventListener("change",()=>setv(cb.checked,cb));
   lb.append(cb,document.createTextNode("紹介でつながった人とフォローし合う")); w.append(lb,mk("div","font-size:14px;line-height:1.5","あとからでも、ランキングの下の「フォローした人に見せるもの」で、見せるものを外したり、相手ごとにブロックしたりできます。","note")); return w; }
 async function refFollowSave(on,cb){ try{ await settingsPatch({refFollow:on}); G.set=Object.assign({},G.set||{},{refFollow:on}); toast(on?"✓ 紹介でつながった人とフォローし合います":"✓ 紹介でつながった人とのフォローし合いを止めました（反映まで最大1時間）"); }catch(e){ if(cb) cb.checked=!on; toast("保存できませんでした",false); } }
-function refEnter(){ const ov=mk("div","position:fixed;inset:0;z-index:4100;background:rgba(0,0,0,.55);display:flex;align-items:flex-end"); ov.id="refInOv";
+function refEnter(pre){ const ov=mk("div","position:fixed;inset:0;z-index:4100;background:rgba(0,0,0,.55);display:flex;align-items:flex-end"); ov.id="refInOv";
   const pn=mk("div","background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:18px 18px 0 0;padding:16px;padding-bottom:calc(16px + var(--sab,0px));font-size:18px");
   const x=btn("✕","ghost",()=>ov.remove()); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px;float:right";
   const inp=document.createElement("input"); inp.placeholder="例：AB3CD4"; inp.autocomplete="off"; inp.maxLength=6; inp.style.cssText="width:100%;box-sizing:border-box;font-size:24px;min-height:52px;letter-spacing:.15em;text-transform:uppercase;margin-top:8px";
@@ -3264,7 +3264,7 @@ function refEnter(){ const ov=mk("div","position:fixed;inset:0;z-index:4100;back
       if(!m){ msg.textContent=t?"紹介のQRではないようです":"QRが読めませんでした。光が映り込まないよう少し斜めから、QRを大きく撮ってください"; return; }
       inp.value=m[1].toUpperCase(); check(); }catch(e){ msg.textContent="QRが読めませんでした。6文字を手で入れてください"; } });
   pn.append(x,mk("div","font-size:20px;font-weight:700;margin-top:6px","紹介コードを入れる"),mk("div","font-size:15px;line-height:1.5;margin-top:4px","紹介してくれた人のアプリに出ている6文字です。QRを撮っても入ります。入れられるのは一度だけです。","note"),inp,paste,qr,qf,msg,refFollowBox("in",()=>G.set&&G.set.refFollow,(on,cb)=>refFollowSave(on,cb)),save);
-  ov.append(pn); ov.addEventListener("click",e=>{ if(e.target===ov) ov.remove(); }); document.body.append(ov); setTimeout(()=>inp.focus(),100); }
+  ov.append(pn); ov.addEventListener("click",e=>{ if(e.target===ov) ov.remove(); }); document.body.append(ov); setTimeout(()=>{ if(pre){ inp.value=String(pre).toUpperCase().slice(0,6); check(); } else inp.focus(); },100); }
 /* ---------- タクシー乗務員だけ（12/7 パールさん「みんなび統合するにあたってタクシー機能を使えるのはタクシー運転手限定に」「123のどれか一つでOK」） ----------
    みんなびの中で開いたときだけ。確かめるまで、タクシーの画面は確かめ方だけを出す。自分で「乗務員です」と押すだけの道は作らない。
    ① 日報を撮る：写真から営収と回数（か乗車）が読めたら、その場で通る（手で打った日報は数えない）
@@ -3288,6 +3288,11 @@ async function txCheck(fresh){ if(txOk()){ txPass("local"); return true; } if(!S
   return false; }
 // 確かめの画面も、みんなびの上の帯（み・👤）と下の帯（地図・保存済み・タクシー）の間に出す（みんなびの1画面に見えるように）
 function txHide(h){ if(!TX.gate) return; TX.gate.hidden=h; document.documentElement.classList.toggle("txgate",!h); }
+// ③ 紹介コードを入れたあと、紹介してくれた人の記録が保存先で読めるまで数分かかることがある（保存先は2分おきにまとめ直す）。行き止まりの文を出さず、閉じても開き直すと自動で確かめる（12/17 紹介で入った人が「動かない」）
+function txRefFlow(pre){ refEnter(pre); const t=setInterval(()=>{ if(document.getElementById("refInOv")) return; clearInterval(t);
+  if(!(G.set&&G.set.refBy)) return; txSay("紹介コードを確かめています…（数分かかることがあります。閉じても、開き直すと自動で確かめます）"); let k=0; const D=[8000,20000,45000,60000,60000], go=async()=>{ if(await txCheck(true)) return; if(++k<=D.length) setTimeout(go,D[k-1]); else txSay("まだ確かめられていません。紹介してくれた方の記録が読めるまで、もう少しかかっています。この画面のまま少し待つか、閉じて開き直してください（自動で確かめます）。急ぐときは、①の日報を撮ると、その場で通ります"); }; setTimeout(go,4000); },400); }
+// みんなびの「紹介コードを入れる」に、タクシーの紹介コードを入れてしまった人から預かったコード（app/index.html が置く）
+function txRefPending(){ try{ const c=localStorage.getItem("minnavi.taxi.refPending")||""; if(!/^[A-Za-z0-9]{6}$/.test(c)) return ""; localStorage.removeItem("minnavi.taxi.refPending"); return c; }catch(e){ return ""; } }
 function txShow(){ if(TX.gate){ txHide(false); return; } if(!txIn()||txOk()) return;
   if(!document.getElementById("txCss")) document.head.append(Object.assign(document.createElement("style"),{id:"txCss",textContent:"html.txgate .wrap>*:not(#mnTop):not(#taxiGate){display:none!important}"}));
   const g=mk("div","padding:12px 0 16px"); g.id="taxiGate";
@@ -3304,12 +3309,11 @@ function txShow(){ if(TX.gate){ txHide(false); return; } if(!txIn()||txOk()) ret
     mk("div","font-size:16px;line-height:1.6;margin-top:8px","混み具合・ランキング・時刻表は、乗務員どうしで出し合ったデータです。どれか1つで確かめてください。確かめるのは1回だけで、機種を変えても引き継がれます。"),
     card("①","日報を撮る","いちばん早い。営収と回数が読めたら、その場で使えます",()=>{ if(!N.nipOn||!$("nipFile")){ txSay("いまは撮れません。電波のある所で開き直してください"); return; } txHide(true); setView("after"); $("nipFile").click(); }),
     card("②","乗務員証を撮る","運営が目で見て確かめます（ふつう1日以内）。写真は確かめたら消します",()=>fi.click()),
-    card("③","紹介コードを入れる","確かめ済みの乗務員さんから聞いた6文字",()=>{ refEnter(); const t=setInterval(()=>{ if(document.getElementById("refInOv")) return; clearInterval(t);
-      if(!(G.set&&G.set.refBy)) return; txSay("確かめています…"); let k=0; const go=async()=>{ if(await txCheck(true)) return; if(++k<4) setTimeout(go,[8000,20000,45000][k-1]); else txSay("このコードの人が、まだ確かめ前のようです。①か②で確かめてください"); }; setTimeout(go,4000); },400); }),
+    card("③","紹介コードを入れる","確かめ済みの乗務員さんから聞いた6文字",()=>txRefFlow()),
     card("④","前のドライバーアプリから引き継ぐ","「みんなびドライバー」を使っていた人。記録・日報・設定もそのまま移ります",()=>txTakeover()),
     TX.msg=mk("div","font-size:16px;line-height:1.5;margin-top:14px;min-height:24px;font-weight:700;padding-right:56px"),
     fi);
-  g.append(box); TX.gate=g; const w=document.querySelector(".wrap"), top=document.getElementById("mnTop"); if(top) top.after(g); else if(w) w.prepend(g); else document.body.append(g); txHide(false); scrollTo(0,0); }
+  g.append(box); TX.gate=g; const w=document.querySelector(".wrap"), top=document.getElementById("mnTop"); if(top) top.after(g); else if(w) w.prepend(g); else document.body.append(g); txHide(false); scrollTo(0,0); const pc=txRefPending(); if(pc) setTimeout(()=>txRefFlow(pc),400); }
 // 前のドライバーアプリ（みんなびドライバー）の記録をここで使う：前のアプリのマイページの「引き継ぎコード」をコピーして貼る（12/8 パールさん「前のやつから引き継ぐみたいのはないの？」）
 // 前のアプリで確かめ済み（12/8 より前から使っている・日報を撮っている）なら、そのままタクシーの画面が開く
 function txTakeover(){ if(typeof window.APP_TAKEOVER!=="function"){ txSay("いまは引き継げません。開き直してください"); return; }
