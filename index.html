@@ -13,7 +13,7 @@
 /* Layout: one-screen cockpit. Status + numbers on top, big state-driven buttons below, today's log underneath. Dark only: used in the car at night. */
 :root{--sat:env(safe-area-inset-top,0px);
   --bg:#0f1316; --panel:#182027; --line:#2a353f; --fg:#eef3f6; --muted:#93a3b0;
-  --vacant:#3fb67f; --wait:#e0a33a; --hired:#e5574b; --info:#5aa7e6;
+  --vacant:#3fb67f; --wait:#e0a33a; --hired:#e5574b; --info:#5aa7e6; --sunc:#ff8a80; --satc:#82b1ff; --okt:#3fb67f; --badt:#e5574b;
   --font:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
   color-scheme:dark;
 }
@@ -26,7 +26,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:8px;fle
 .lamp{width:14px;height:14px;border-radius:50%;background:var(--muted)}
 .s-vacant .lamp{background:var(--vacant)} .s-cruise .lamp{background:var(--info)} .s-dispatch .lamp,.s-arrived .lamp{background:var(--hired)} .s-wait .lamp,.s-stand .lamp{background:var(--wait)} .s-hired .lamp{background:var(--hired)}
 .gps{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
-.gps.ok{color:var(--vacant);border-color:var(--vacant)} .gps.bad{color:var(--hired);border-color:var(--hired)}
+.gps.ok{color:var(--okt);border-color:var(--okt)} .gps.bad{color:var(--badt);border-color:var(--badt)}
 .stats{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1.2fr) minmax(0,.75fr) minmax(0,.95fr);gap:6px;font-variant-numeric:tabular-nums}
 .stat{background:var(--panel);border-radius:10px;padding:8px 8px}
 .stat b{display:block;font-size:clamp(17px,5.6vw,26px);white-space:nowrap} .stat span{font-size:14px;color:var(--muted);letter-spacing:.06em}
@@ -742,7 +742,7 @@ function jpHolYear(y){ if(HOL[y]) return HOL[y]; const h={}, k=(m,d)=>y+"-"+Stri
   return HOL[y]=h; }
 function jpHol(k){ return jpHolYear(Number(k.slice(0,4)))[k]||null; }
 // 日付の文字色：日曜・祝日は赤、土曜は青
-function dayColor(k){ const w=new Date(k+"T12:00:00").getDay(); return (w===0||jpHol(k))?"#ff8a80":w===6?"#82b1ff":null; }
+function dayColor(k){ const w=new Date(k+"T12:00:00").getDay(); return (w===0||jpHol(k))?"var(--sunc)":w===6?"var(--satc)":null; }
 const ymd=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
 function workLeft(p){ const days=(G.set&&G.set.workDays)||[]; const today=ymd(new Date()); const inP=days.filter(d=>d>=p.from&&d<=p.to); return {all:inP.length,left:inP.filter(d=>d>=today).length,has:inP.length>0}; }
 function setupOpen(only){
@@ -814,7 +814,7 @@ function setupOpen(only){
     h("出番の日","乗務する日を押してください（もう一度押すと外れます）");
     { const c=document.createElement("div"); c.className="chips"; ps.forEach((q,i)=>{ const b=btn(q.label.replace(/（.*/,""),"",()=>{ st.per=i; draw(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String(st.per===i)); c.append(b); }); bx.append(c); }
     const g=document.createElement("div"); g.style.cssText="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px";
-    "日月火水木金土".split("").forEach((w,i)=>{ const e=document.createElement("div"); e.textContent=w; e.style.cssText="text-align:center;font-size:14px;color:"+(i===0?"#ff8a80":i===6?"#82b1ff":"var(--muted)"); g.append(e); });
+    "日月火水木金土".split("").forEach((w,i)=>{ const e=document.createElement("div"); e.textContent=w; e.style.cssText="text-align:center;font-size:14px;color:"+(i===0?"var(--sunc)":i===6?"var(--satc)":"var(--muted)"); g.append(e); });
     const d0=new Date(p.from+"T12:00:00"), d1=new Date(p.to+"T12:00:00");
     for(let i=0;i<d0.getDay();i++) g.append(document.createElement("div"));
     for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){ const k=ymd(d), on=st.days.has(k);
@@ -1886,7 +1886,7 @@ async function calRender(){
     if(m.hrs>0.3){ const hh=Math.floor(m.hrs), mm=Math.round((m.hrs-hh)*60); const c2=mk("div","font-size:17px;text-align:center;color:var(--mut,#9fb3c8)","拘束 "+hh+"時間"+(mm?String(mm).padStart(2,"0")+"分":"")+(tk?"":"・営収/h "+fmtYen(Math.round(m.inc/m.hrs))+"円")); box.append(c2); }
     if(tk) box.append(mk("div","font-size:14px;text-align:center",indiv?"手取り＝営収＋キャンセル代等−経費":"手取り＝税抜営収×歩合 "+Math.round(rate*100)+"%（見込み。税金・社会保険は引く前）","note")); }
   const g=mk("div",null,null,"calg");
-  "日月火水木金土".split("").forEach((x,i)=>{ const e=mk("div",i===0?"color:#ff8a80":i===6?"color:#82b1ff":null,x,"w"); g.append(e); });
+  "日月火水木金土".split("").forEach((x,i)=>{ const e=mk("div",i===0?"color:var(--sunc)":i===6?"color:var(--satc)":null,x,"w"); g.append(e); });
   const d0=new Date(p.from+"T12:00:00"), d1=new Date(p.to+"T12:00:00");
   for(let i=0;i<d0.getDay();i++) g.append(document.createElement("div"));
   for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){ const k=ymd(d), ds=days[k]||[], inc=ds.reduce((a,x)=>a+x.inc,0);
