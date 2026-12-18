@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="hand">
+  <node id="1" lat="35.68100" lon="139.76700"><tag k="amenity" v="parking"/><tag k="fee" v="no"/><tag k="name" v="無料駐車場A"/><tag k="capacity" v="12"/></node>
+  <node id="2" lat="35.68101" lon="139.76701"><tag k="amenity" v="parking"/><tag k="fee" v="no"/></node>
+  <node id="3" lat="35.69000" lon="139.77000"><tag k="amenity" v="parking"/><tag k="fee" v="yes"/><tag k="name" v="有料"/></node>
+  <node id="4" lat="35.69100" lon="139.77100"><tag k="amenity" v="parking"/></node>
+  <node id="5" lat="35.69200" lon="139.77200"><tag k="amenity" v="parking"/><tag k="fee" v="no"/><tag k="access" v="private"/></node>
+  <node id="6" lat="35.70000" lon="139.78000"><tag k="amenity" v="taxi"/><tag k="name" v="駅前乗り場"/></node>
+  <node id="7" lat="35.71000" lon="139.79000"><tag k="amenity" v="fuel"/><tag k="fuel:lpg" v="yes"/><tag k="brand" v="ガス屋"/></node>
+  <node id="8" lat="35.71100" lon="139.79100"><tag k="amenity" v="fuel"/><tag k="fuel:diesel" v="yes"/></node>
+  <node id="11" lat="35.71200" lon="139.79200"><tag k="amenity" v="fuel"/><tag k="name" v="〇〇オートガススタンド"/></node>
+  <node id="12" lat="35.71300" lon="139.79300"><tag k="amenity" v="fuel"/><tag k="fuel:autogas" v="yes"/></node>
+  <node id="9" lat="35.72000" lon="139.80000"><tag k="amenity" v="toilets"/><tag k="fee" v="no"/><tag k="wheelchair" v="yes"/></node>
+  <node id="10" lat="35.72100" lon="139.80100"><tag k="amenity" v="toilets"/><tag k="access" v="private"/></node>
+  <node id="20" lat="35.73000" lon="139.81000"/><node id="21" lat="35.73000" lon="139.81100"/><node id="22" lat="35.73100" lon="139.81100"/><node id="23" lat="35.73100" lon="139.81000"/>
+  <way id="100"><nd ref="20"/><nd ref="21"/><nd ref="22"/><nd ref="23"/><nd ref="20"/><tag k="amenity" v="parking"/><tag k="fee" v="no"/><tag k="name" v="面の無料駐車場"/></way>
+  <node id="40" lat="35.74000" lon="139.82000"><tag k="amenity" v="charging_station"/><tag k="operator" v="充電会社"/><tag k="capacity" v="4"/></node>
+  <node id="41" lat="35.74100" lon="139.82100"><tag k="amenity" v="charging_station"/><tag k="bicycle" v="yes"/></node>
+  <node id="42" lat="35.74200" lon="139.82200"><tag k="amenity" v="public_bath"/><tag k="name" v="〇〇湯"/></node>
+  <node id="43" lat="35.74300" lon="139.82300"><tag k="amenity" v="public_bath"/><tag k="access" v="private"/></node>
+  <node id="30" lat="43.06000" lon="141.35000"><tag k="amenity" v="taxi"/></node>
+</osm>
