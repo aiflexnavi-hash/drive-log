@@ -8,17 +8,27 @@
 (function(){
   if(!/(^|\.)minnavi\.net$/.test(location.hostname)&&!window.MINNAVI_TEST) return;
   try{ localStorage.setItem("minnavi.app.lastMode","taxi"); }catch(e){}
-  document.documentElement.classList.add("in-minnavi");
+  document.documentElement.classList.add("in-minnavi"); if(/Android/i.test(navigator.userAgent)) document.documentElement.classList.add("android");
   // 色：昼はみんなびの地図と同じ明るい色、夜（18時〜6時）は車内で眩しくない暗い色（元のドライバーと同じ）
   const tone=()=>{ const h=new Date().getHours(); document.documentElement.classList.toggle("day",h>=6&&h<18); }; tone(); setInterval(tone,5*60000);
   const css=`
-html.in-minnavi.day{--bg:#e8f4fc;--panel:#ffffff;--line:#d3e2ee;--fg:#1c2b3a;--muted:#5b6f82;color-scheme:light}
+html.in-minnavi.day{--bg:#e8f4fc;--panel:#ffffff;--line:#d3e2ee;--fg:#1c2b3a;--muted:#3d5063;--sunc:#b3261e;--satc:#1a56c4;--okt:#14673f;--badt:#b3261e;color-scheme:light}
 html.in-minnavi.day .tabs button.on{background:#1c2b3a;color:#fff}
 html.in-minnavi body{padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+/* 日差しの下・運転中でも読める（12/19 パールさん「色が見にくくて読めない」「バッテリーがわからん」）：
+   ・うす色の字（補足・ラベル）を濃く、小さい字を少し大きく　・リンクは青の太字　・金額のぼかしは変えない */
+html.in-minnavi .yentip{font-size:14px;color:var(--fg)}
+html.in-minnavi .sub{font-size:13px}
+html.in-minnavi .stat span{color:var(--fg);opacity:.85}
+html.in-minnavi.day #goal .bar{background:#b8c9d9;height:16px}
+html.in-minnavi.day #goal .bar i{background:#1b7a4e}
+html.in-minnavi.day a:not(.lg):not(#mnNav a){color:#0b4ea2;font-weight:700}
 html.in-minnavi #verBar{display:none!important}
 html.in-minnavi .tbar.trial{display:none}
 /* スマホ上の時計の帯の下に、ずらした中身が透けて重ならないように（12/8 パールさん） */
 html.in-minnavi body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:3900;pointer-events:none}
+/* Android は上の帯（時計・電池）の字が白で、昼の明るい色だと電池の％が見えなかった（12/19 パールさん「バッテリーがわからん」）。昼も帯だけ濃い色にして白い字を読めるようにする（iPhone は字が自動で黒/白になるので触らない） */
+html.in-minnavi.day.android body::before{background:#1c2b3a}
 #mnTop{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 6px 6px 6px;margin-bottom:2px}
 #mnTop .lg{width:44px;height:44px;border-radius:50%;background:#ff5a5f;color:#fff;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;flex:none;text-decoration:none}
 #mnTop .tt{flex:1;font-size:19px;font-weight:700;color:var(--fg)}
