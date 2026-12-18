@@ -17,6 +17,7 @@
   <node id="40" lat="35.74000" lon="139.82000"><tag k="amenity" v="charging_station"/><tag k="operator" v="充電会社"/><tag k="capacity" v="4"/></node>
   <node id="41" lat="35.74100" lon="139.82100"><tag k="amenity" v="charging_station"/><tag k="bicycle" v="yes"/></node>
   <node id="42" lat="35.74200" lon="139.82200"><tag k="amenity" v="public_bath"/><tag k="name" v="〇〇湯"/></node>
+  <node id="44" lat="35.74400" lon="139.82400"><tag k="amenity" v="public_bath"/><tag k="name" v="岩盤浴＆ボディエステサロン"/></node>
   <node id="43" lat="35.74300" lon="139.82300"><tag k="amenity" v="public_bath"/><tag k="access" v="private"/></node>
   <node id="30" lat="43.06000" lon="141.35000"><tag k="amenity" v="taxi"/></node>
 </osm>

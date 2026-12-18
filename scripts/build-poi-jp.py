@@ -38,6 +38,9 @@ def classify(t):
         return 'e'
     if am == 'public_bath':
         if acc in ('private', 'no'): return None
+        nm = ' '.join(t.get(k, '') for k in ('name', 'name:ja', 'brand', 'operator'))
+        # 12-18 「岩盤浴＆ボディエステサロン」など、銭湯でないお店が public_bath と付いているものは除く
+        if any(w in nm for w in ('サロン', 'エステ', 'マッサージ', '整体', 'リラク', 'ヘッドスパ', '美容', 'ネイル', '鍼', '整骨')): return None
         return 's'
     return None
 
