@@ -1,0 +1,41 @@
+# OpenStreetMap の飲食店・お店に営業時間がどれだけ付いているかを数えるだけ（取り込みはしない）。結果はこの実行の「Summary」に表で出る。
+# 数えるのは scripts/shop-stat.py。データ © OpenStreetMap contributors（ODbL）。Google のデータは使わない。
+name: shop-stat
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/shop-stat.yml", "scripts/shop-stat.py", "scripts/test-shop-stat.py"]
+concurrency: { group: shop-stat, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  region:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [hokkaido, tohoku, kanto, chubu, kansai, chugoku, shikoku, kyushu]
+    defaults:
+      run: { shell: "bash -eo pipefail {0}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q osmium
+      - run: python3 scripts/test-shop-stat.py
+      - name: 地図をダウンロード（${{ matrix.r }}）
+        run: |
+          curl -fL --retry 8 --retry-delay 30 --retry-all-errors --speed-limit 100000 --speed-time 60 -A "minnavi-shop-stat/0.1 (+https://minnavi.net)" \
+            -o r.pbf "https://download.geofabrik.de/asia/japan/${{ matrix.r }}-latest.osm.pbf"
+      - run: python3 scripts/shop-stat.py r.pbf -o ${{ matrix.r }}.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "shop-${{ matrix.r }}", path: "${{ matrix.r }}.json", retention-days: 7 }
+  sum:
+    needs: region
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "shop-*", merge-multiple: true, path: ls }
+      - run: |
+          ls ls
+          { echo "## OpenStreetMap の営業時間の付き方（$(date -u +%F)）"; python3 scripts/shop-stat.py --sum ls/*.json; } | tee -a "$GITHUB_STEP_SUMMARY"
