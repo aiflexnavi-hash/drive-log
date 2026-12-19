@@ -1461,7 +1461,7 @@ async function dayData(){
     const t=rd.reduce((a,e)=>a+(Number(e.amount)||0),0), fee=my.filter(e=>e.type==="dispatch_cancel").reduce((a,e)=>a+(Number(e.fee)||0),0)+rd.reduce((a,e)=>a+(Number(e.tip)||0),0);
     const odo=(sh.odoStart!=null&&sh.odoEnd!=null&&sh.odoEnd>sh.odoStart)?sh.odoEnd-sh.odoStart:null;
     if(sh.end&&sh.kmApp==null) kmLater.push(sh.id);
-    add(ymd(new Date(sh.start)),{id:sh.id,pk:my.filter(e=>e.type==="pickup"&&e.at).map(e=>{ const d=new Date(e.at); return {m:d.getHours()*60+d.getMinutes(),k:e.kind||""}; }),kc:kindCount(my.filter(e=>e.type==="pickup").map(e=>e.kind)),rl:rd.map(e=>({f:Number(e.amount)||0,from:"",to:"",on:e.at?hhmm(e.at):""})),km:odo!=null?odo:(Number(sh.kmApp)||0),hk:Number(sh.kmHiredApp)||0,hkBase:sh.kmHiredApp!=null?Number(sh.kmApp)||0:0,inc:t,fee,ex:Math.round(t/1.1),rides:rd.length,hours:sh.end?(sh.end-sh.start)/3600000:null,start:hhmm(sh.start),end:sh.end?hhmm(sh.end):null,live:!sh.end,rep:false}); });
+    add(ymd(new Date(sh.start)),{id:sh.id,st:sh.start,pk:my.filter(e=>e.type==="pickup"&&e.at).map(e=>{ const d=new Date(e.at); return {m:d.getHours()*60+d.getMinutes(),k:e.kind||""}; }),kc:kindCount(my.filter(e=>e.type==="pickup").map(e=>e.kind)),rl:rd.map(e=>({f:Number(e.amount)||0,from:"",to:"",on:e.at?hhmm(e.at):""})),km:odo!=null?odo:(Number(sh.kmApp)||0),hk:Number(sh.kmHiredApp)||0,hkBase:sh.kmHiredApp!=null?Number(sh.kmApp)||0:0,inc:t,fee,ex:Math.round(t/1.1),rides:rd.length,hours:sh.end?(sh.end-sh.start)/3600000:null,start:hhmm(sh.start),end:sh.end?hhmm(sh.end):null,live:!sh.end,rep:false}); });
   // 同じ乗務の「日報」と「アプリの記録」は1回だけ数える（12/6 パールさん「二重計上？」）。日報の id が乗務と違うとき（写真から読んだ日報など）も、
   // 同じ日で出庫の時刻が90分以内、または営収が同じなら同じ乗務とみなし、アプリの記録は合計から外して、その日の中身にだけ並べる
   V.dups={}; const hm2m=t=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return m?Number(m[1])*60+Number(m[2]):null; };
@@ -1477,7 +1477,7 @@ async function dayData(){
   Object.keys(days).forEach(k=>{ if(!repsNear(k).length) return; const own=(days[k]||[]).filter(x=>x.rep);
     const C=own.length?own.map(r=>({r,k})):[-1,1].flatMap(n=>{ const kk=dOff(k,n); return appOn(kk)?[]:(days[kk]||[]).filter(x=>x.rep).map(r=>({r,k:kk})); });
     days[k]=days[k].filter(x=>{ if(x.rep||x.live) return true; const a=hm2m(x.start);
-      const hit=C.find(({r})=>{ const b=hm2m(r.start); const near=a!=null&&b!=null&&Math.min(Math.abs(a-b),1440-Math.abs(a-b))<=90; return near||(x.inc>0&&r.inc===x.inc); });
+      const hit=C.find(({r})=>{ if(r.at>0&&x.st&&x.st>r.at+3600000) return false; /* 日報を保存した時刻より後に始まった乗務は、その日報の乗務ではない（12/19 入庫したら「この日の記録はありません」） */ const b=hm2m(r.start); const near=a!=null&&b!=null&&Math.min(Math.abs(a-b),1440-Math.abs(a-b))<=90; return near||(x.inc>0&&r.inc===x.inc); });
       if(hit){ (V.dups[hit.k]=V.dups[hit.k]||[]).push(x);
         fillK(hit.r,x.pk); }
       return !hit; }); });
@@ -4690,8 +4690,10 @@ async function routeRender(){
    上：成績カード（売上は税抜で大きく・目標達成の円・出庫/入庫/稼働・回数・時間売上・平均/最高単価・走行距離・画像で共有）
    下：走行履歴（実車＝赤・空車＝灰の線、乗車した所に番号、走行／乗車地点の切り替え、再生スライダーと ¼・½・1・2倍、実車・実車率・営収） */
 const DR={map:null,timer:null};
-async function dayRepData(k){
+async function dayRepData(k,sid){
   const days=await dayData(), ds=(days[k]||[]).filter(x=>!x.live), dup=(V.dups&&V.dups[k])||[];
+  /* 入庫した乗務そのものは、日報と重なると判断された場合でも必ず出す */
+  if(!ds.length&&sid){ const f=Object.values(V.dups||{}).flat().find(y=>y.id===sid&&!y.live); if(f) ds.push(f); }
   if(!ds.length) return null;
   const inc=ds.reduce((a,x)=>a+x.inc,0), ex=ds.reduce((a,x)=>a+(x.ex||Math.round(x.inc/1.1)),0), n=ds.reduce((a,x)=>a+(x.rides||0),0);
   // 稼働：日報に時間が無いときは出庫・入庫の時刻から（夜をまたぐときは翌日）
@@ -4722,7 +4724,7 @@ function dayRepOpen(k,opt){ opt=opt||{};
   const top=mk("div","display:flex;align-items:center;gap:8px;margin-bottom:8px"); top.append(mk("h2","font-size:22px;margin:0;flex:1",opt.end?"おつかれさまでした":"その日の成績"));
   const x=btn("✕","ghost",()=>{ clearInterval(DR.timer); DR.timer=null; if(fb) fb.style.visibility=""; ov.remove(); try{ if(DR.map) DR.map.remove(); }catch(e){} DR.map=null; }); x.dataset.free="1"; x.setAttribute("aria-label","閉じる"); x.style.cssText="min-width:48px;min-height:48px;font-size:22px"; top.append(x); bx.append(top);
   const body=mk("div"); bx.append(body); body.append(mk("p","font-size:18px","読み込み中…","note"));
-  dayRepData(k).then(d=>{ body.replaceChildren(); if(!d){ body.append(mk("p","font-size:18px","この日の記録はありません。","note")); return; } dayRepCard(body,d);
+  dayRepData(k,opt.end).then(d=>{ body.replaceChildren(); if(!d){ body.append(mk("p","font-size:18px","この日の記録はありません。","note")); return; } dayRepCard(body,d);
     // 入庫したら：成績のすぐ下に「日報を撮る」（入庫タブはなくした。12/14）
     if(opt.end){ const nb=btn("📷 この乗務の日報を撮る","vacant",()=>{ x.click(); N.pick=opt.end; setView("after"); const f=$("nipFile"); if(f) f.click(); }); nb.dataset.free="1"; nb.style.cssText="width:100%;min-height:64px;font-size:21px;margin-top:12px"; body.append(nb, mk("div","font-size:15px;margin-top:4px","撮ると、アプリの記録が日報に合わせて直ります。あとでも「記録」から撮れます。","note")); }
     dayRepRoute(body,d); }); }

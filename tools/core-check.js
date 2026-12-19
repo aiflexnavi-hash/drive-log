@@ -26,6 +26,17 @@ function data() { const docs = []; let u = 1;
       for (let m = 0; m <= 420; m += 5) { const j = W.findIndex(w => w[0] >= m), a = W[Math.max(0, j - 1)], z = W[j], f = z[0] === a[0] ? 1 : (m - a[0]) / (z[0] - a[0]); pts.push([Math.round((st + m * M) / 1000), a[1] + (z[1] - a[1]) * f, a[2] + (z[2] - a[2]) * f]); }
       docs.push({ c: 'tracks', i: id + '-t', u: u++, d: { shift: id, from: pts[0][0], to: pts[pts.length - 1][0], pts } }); }
   }
+  // 前の夜の日報が「今日の日付」で保存されていて、その夜にまた出庫して入庫したとき（12/19 パールさん「入庫したら この日の記録はありません」）
+  { const st = new Date(new Date(NOW - 20 * DAY + 9 * 3600000).toISOString().slice(0, 10) + 'T19:10:00+09:00').getTime();
+    docs.push({ c: 'reports', i: 'repPrev', u: u++, d: { date: new Date(st + 9 * 3600000).toISOString().slice(0, 10), start: '19:00', end: '07:00', total: 61000, count: 4, verified: 'photo-device', at: st - 11 * 3600000, rides: [{ on: '20:00', fare: 61000, from: '北区' }] } });
+    docs.push({ c: 'shifts', i: 'shP', u: u++, d: { start: st, end: st + 8 * 3600000 } });
+    docs.push({ c: 'events', i: 'shP-1', u: u++, d: { shift: 'shP', type: 'pickup', kind: '手上げ', at: st + 30 * M } });
+    docs.push({ c: 'events', i: 'shP-2', u: u++, d: { shift: 'shP', type: 'dropoff', amount: 12345, at: st + 50 * M } }); }
+  { const st = new Date(new Date(NOW - 17 * DAY + 9 * 3600000).toISOString().slice(0, 10) + 'T19:10:00+09:00').getTime();   // 前の日の日報（別の日付）と、毎日同じ時刻に出る次の乗務
+    docs.push({ c: 'reports', i: 'repPrev2', u: u++, d: { date: new Date(st - DAY + 9 * 3600000).toISOString().slice(0, 10), start: '19:00', end: '07:00', total: 58000, count: 4, verified: 'photo-device', at: st - 11 * 3600000, rides: [{ on: '20:00', fare: 58000, from: '北区' }] } });
+    docs.push({ c: 'shifts', i: 'shP2', u: u++, d: { start: st, end: st + 8 * 3600000 } });
+    docs.push({ c: 'events', i: 'shP2-1', u: u++, d: { shift: 'shP2', type: 'pickup', kind: '手上げ', at: st + 30 * M } });
+    docs.push({ c: 'events', i: 'shP2-2', u: u++, d: { shift: 'shP2', type: 'dropoff', amount: 23456, at: st + 50 * M } }); }
   // 夜をまたぐ乗務：アプリの記録は出庫日、写真の日報は次の日の日付（12/9 パールさん「1日分しか働いてないのに2日分」）
   { const st = new Date(new Date(NOW - 2 * DAY + 9 * 3600000).toISOString().slice(0, 10) + 'T22:00:00+09:00').getTime(), nd = new Date(st + DAY + 9 * 3600000).toISOString().slice(0, 10);
     docs.push({ c: 'shifts', i: 'shN', u: u++, d: { start: st, end: st + 9 * 3600000 } });
@@ -121,6 +132,8 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     { const vis = all + '\n' + await p.evaluate(() => document.body.innerText); ok(!/(?<![お旅乗顧来集])客(?!様|単価)/.test(vis), '画面に「客」と書かない（お客様・方。12/9 パールさん）'); }
     const nN = await p.evaluate(async () => { let n = 0; for (let i = 0; i < 20; i++) { const d = await dayData(); n = Object.values(d).flat().filter(x => x.inc === 49860).length; if (n) break; await new Promise(r => setTimeout(r, 300)); } return n; });   // 保存先からの読み込みが済むまで待つ（読み込み前に数えると0件になる）
     ok(nN === 1, '夜をまたぐ乗務を、日報（次の日の日付）とアプリの記録で二重に数えない（' + nN + '件）');
+    { const pv2 = await p.evaluate(async () => { const d = await dayData(); const k = Object.keys(d).find(k => d[k].some(y => y.id === 'shP2')); const r = k ? await dayRepData(k, 'shP2') : null; return JSON.stringify({ own: !!k, card: !!r && r.inc >= 23456 }); }); ok(/"own":true,"card":true/.test(pv2), '毎日同じ時刻に出る人：前の日の日報があっても、次の乗務が消えず、入庫後の成績が出る（' + pv2 + '）'); }
+    { const pv = await p.evaluate(async () => { const d = await dayData(); const all = Object.values(d).flat(); const x = all.find(y => y.id === 'shP'); const r = await dayRepData(Object.keys(d).find(k => d[k].some(y => y.id === 'shP')) || ymd(new Date()), 'shP'); return JSON.stringify({ own: !!x, card: !!r && r.inc >= 12345 }); }); ok(/"own":true,"card":true/.test(pv), '前の夜の日報が同じ日付で入っていても、その夜の乗務は別の乗務として数え、入庫後の成績が出る（' + pv + '）'); }
     { const kk = await p.evaluate(async () => { const d = await dayData(); const x = Object.values(d).flat().find(y => y.id === 'sh2'); return x ? JSON.stringify(x.kc) : 'none'; }); ok(/乗り場/.test(kk) && /手上げ/.test(kk) && !/不明/.test(kk), '日報のある乗務でも、アプリで入れた乗り方（手上げ・乗り場など）が「不明」にならず数えられる（' + kk + '）'); }
     const gl = await p.evaluate(() => [...document.querySelectorAll('a')].filter(a => /を見る$|見る$/.test(a.textContent)).map(a => [a.getAttribute('href'), a.target]));
     ok(gl.length && gl.every(([h, t]) => /^\/app\/\?from=taxi&look=[0-9.]+,[0-9.]+&name=/.test(h) && t !== '_blank'), '「〇〇を見る」はみんなびの地図をこの画面のまま開く（タクシーの画面に戻されない・行き先に入れず地図で見せる）（' + gl.length + '件）');

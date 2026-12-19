@@ -146,7 +146,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     Object.values(store).forEach(r=>{ if(r.c!=="reports"||!r.d||r.i==="settings"||String(r.i).startsWith("past-")||(store["shifts/"+r.i]&&store["shifts/"+r.i].d)) return;
       const dt=String(r.d.date||""); if(!/^\d{4}-\d\d-\d\d$/.test(dt)) return;
       const hm=/^(\d{1,2}):(\d\d)/.exec(String(r.d.start||"")); const want=hm?(+hm[1])*60+(+hm[2]):null;
-      const cand=sh.filter(x=>(ymd(x.d.start)===dt||(ymd(x.d.start+86400000)===dt&&x.d.end&&ymd(x.d.end)===dt))&&!(store["reports/"+x.i]&&store["reports/"+x.i].d)).map(x=>{ const d=new Date(x.d.start), m=d.getHours()*60+d.getMinutes(); return {x,gap:want==null?0:Math.min(Math.abs(m-want),1440-Math.abs(m-want))}; }).filter(o=>o.gap<=90).sort((p,q)=>p.gap-q.gap);
+      const cand=sh.filter(x=>(ymd(x.d.start)===dt||(ymd(x.d.start+86400000)===dt&&x.d.end&&ymd(x.d.end)===dt))&&!(store["reports/"+x.i]&&store["reports/"+x.i].d)&&!(r.d.at>0&&r.d.at<x.d.start-3600000)).map(x=>{ const d=new Date(x.d.start), m=d.getHours()*60+d.getMinutes(); return {x,gap:want==null?0:Math.min(Math.abs(m-want),1440-Math.abs(m-want))}; }).filter(o=>o.gap<=90).sort((p,q)=>p.gap-q.gap);
       if(!cand.length) return; const to=cand[0].x; write("reports",to.i,{...r.d,shift:to.i}); write("reports",r.i,null); did=true; });
     return did; }
   function pill(){
