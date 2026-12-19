@@ -110,6 +110,9 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(sp7, '乗車位置に「配車か」が付く（地図で手上げと見分ける）');
     const st = await p.evaluate(() => JSON.parse(localStorage.getItem('myStands') || '[]').length);
     ok(st >= 1, '乗り場の場所が記録から自動で集まる（' + st + 'か所）');
+    { const sm = await p.evaluate(async () => { const at = Date.now(); standMark({ lat: 34.6837, lng: 135.4655, at }); standMark({ lat: 34.68372, lng: 135.46552, at }); const l = standsAuto().filter(o => kmBetween(o.lat, o.lng, 34.6837, 135.4655) < 0.05); rulesListOpen(); await new Promise(r => setTimeout(r, 400)); const t = document.body.innerText; [...document.querySelectorAll('button')].filter(b => b.textContent === '閉じる').forEach(b => b.click()); return JSON.stringify({ n: l.length, qp: l[0] && l[0].qp, me: l[0] && l[0].me, txt: /並んだ記録/.test(t) }); });
+      ok(/"n":1,"qp":2,"me":2,"txt":true/.test(sm), '知らない場所で「乗り場に並ぶ」を押したら、乗せる前でもその場で自分の乗り場として覚え、乗り場の一覧に「並んだ記録」と出る（同じ所を2回押しても1か所・' + sm + '）'); }
+
     const rl = await p.evaluate(async () => { rulesListOpen(); await new Promise(r => setTimeout(r, 500)); const t = document.body.innerText; [...document.querySelectorAll('button')].filter(b => b.textContent === '閉じる').forEach(b => b.click()); return t; });
     ok(/記録から見つかった乗り場（ルールはまだ）/.test(rl) && /ここのルールを書く/.test(rl), '集めた乗り場が「乗り場ルール」に出て、ルールを書ける');
     ok(/📍 場所のずれを直す/.test(rl), '集めた乗り場に「場所のずれを直す」がある（12/10 パールさん）');

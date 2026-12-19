@@ -523,7 +523,7 @@ async function record(type, extra={}){
     await S.db.collection("events").add(doc);
     toast("✓ 記録しました："+(TYPE[type]||type)+(extra.src==="auto"?"（自動）":""));
     if(type==="pickup"||type==="dropoff") liveSend(type);
-    if(type==="stand_pos") rkQueue(doc.n); if(type==="stand_start") rkStandAt(doc);
+    if(type==="stand_pos") rkQueue(doc.n); if(type==="stand_start"){ rkStandAt(doc); try{ standMark(doc); }catch(e){} }
     if(SIGHT.includes(type)) sightSend(doc); else if(type==="pickup"){ const st=[...S.events].reverse().find(e=>e.at<doc.at&&["dropoff","stand","wait","shift_start","rest_end"].includes(e.type)&&e.shift===doc.shift);   // 空車になってから乗せるまで（乗り場の枯渇の自動の見分け・統計に使う）
       sightSend({...doc,type:doc.kind==="手上げ"?"took_hail":doc.kind==="乗り場"?"took_rank":"took_ride",gap:st?Math.round((doc.at-st.at)/1000):null}); }   // 乗せた：手上げならその辺りの「手上げのお客様」の知らせを消す。どれでも、枯渇の報告が本当だったかの確かめ・統計に使う
     if(type==="shift_end" && S.shift){ if(extra.late){ const b=trackBuf(); if(b&&b.pts){ b.pts=b.pts.filter(x=>x[0]*1000<=doc.at+60000); try{ localStorage.setItem("trkbuf",JSON.stringify(b)); }catch(e){} } } trackSave(true); if(extra.late){ const sid=S.shift.id, lim=doc.at+60000; // 入庫のあとに記録された走行（家での移動など）を消す
@@ -2841,7 +2841,9 @@ function myData(force){
   // みんなびの中では、本体の地図に重ねる「乗車地」のために、自分の乗車の位置だけを同じ端末に書き残す（12/8。送らない・この端末の中だけ）
   // 乗り場の場所を記録から自動で集める（乗り場から乗せた所を約300mでまとめる。12/8 パールさん「自動収集したスポットを地点登録して、ルールなど書き込み」）
   try{ const cl=[]; rides.filter(r=>r.kind==="乗り場"&&r.lat!=null&&!r.rough).forEach(r=>{ const c=cl.find(c=>kmBetween(c.lat,c.lng,r.lat,r.lng)<0.3); if(c){ c.n++; if(r.wait!=null){ c.ws+=r.wait; c.wn++; } if(!c.name&&r.from) c.name=String(r.from); } else cl.push({lat:r.lat,lng:r.lng,n:1,ws:r.wait||0,wn:r.wait!=null?1:0,name:r.from?String(r.from):""}); });
-    localStorage.setItem("myStands",JSON.stringify(cl.map(c=>({lat:Math.round(c.lat*1e5)/1e5,lng:Math.round(c.lng*1e5)/1e5,n:c.n,wait:c.wn?Math.round(c.ws/c.wn):null,name:c.name.slice(0,30)})))); standsShare(); }catch(e){}
+    /* 「乗り場に並ぶ」を押した所も、乗せる前から乗り場として覚える（12/20 パールさん「西九条で並ぶを押しても乗り場に登録されない」。知らない乗り場でも、押したらその場で自分の乗り場になる） */
+    (evs||[]).filter(e=>e.type==="stand_start"&&e.lat!=null&&isFinite(e.lat)).forEach(e=>{ const c=cl.find(c=>kmBetween(c.lat,c.lng,e.lat,e.lng)<0.3); if(c) c.p=(c.p||0)+1; else cl.push({lat:e.lat,lng:e.lng,n:0,p:1,ws:0,wn:0,name:""}); });
+    localStorage.setItem("myStands",JSON.stringify(cl.map(c=>({lat:Math.round(c.lat*1e5)/1e5,lng:Math.round(c.lng*1e5)/1e5,n:c.n,p:c.p||0,wait:c.wn?Math.round(c.ws/c.wn):null,name:c.name.slice(0,30)})))); standsShare(); }catch(e){}
   if(txIn()){ try{ const mine=rides.filter(r=>r.lat!=null&&r.lng!=null).slice(-3000).map(r=>{ const d=new Date(r.t); return [Math.round(r.lat*1e5)/1e5,Math.round(r.lng*1e5)/1e5,d.getHours()*60+d.getMinutes(),d.getDay(),r.fare||0,r.rough?1:0,(r.app||/アプリ|迎車|配車|予約|無線/.test(String(r.kind||"")))?1:0]; });   /* 7番目＝配車（アプリ・無線。12/9 パールさん「手上げポイントだと思って行ってしまう」） */
     localStorage.setItem("minnavi.taxi.spots",JSON.stringify({at:Date.now(),mine})); }catch(e){} }
   MD.v={duty,rides,rings}; MD.at=Date.now(); MD.p=null; return MD.v; })();
@@ -3434,8 +3436,16 @@ function txRuleFromUrl(){ const m=/[?&]rule=([^&]+)/.exec(location.search); if(!
     if(q.fix) ruleOpen(r?r.r:{name:String(q.name||"").slice(0,40),lat:+q.lat,lng:+q.lng,auto:1},{fix:1}); else if(r) ruleView(r.r); else ruleOpen({name:String(q.name||"").slice(0,40),lat:+q.lat,lng:+q.lng,auto:1}); };
   setTimeout(go,300); }
 // 記録から見つかった乗り場（自分の記録＋みんなの記録）のうち、まだルールが書かれていない所
+/* 「乗り場に並ぶ」を押したら、その場で自分の乗り場として覚える。知っている乗り場（地図データ・ルール・自分の記録）の近くなら何も足さない */
+function standMark(doc){ if(!doc||doc.lat==null||!isFinite(doc.lat)){ toast("位置が取れていないので、乗り場には覚えられませんでした"); return; }
+  let mine=[]; try{ mine=JSON.parse(localStorage.getItem("myStands")||"[]"); if(!Array.isArray(mine)) mine=[]; }catch(e){}
+  const c=mine.find(x=>kmBetween(x.lat,x.lng,doc.lat,doc.lng)<0.3);
+  if(c){ c.p=(c.p||0)+1; }
+  else { const known=(typeof rkRanks==="function"?rkRanks():[]).some(r=>kmBetween(r.lat,r.lng,doc.lat,doc.lng)<0.15);
+    mine.push({lat:Math.round(doc.lat*1e5)/1e5,lng:Math.round(doc.lng*1e5)/1e5,n:0,p:1,wait:null,name:""}); if(!known) setTimeout(()=>toast("✓ ここを乗り場として覚えました（あなたの記録）"),1200); }
+  try{ localStorage.setItem("myStands",JSON.stringify(mine)); standsShare(); }catch(e){} }
 function standsAuto(){ let mine=[]; try{ mine=JSON.parse(localStorage.getItem("myStands")||"[]"); }catch(e){}
-  const out=mine.map(x=>({lat:x.lat,lng:x.lng,name:x.name||"",me:x.n,wait:x.wait,all:0}));
+  const out=mine.map(x=>({lat:x.lat,lng:x.lng,name:x.name||"",me:x.n||x.p||0,qp:x.n?0:(x.p||0),wait:x.wait,all:0}));
   let ci=(CR.data&&CR.data.items)||null; if(!ci){ try{ ci=(JSON.parse(localStorage.getItem("minnavi.taxi.crowd")||"null")||{}).items||[]; }catch(e){ ci=[]; } }
   ci.filter(x=>x.kd==="乗り場"&&x.lat!=null&&!x.lock).forEach(x=>{ const o=out.find(o=>kmBetween(o.lat,o.lng,x.lat,x.lng)<0.3); if(o){ o.all=x.n||0; if(!o.name&&x.lb) o.name=x.lb; if(o.wait==null&&x.wait!=null) o.wait=x.wait; } else out.push({lat:x.lat,lng:x.lng,name:x.lb||"",me:0,wait:x.wait??null,all:x.n||0}); });
   let ns=[]; try{ ns=JSON.parse(localStorage.getItem("minnavi.taxi.notStand")||"[]"); if(!Array.isArray(ns)) ns=[]; }catch(e){}   /* みんなびの地図で「ここは乗り場ではない」と消した所（12/9 パールさん） */
@@ -4364,7 +4374,7 @@ function rulesListOpen(){ rulesSync(true); const pos=S.pos&&Date.now()-S.pos.at<
       bx.append(mk("div","font-size:15px;line-height:1.5;margin-bottom:6px","乗り場から乗せた記録の場所を、自動で集めています。知っていることを書くと、みんなの乗り場ルールになります。","note"));
       au.forEach(({o,km})=>{ const c=mk("div","border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0");
         c.append(mk("div","font-size:18px;font-weight:700",(o.name||"名前のない乗り場")+kmTxt(km)));
-        c.append(mk("div","font-size:15px;color:var(--muted)",[o.me?"自分 "+o.me+"回":"",o.all?"みんな "+o.all+"回":"",o.wait!=null?"並んでから乗るまで 平均"+o.wait+"分":""].filter(Boolean).join("・")));
+        c.append(mk("div","font-size:15px;color:var(--muted)",[o.me?"自分 "+o.me+"回"+(o.qp?"（並んだ記録）":""):"",o.all?"みんな "+o.all+"回":"",o.wait!=null?"並んでから乗るまで 平均"+o.wait+"分":""].filter(Boolean).join("・")));
         const g2=mk("div","margin-top:6px",null,"grid"), b=btn("ここのルールを書く","ghost",()=>{ ov.remove(); ruleOpen({name:o.name,lat:o.lat,lng:o.lng,auto:1}); }), b2=btn("📍 場所のずれを直す","ghost",()=>{ ov.remove(); ruleOpen({name:o.name,lat:o.lat,lng:o.lng,auto:1},{fix:1}); }); [b,b2].forEach(x=>{ x.dataset.free="1"; x.style.cssText="min-height:44px;font-size:16px"; }); g2.append(b,b2); c.append(g2); bx.append(c); }); } }
   const cb=btn("閉じる","ghost wide",()=>ov.remove()); cb.dataset.free="1"; cb.style.cssText="width:100%;margin-top:12px"; bx.append(cb); }
 async function stnSync(){
