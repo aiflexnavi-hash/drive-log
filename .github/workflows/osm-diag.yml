@@ -2,19 +2,42 @@ name: osm-diag
 on:
   push:
     branches: [claude/project-thread-d198q4]
-    paths: [.github/workflows/osm-diag.yml]
+    paths: [.github/workflows/osm-diag.yml, .github/osm-diag-reqs.json]
 jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: OSM roads and turn restrictions around 西の庄町 (吹田) from Geofabrik
+      - uses: actions/checkout@v4
+      - name: 西の庄町（吹田）の小さい地図で道さがしを動かし、外す点ありなしを比べる
         run: |
           sudo apt-get install -y -qq osmium-tool > /dev/null
-          curl -fL --retry 5 --retry-all-errors --retry-delay 10 -A "minnavi-owtest/0.1 (+https://minnavi.net)" -o box.osm "https://api.openstreetmap.org/api/0.6/map?bbox=135.5140,34.7588,135.5200,34.7628"
-          ls -la box.osm
-          osmium tags-filter box.osm w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential r/type=restriction -o hw.pbf --overwrite
-          echo ==== ways2
-          osmium cat hw.pbf -f opl | grep -E "^w|^r"
-          echo ==== nodes2
-          osmium cat hw.pbf -f opl | grep -E "^n" | awk '{print $1, $NF, $(NF-1)}'
-          echo ==== end
+          mkdir -p work && cd work
+          curl -fL --retry 5 --retry-all-errors --retry-delay 10 -A "minnavi-owtest/0.1 (+https://minnavi.net)" -o box.osm "https://api.openstreetmap.org/api/0.6/map?bbox=135.505,34.750,135.535,34.768"
+          osmium cat box.osm -o box.osm.pbf --overwrite
+          ls -la
+          docker run --rm -v "$PWD":/data ghcr.io/valhalla/valhalla:latest bash -c "cd /data && valhalla_build_config --mjolnir-tile-dir /data/tiles --mjolnir-admin '' --mjolnir-timezone '' > valhalla.json && valhalla_build_tiles -c valhalla.json box.osm.pbf > build.log 2>&1; tail -3 build.log"
+          python3 - <<'PY'
+          import json,subprocess
+          reqs=json.load(open('../.github/osm-diag-reqs.json'))
+          def dec(s):
+              i=lat=lng=0;o=[]
+              while i<len(s):
+                  v=[]
+                  for _ in (0,1):
+                      sh=r=0
+                      while True:
+                          b=ord(s[i])-63;i+=1;r|=(b&31)<<sh;sh+=5
+                          if b<32:break
+                      v.append(~(r>>1) if r&1 else r>>1)
+                  lat+=v[0];lng+=v[1];o.append((lat/1e6,lng/1e6))
+              return o
+          for k,q in reqs.items():
+              out=subprocess.run(['docker','run','--rm','-v','/home/runner/work/drive-log/drive-log/work:/data','ghcr.io/valhalla/valhalla:latest','valhalla_service','/data/valhalla.json','route',json.dumps(q)],capture_output=True,text=True).stdout
+              try: d=json.loads(out)
+              except Exception: print(k,'ERR',out[:300]); continue
+              if 'trip' not in d: print(k,'NOROUTE',str(d)[:300]); continue
+              L=d['trip']['legs'][0]; p=dec(L['shape'])
+              print('====',k,'km',L['summary']['length'],'north',max(a for a,b in p)>34.7615)
+              print('   ',[(round(a,5),round(b,5)) for a,b in p[:30]])
+              for m in L['maneuvers'][:6]: print('   ',m['type'],m['instruction'])
+          PY
