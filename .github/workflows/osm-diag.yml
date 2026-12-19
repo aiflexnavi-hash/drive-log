@@ -13,7 +13,9 @@ jobs:
           curl -fL --retry 8 --retry-all-errors --retry-delay 30 --speed-limit 100000 --speed-time 60 -A "minnavi-owtest/0.1 (+https://minnavi.net)" -o kansai.pbf "https://download.geofabrik.de/asia/japan/kansai-latest.osm.pbf"
           ls -la kansai.pbf
           osmium extract -b 135.5140,34.7588,135.5200,34.7628 kansai.pbf -o box.pbf --overwrite -s complete_ways
-          osmium tags-filter box.pbf w/highway r/type=restriction -o hw.pbf --overwrite
-          osmium cat hw.pbf -f opl | grep -E "^w|^r" | head -200
-          echo ==== nodes
-          osmium cat hw.pbf -f opl | grep -E "^n" | awk '{print $1, $NF, $(NF-1)}' | head -600
+          osmium tags-filter box.pbf w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential r/type=restriction -o hw.pbf --overwrite
+          echo ==== ways2
+          osmium cat hw.pbf -f opl | grep -E "^w|^r"
+          echo ==== nodes2
+          osmium cat hw.pbf -f opl | grep -E "^n" | awk '{print $1, $NF, $(NF-1)}'
+          echo ==== end
