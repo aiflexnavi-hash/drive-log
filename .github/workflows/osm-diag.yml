@@ -10,7 +10,7 @@ jobs:
       - name: OSM roads and turn restrictions around 西の庄町 (吹田) from Geofabrik
         run: |
           sudo apt-get install -y -qq osmium-tool > /dev/null
-          for i in 1 2 3; do curl -sfL -m 600 -o kansai.pbf https://download.geofabrik.de/asia/japan/kansai-latest.osm.pbf && break; sleep 20; done
+          curl -fL --retry 8 --retry-all-errors --retry-delay 30 --speed-limit 100000 --speed-time 60 -A "minnavi-owtest/0.1 (+https://minnavi.net)" -o kansai.pbf "https://download.geofabrik.de/asia/japan/kansai-latest.osm.pbf"
           ls -la kansai.pbf
           osmium extract -b 135.5140,34.7588,135.5200,34.7628 kansai.pbf -o box.pbf --overwrite -s complete_ways
           osmium tags-filter box.pbf w/highway r/type=restriction -o hw.pbf --overwrite
