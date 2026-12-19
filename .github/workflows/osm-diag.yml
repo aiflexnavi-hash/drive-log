@@ -14,8 +14,9 @@ jobs:
           mkdir -p work && cd work
           curl -fL --retry 5 --retry-all-errors --retry-delay 10 -A "minnavi-owtest/0.1 (+https://minnavi.net)" -o box.osm "https://api.openstreetmap.org/api/0.6/map?bbox=135.511,34.7555,135.5305,34.7635"
           osmium cat box.osm -o box.osm.pbf --overwrite
+          curl -fsSL -o default_speeds.json https://raw.githubusercontent.com/OpenStreetMapSpeeds/schema/master/default_speeds.json
           ls -la
-          docker run --rm -v "$PWD":/data ghcr.io/valhalla/valhalla:latest bash -c "cd /data && valhalla_build_config --mjolnir-tile-dir /data/tiles --mjolnir-admin '' --mjolnir-timezone '' > valhalla.json && valhalla_build_tiles -c valhalla.json box.osm.pbf > build.log 2>&1; tail -3 build.log"
+          docker run --rm -v "$PWD":/data ghcr.io/valhalla/valhalla:latest bash -c "cd /data && valhalla_build_config --mjolnir-tile-dir /data/tiles --mjolnir-admin '' --mjolnir-timezone '' --mjolnir-default-speeds-config /data/default_speeds.json > valhalla.json && valhalla_build_tiles -c valhalla.json box.osm.pbf > build.log 2>&1; tail -3 build.log"
           python3 - <<'PY'
           import json,subprocess
           reqs=json.load(open('../.github/osm-diag-reqs.json'))
@@ -38,6 +39,6 @@ jobs:
               if 'trip' not in d: print(k,'NOROUTE',str(d)[:300]); continue
               L=d['trip']['legs'][0]; p=dec(L['shape'])
               print('====',k,'km',L['summary']['length'],'north',max(a for a,b in p)>34.7615)
-              print('   ',[(round(a,5),round(b,5)) for a,b in p[:30]])
+              print('   SHAPE',json.dumps([(round(a,5),round(b,5)) for a,b in p]))
               for m in L['maneuvers'][:6]: print('   ',m['type'],m['instruction'])
           PY
