@@ -376,7 +376,7 @@ const SG={seen:new Set(),t:0,box:null};
 function sightDk(t){ const d=new Date(t); return dayKind(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")); }
 // みんなびの「共有しない」（minnavi.app.prefs の share）を、タクシー側も守る。送る分（sight・pass）だけ止める。受け取る分（near・sum・ranks）は変えない。欧州の時間帯は、本人が「OK」を押すまで送らない（みんなび側の shareOn と同じ）（12/17 統合で二重になっていた）
 function mnShareOff(){ try{ const p=JSON.parse(localStorage.getItem("minnavi.app.prefs")||"null"); if(p&&p.share===false) return true; if(/^Europe\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone||"")) return !(p&&p.share===true); }catch(e){} return false; }
-async function sightPost(op,body){ if((op==="near"||op==="sum"||op==="ranks")&&mnShareOff()) return {ok:true,items:[],spots:[],shareOff:true}; /* 12/17 パールさん「報告してないと有益なものが見れないでいい」：出さない人には、みんなの様子を見せない */ if((op==="sight"||op==="pass")&&mnShareOff()&&!/^(took_|stand_at)/.test(String((body&&body.kind)||""))){ /* 12/17 パールさん「共有しないはあくまで報告」「自動で取れるものは強制」：乗った・降りた・乗り場にいる、は自動の記録なので常に出す。手で押す報告（混み具合など）だけ止める */ try{ if(!localStorage.getItem("sightOffNote")){ localStorage.setItem("sightOffNote","1"); toast("みんなびで「共有しない」にしているので、みんなへの知らせは送りません（みんなびの好みで変えられます）"); } }catch(e){} return {ok:false,shareOff:true}; } const r=await fetch(MN_API+op,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({dev:window.APP_DEV||null,...body})}); return r.json(); }
+async function sightPost(op,body){ if(txReview()) return {ok:true,items:[],spots:[],cells:[],review:true}; /* 審査用のお試しは、送るのも受け取るのもしない */ if((op==="near"||op==="sum"||op==="ranks")&&mnShareOff()) return {ok:true,items:[],spots:[],shareOff:true}; /* 12/17 パールさん「報告してないと有益なものが見れないでいい」：出さない人には、みんなの様子を見せない */ if((op==="sight"||op==="pass")&&mnShareOff()&&!/^(took_|stand_at)/.test(String((body&&body.kind)||""))){ /* 12/17 パールさん「共有しないはあくまで報告」「自動で取れるものは強制」：乗った・降りた・乗り場にいる、は自動の記録なので常に出す。手で押す報告（混み具合など）だけ止める */ try{ if(!localStorage.getItem("sightOffNote")){ localStorage.setItem("sightOffNote","1"); toast("みんなびで「共有しない」にしているので、みんなへの知らせは送りません（みんなびの好みで変えられます）"); } }catch(e){} return {ok:false,shareOff:true}; } const r=await fetch(MN_API+op,{method:"POST",headers:{"content-type":"text/plain"},body:JSON.stringify({dev:window.APP_DEV||null,...body})}); return r.json(); }
 async function sightSend(doc){ if(doc.lat==null) return; let pl=""; try{ pl=await Promise.race([plName(doc.lat,doc.lng),new Promise(ok=>setTimeout(()=>ok(""),3000))])||""; }catch(e){}
   try{ const r=await sightPost("sight",{kind:doc.type,lat:doc.lat,lng:doc.lng,at:doc.at,dk:sightDk(doc.at),n:doc.type==="other_count"?parseInt(doc.n,10)||0:doc.type==="other_took"?Number(doc.n)||1:doc.gap!=null?doc.gap:null,pl:String(pl).split(" ")[0]});
     // みんなへの知らせに出るのは、タクシー乗務員と確かめた人の分だけ（いたずら対策）。まだの人には一度だけ知らせる
@@ -3295,11 +3295,14 @@ function refEnter(pre){ const ov=mk("div","position:fixed;inset:0;z-index:4100;b
 var TX={ gate:null, msg:null, tries:0 };
 const txIn=()=>/(^|\.)minnavi\.net$/.test(location.hostname)||!!window.MINNAVI_TEST;
 function txOk(){ try{ const x=JSON.parse(localStorage.getItem("taxiOk")||"null"); return !!(x&&x.how); }catch(e){ return false; } }
+/* Google Play 審査用のお試し（12/19）：審査の方が、乗務員の確かめなしにタクシーの画面を開ける。記録は端末の中だけ。保存先・みんなの混み具合・ランキングとは行き来しない（shim.js の call と sightPost で止める）。本物の確かめは変えない */
+const TX_REVIEW_CODE="PLAYREVIEW2026";
+function txReview(){ try{ const x=JSON.parse(localStorage.getItem("taxiOk")||"null"); return !!(x&&x.how==="review"); }catch(e){ return false; } }
 function txRepOk(r){ return !!r&&Number(r.total)>0&&(Number(r.count)>0||(Array.isArray(r.rides)&&r.rides.length>0))&&r.src!=="manual"; }
 function txPass(how){ try{ localStorage.setItem("taxiOk",JSON.stringify({how,at:Date.now()})); }catch(e){}
-  if(TX.gate){ txHide(true); TX.gate.remove(); TX.gate=null; toast("✓ 確かめました。タクシーの画面が使えます"); try{ setView("home"); }catch(e){} try{ goalLoad(); }catch(e){} } }
+  if(TX.gate){ txHide(true); TX.gate.remove(); TX.gate=null; toast(how==="review"?"✓ 審査用のお試しです。記録はこの端末の中だけで、みんなには出ません":"✓ 確かめました。タクシーの画面が使えます"); try{ setView("home"); }catch(e){} try{ goalLoad(); }catch(e){} } }
 function txSay(t){ if(TX.msg) TX.msg.textContent=t||""; }
-async function txCheck(fresh){ if(txOk()){ txPass("local"); return true; } if(!S.db) return false;
+async function txCheck(fresh){ if(txReview()) return true; if(txOk()){ txPass("local"); return true; } if(!S.db) return false;
   try{ const rs=(await S.db.collection("reports").get()).docs.filter(d=>d.id!=="settings").map(d=>d.data()); if(rs.some(txRepOk)){ txPass("nippo"); return true; } }catch(e){}
   try{ const api=window.claude&&window.claude.use?await window.claude.use("taxi"):null; if(!api) return false;
     const r=await api.get({fresh:!!fresh}); if(r&&r.how){ txPass(r.how); return true; }
@@ -3334,6 +3337,11 @@ function txShow(){ if(TX.gate){ txHide(false); return; } if(!txIn()||txOk()) ret
     card("④","前のドライバーアプリから引き継ぐ","「みんなびドライバー」を使っていた人。記録・日報・設定もそのまま移ります",()=>txTakeover()),
     TX.msg=mk("div","font-size:16px;line-height:1.5;margin-top:14px;min-height:24px;font-weight:700;padding-right:56px"),
     fi);
+  { const rvIn=document.createElement("input"); rvIn.placeholder="審査用コード"; rvIn.autocomplete="off"; rvIn.autocapitalize="characters"; rvIn.spellcheck=false; rvIn.style.cssText="width:100%;box-sizing:border-box;font-size:18px;min-height:48px;margin-top:8px";
+    const rvOpen=btn("開く","vacant",()=>{ if(String(rvIn.value||"").trim().toUpperCase()!==TX_REVIEW_CODE){ txSay("コードが違います"); return; } txPass("review"); }); rvOpen.dataset.free="1"; rvOpen.style.cssText="width:100%;min-height:48px;font-size:18px;margin-top:8px";
+    const rvBox=mk("div","margin-top:6px"); rvBox.hidden=true; rvBox.append(mk("div","font-size:15px;line-height:1.5;color:var(--muted)","審査用のお試しです。記録はこの端末の中だけで、みんなには出ません。"),rvIn,rvOpen);
+    const rvBtn=btn("Google Play 審査の方はこちら","ghost",()=>{ rvBox.hidden=!rvBox.hidden; }); rvBtn.dataset.free="1"; rvBtn.style.cssText="min-height:44px;font-size:15px;margin-top:22px;background:none;border:none;color:var(--muted);text-decoration:underline;padding:8px 0";
+    box.append(rvBtn,rvBox); }
   g.append(box); TX.gate=g; const w=document.querySelector(".wrap"), top=document.getElementById("mnTop"); if(top) top.after(g); else if(w) w.prepend(g); else document.body.append(g); txHide(false); scrollTo(0,0); const pc=txRefPending(); if(pc) setTimeout(()=>txRefFlow(pc),400); }
 // 前のドライバーアプリ（みんなびドライバー）の記録をここで使う：前のアプリのマイページの「引き継ぎコード」をコピーして貼る（12/8 パールさん「前のやつから引き継ぐみたいのはないの？」）
 // 前のアプリで確かめ済み（12/8 より前から使っている・日報を撮っている）なら、そのままタクシーの画面が開く

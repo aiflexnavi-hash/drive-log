@@ -173,6 +173,21 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
     await c.close(); }
   // 2) 前のアプリからの引き継ぎ
+  console.log('2b) Google Play 審査用のお試し（端末の中だけ・みんなには出さない）');
+  { const c = await ctx(b, () => []); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); let after = false; const sent = [];
+    c.on('request', r => { if (after && /script\.google\.com|\/api\/taxi\//.test(r.url())) sent.push(r.url()); });
+    await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('minnavi.app.trial', '1'); });
+    await p.goto('https://minnavi.net/driver/app/'); await p.waitForTimeout(3500);
+    ok(await p.isVisible('text=Google Play 審査の方はこちら'), '確かめ画面の下に「Google Play 審査の方はこちら」がある');
+    await p.click('text=Google Play 審査の方はこちら'); await p.fill('#taxiGate input[placeholder="審査用コード"]', 'ちがう'); await p.click('#taxiGate button:text-is("開く")'); await p.waitForTimeout(500);
+    ok(await p.$('#taxiGate') !== null && /コードが違います/.test(await p.evaluate(() => document.getElementById('taxiGate').innerText)), '違うコードでは開かない');
+    await p.fill('#taxiGate input[placeholder="審査用コード"]', ' playreview2026 '); await p.click('#taxiGate button:text-is("開く")'); await p.waitForTimeout(1500); after = true;
+    ok(await p.$('#taxiGate') === null && await p.evaluate(() => JSON.parse(localStorage.getItem('taxiOk')).how) === 'review', '審査用コードでタクシーの画面が開く（確かめ済みには「review」と付く）');
+    await p.evaluate(async () => { await txCheck(true); await record('shift_start').catch(() => {}); }); await p.waitForTimeout(500);
+    await p.evaluate(async () => { try { await record('pickup', { kind: '手上げ' }); } catch (e) {} try { await record('dropoff', { amount: 1500 }); } catch (e) {} try { await sightPost('sight', { kind: 'seen_hail' }); await sightPost('near', {}); } catch (e) {} try { const a = await window.claude.use('taxi'); await a.get({}); } catch (e) {} }); await p.waitForTimeout(2500);
+    ok(sent.length === 0, '審査用のお試しは、保存先にも みんなの混み具合にも 何も送らない（' + sent.length + '件' + (sent[0] ? '：' + sent[0] : '') + '）');
+    ok(await p.evaluate(() => JSON.parse(localStorage.getItem('taxiOk')).how) === 'review', '確かめ直しをしても、審査用が本物の確かめ済みに変わらない');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : '')); await c.close(); }
   console.log('2) 前のアプリから引き継ぐ');
   { const c = await ctx(b, dev => dev === OLD ? data() : []); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(() => { localStorage.setItem('consent', JSON.stringify({ v: 4, at: 1 })); localStorage.setItem('minnavi.app.trial', '1'); });
