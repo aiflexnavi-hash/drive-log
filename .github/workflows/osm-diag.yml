@@ -7,18 +7,13 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: OSM roads and turn restrictions around 西の庄町 (吹田)
+      - name: OSM roads and turn restrictions around 西の庄町 (吹田) from Geofabrik
         run: |
-          Q='[out:json][timeout:60];way(34.7593,135.5150,34.7622,135.5190)[highway]->.w;(.w;);out tags geom;rel(bw.w)[type=restriction];out;'
-          for i in 1 2 3; do curl -s -m 90 https://overpass-api.de/api/interpreter --data-urlencode "data=$Q" -o op.json && python3 -c "import json;json.load(open('op.json'))" && break; sleep 10; done
-          python3 - <<'PY'
-          import json
-          d=json.load(open('op.json'))
-          for e in d['elements']:
-              t=e.get('tags',{})
-              if e['type']=='way':
-                  g=e['geometry']
-                  print('W',e['id'],t.get('highway'),t.get('name',''),t.get('ref',''),'ow='+t.get('oneway',''),'br='+t.get('bridge',''),'L='+t.get('layer',''),'turn='+t.get('turn:lanes',''),'nodes:',' '.join('%.5f,%.5f'%(p['lat'],p['lon']) for p in g))
-              else:
-                  print('R',e['id'],t.get('restriction'),[(m['type'],m['ref'],m['role']) for m in e['members']])
-          PY
+          sudo apt-get install -y -qq osmium-tool > /dev/null
+          for i in 1 2 3; do curl -sfL -m 600 -o kansai.pbf https://download.geofabrik.de/asia/japan/kansai-latest.osm.pbf && break; sleep 20; done
+          ls -la kansai.pbf
+          osmium extract -b 135.5140,34.7588,135.5200,34.7628 kansai.pbf -o box.pbf --overwrite -s complete_ways
+          osmium tags-filter box.pbf w/highway r/type=restriction -o hw.pbf --overwrite
+          osmium cat hw.pbf -f opl | grep -E "^w|^r" | head -200
+          echo ==== nodes
+          osmium cat hw.pbf -f opl | grep -E "^n" | awk '{print $1, $NF, $(NF-1)}' | head -600
