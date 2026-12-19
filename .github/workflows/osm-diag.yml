@@ -12,7 +12,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq osmium-tool > /dev/null
           mkdir -p work && cd work
-          curl -fL --retry 5 --retry-all-errors --retry-delay 10 -A "minnavi-owtest/0.1 (+https://minnavi.net)" -o box.osm "https://api.openstreetmap.org/api/0.6/map?bbox=135.505,34.750,135.535,34.768"
+          curl -fL --retry 5 --retry-all-errors --retry-delay 10 -A "minnavi-owtest/0.1 (+https://minnavi.net)" -o box.osm "https://api.openstreetmap.org/api/0.6/map?bbox=135.511,34.7555,135.5305,34.7635"
           osmium cat box.osm -o box.osm.pbf --overwrite
           ls -la
           docker run --rm -v "$PWD":/data ghcr.io/valhalla/valhalla:latest bash -c "cd /data && valhalla_build_config --mjolnir-tile-dir /data/tiles --mjolnir-admin '' --mjolnir-timezone '' > valhalla.json && valhalla_build_tiles -c valhalla.json box.osm.pbf > build.log 2>&1; tail -3 build.log"
