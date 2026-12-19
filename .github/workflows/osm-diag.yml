@@ -42,12 +42,12 @@ jobs:
               print('   SHAPE',json.dumps([(round(a,5),round(b,5)) for a,b in p]))
               for m in L['maneuvers'][:6]: print('   ',m['type'],m['instruction'])
               if k=='plain':
-                  tq={'shape':[{'lat':a,'lon':b} for a,b in p],'costing':'auto','shape_match':'edge_walk','filters':{'attributes':['edge.bridge','edge.tunnel','matched.edge_index'],'action':'include'}}
+                  tq={'shape':[{'lat':a,'lon':b} for a,b in p],'costing':'auto','shape_match':'edge_walk','filters':{'attributes':['edge.bridge','edge.tunnel','edge.begin_shape_index','edge.end_shape_index','shape','matched.point','matched.type','matched.edge_index'],'action':'include'}}
                   o2=subprocess.run(['docker','run','--rm','-v','/home/runner/work/drive-log/drive-log/work:/data','ghcr.io/valhalla/valhalla:latest','valhalla_service','/data/valhalla.json','trace_attributes',json.dumps(tq)],capture_output=True,text=True).stdout
                   try:
-                      t=json.loads(o2); E=t['edges']; M=t['matched_points']
+                      t=json.loads(o2); E=t['edges']; print('   KEYS',list(t.keys()),E[10]); M=t.get('matched_points') or []
                       print('   TRACE n',len(p),'matched',len(M),'edges',len(E))
                       up=[bool(m.get('edge_index') is not None and (E[m['edge_index']].get('bridge') or E[m['edge_index']].get('tunnel'))) for m in M]
-                      print('   UP',[ (i,round(p[i][0],5),round(p[i][1],5)) for i,v in enumerate(up) if v])
+                      sh=dec(t['shape']) if 'shape' in t else []; print('   SHAPE n',len(sh)); print('   UPE',[(e['begin_shape_index'],e['end_shape_index']) for e in E if e.get('bridge') or e.get('tunnel')]); sh=dec(t['shape']) if 'shape' in t else []; print('   SHAPE n',len(sh)); print('   UPE',[(e.get('begin_shape_index'),e.get('end_shape_index')) for e in E if e.get('bridge') or e.get('tunnel')]); print('   UP',[ (i,round(p[i][0],5),round(p[i][1],5)) for i,v in enumerate(up) if v])
                   except Exception as e: print('   TRACE ERR',e,o2[:400])
           PY
