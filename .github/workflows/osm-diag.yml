@@ -2,52 +2,23 @@ name: osm-diag
 on:
   push:
     branches: [claude/project-thread-d198q4]
-    paths: [.github/workflows/osm-diag.yml, .github/osm-diag-reqs.json]
+    paths: [.github/workflows/osm-diag.yml]
 jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: 西の庄町（吹田）の小さい地図で道さがしを動かし、外す点ありなしを比べる
+      - name: 鶴見通（大阪市城東区・鶴見区）の車の道を OSM API から小分けに取り出す
         run: |
           sudo apt-get install -y -qq osmium-tool > /dev/null
-          mkdir -p work && cd work
-          curl -fL --retry 5 --retry-all-errors --retry-delay 10 -A "minnavi-owtest/0.1 (+https://minnavi.net)" -o box.osm "https://api.openstreetmap.org/api/0.6/map?bbox=135.511,34.7555,135.5305,34.7635"
-          osmium cat box.osm -o box.osm.pbf --overwrite
-          curl -fsSL -o default_speeds.json https://raw.githubusercontent.com/OpenStreetMapSpeeds/schema/master/default_speeds.json
-          ls -la
-          docker run --rm -v "$PWD":/data ghcr.io/valhalla/valhalla:latest bash -c "cd /data && valhalla_build_config --mjolnir-tile-dir /data/tiles --mjolnir-admin '' --mjolnir-timezone '' --mjolnir-default-speeds-config /data/default_speeds.json > valhalla.json && valhalla_build_tiles -c valhalla.json box.osm.pbf > build.log 2>&1; tail -3 build.log"
-          python3 - <<'PY'
-          import json,subprocess
-          reqs=json.load(open('../.github/osm-diag-reqs.json'))
-          def dec(s):
-              i=lat=lng=0;o=[]
-              while i<len(s):
-                  v=[]
-                  for _ in (0,1):
-                      sh=r=0
-                      while True:
-                          b=ord(s[i])-63;i+=1;r|=(b&31)<<sh;sh+=5
-                          if b<32:break
-                      v.append(~(r>>1) if r&1 else r>>1)
-                  lat+=v[0];lng+=v[1];o.append((lat/1e6,lng/1e6))
-              return o
-          for k,q in reqs.items():
-              out=subprocess.run(['docker','run','--rm','-v','/home/runner/work/drive-log/drive-log/work:/data','ghcr.io/valhalla/valhalla:latest','valhalla_service','/data/valhalla.json','route',json.dumps(q)],capture_output=True,text=True).stdout
-              try: d=json.loads(out)
-              except Exception: print(k,'ERR',out[:300]); continue
-              if 'trip' not in d: print(k,'NOROUTE',str(d)[:300]); continue
-              L=d['trip']['legs'][0]; p=dec(L['shape'])
-              print('====',k,'km',L['summary']['length'],'north',max(a for a,b in p)>34.7615)
-              print('   SHAPE',json.dumps([(round(a,5),round(b,5)) for a,b in p]))
-              for m in L['maneuvers'][:6]: print('   ',m['type'],m['instruction'])
-              if k=='plain':
-                  tq={'shape':[{'lat':a,'lon':b} for a,b in p],'costing':'auto','shape_match':'edge_walk','filters':{'attributes':['edge.bridge','edge.tunnel','edge.begin_shape_index','edge.end_shape_index','shape','matched.point','matched.type','matched.edge_index'],'action':'include'}}
-                  o2=subprocess.run(['docker','run','--rm','-v','/home/runner/work/drive-log/drive-log/work:/data','ghcr.io/valhalla/valhalla:latest','valhalla_service','/data/valhalla.json','trace_attributes',json.dumps(tq)],capture_output=True,text=True).stdout
-                  try:
-                      t=json.loads(o2); E=t['edges']; print('   KEYS',list(t.keys()),E[10]); M=t.get('matched_points') or []
-                      print('   TRACE n',len(p),'matched',len(M),'edges',len(E))
-                      up=[bool(m.get('edge_index') is not None and (E[m['edge_index']].get('bridge') or E[m['edge_index']].get('tunnel'))) for m in M]
-                      sh=dec(t['shape']) if 'shape' in t else []; print('   SHAPE n',len(sh)); print('   UPE',[(e['begin_shape_index'],e['end_shape_index']) for e in E if e.get('bridge') or e.get('tunnel')]); sh=dec(t['shape']) if 'shape' in t else []; print('   SHAPE n',len(sh)); print('   UPE',[(e.get('begin_shape_index'),e.get('end_shape_index')) for e in E if e.get('bridge') or e.get('tunnel')]); print('   UP',[ (i,round(p[i][0],5),round(p[i][1],5)) for i,v in enumerate(up) if v])
-                  except Exception as e: print('   TRACE ERR',e,o2[:400])
-          PY
+          i=0
+          for x in 135.538 135.548 135.558 135.568 135.578; do
+            i=$((i+1)); x2=$(python3 -c "print(round($x+0.010,3))")
+            curl -fsL --retry 5 --retry-all-errors --retry-delay 10 -A "minnavi-owtest/0.1 (+https://minnavi.net)" -o b$i.osm "https://api.openstreetmap.org/api/0.6/map?bbox=$x,34.6975,$x2,34.7080" || echo FAIL $x
+          done
+          osmium merge b*.osm -o all.osm.pbf --overwrite
+          osmium tags-filter all.osm.pbf w/highway=trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified r/type=restriction -o hw.pbf --overwrite
+          echo ==== ways2
+          osmium cat hw.pbf -f opl | grep -E "^w|^r"
+          echo ==== nodes2
+          osmium cat hw.pbf -f opl | grep -E "^n" | awk '{print $1, $NF, $(NF-1)}'
+          echo ==== end
