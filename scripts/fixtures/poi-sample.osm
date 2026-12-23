@@ -20,4 +20,18 @@
   <node id="44" lat="35.74400" lon="139.82400"><tag k="amenity" v="public_bath"/><tag k="name" v="岩盤浴＆ボディエステサロン"/></node>
   <node id="43" lat="35.74300" lon="139.82300"><tag k="amenity" v="public_bath"/><tag k="access" v="private"/></node>
   <node id="30" lat="43.06000" lon="141.35000"><tag k="amenity" v="taxi"/></node>
+  <!-- 12-23 お客さま用の駐車場が どの店用か：近くの店（名前あり）を近い順に出す -->
+  <node id="60" lat="35.75000" lon="139.83000"><tag k="amenity" v="parking"/><tag k="fee" v="no"/><tag k="access" v="customers"/></node>
+  <node id="61" lat="35.75010" lon="139.83000"><tag k="shop" v="supermarket"/><tag k="name" v="近いスーパー"/></node>
+  <node id="62" lat="35.75040" lon="139.83020"><tag k="amenity" v="restaurant"/><tag k="name" v="少し先の食堂"/></node>
+  <node id="63" lat="35.75300" lon="139.83000"><tag k="shop" v="convenience"/><tag k="name" v="遠すぎるコンビニ"/></node>
+  <node id="64" lat="35.75020" lon="139.83010"><tag k="shop" v="bakery"/></node>
+  <node id="65" lat="35.76000" lon="139.84000"><tag k="amenity" v="parking"/><tag k="fee" v="no"/><tag k="access" v="customers"/><tag k="operator" v="〇〇ホームセンター"/></node>
+  <node id="66" lat="35.77000" lon="139.85000"><tag k="amenity" v="parking"/><tag k="fee" v="no"/><tag k="access" v="customers"/></node>
+  <node id="67" lat="35.78000" lon="139.86000"><tag k="amenity" v="parking"/><tag k="fee" v="no"/></node>
+  <node id="68" lat="35.78010" lon="139.86000"><tag k="shop" v="supermarket"/><tag k="name" v="お客さま用でない駐車場の隣の店"/></node>
+  <node id="69" lat="35.79000" lon="139.87000"><tag k="amenity" v="taxi"/></node>
+  <node id="70" lat="35.79020" lon="139.87000"><tag k="railway" v="station"/><tag k="name" v="〇〇駅"/></node>
+  <node id="71" lat="35.80000" lon="139.88000"><tag k="amenity" v="toilets"/><tag k="access" v="customers"/></node>
+  <node id="72" lat="35.80010" lon="139.88000"><tag k="amenity" v="cafe"/><tag k="name" v="トイレ横のカフェ"/></node>
 </osm>
