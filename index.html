@@ -2243,7 +2243,7 @@ function nipRides(L,fareX){ const PL=/[一-龠ぁ-んァ-ヶ]{2,}/, TMg=/(\d{2})
         if(NIP_REST.test(own.map(o=>o.t).join(" "))||own.some(o=>/^\s*[休]\s*$/.test(o.t))) return;   // 「休憩」などが場所の欄に書かれた行も乗車ではない（12/8 テスターさん）
         const ys=(Math.abs(sh)>pitch*0.15?bandOf(g,yen):own).map(o=>({v:nipYenIn(o.t),x:o.x+o.w/2})).filter(o=>o.v!=null); if(!ys.length) return;
         if(fareX!=null) ys.sort((p,q)=>Math.abs(p.x-fareX)-Math.abs(q.x-fareX)); else ys.sort((p,q)=>p.x-q.x);
-        const pl=own.filter(o=>PL.test(o.t)&&!/\d{3,}/.test(o.t)&&o.x<ys[0].x).map(o=>String(o.t).replace(/[|!】\[\]\sTＴ]/g,"").replace(/^[^一-龠ぁ-んァ-ヶ]+/,"").replace(/^ハ(?=[一-龠])/,"八").replace(/(?<=[一-龠])ハ(?=[一-龠])/g,"八"));
+        const pl=own.filter(o=>PL.test(o.t)&&!/\d{3,}/.test(o.t)&&o.x<ys[0].x).map(o=>String(o.t).replace(/[|!】\[\]\sTＴ]/g,"").replace(/^[^一-龠ぁ-んァ-ヶ]+/,"").replace(/^ハ(?=[一-龠])/,"八").replace(/([一-龠])ハ(?=[一-龠])/g,"$1八"));
         const rgt=Math.abs(sh)>pitch*0.15?bandOf(g,others.filter(o=>o.x>leftMax)):own; const rm=rgt.filter(o=>o.x>ys[0].x+40&&!nipYenIn(o.t)).map(o=>String(o.t)).join(" ")+" "+rgt.filter(o=>o.x>ys[0].x+40&&nipYenIn(o.t)).map(o=>String(o.t).replace(/[\d,.\s]/g,"")).join(" ");
         rows.push({y:g.y,on:tm[0],off:tm[1]||"",from:pl[0]||"",to:pl[1]||"",fare:ys[0].v,fx:ys[0].x!=null?ys[0].x+(ys[0].w||0)/2:null,h:pitch,app:nipAppMark(rm),disc:NIP_DISC.test(own.map(o=>o.t).join(" ")+" "+rm)}); });
       rows.sort((p,q)=>p.y-q.y); } }
