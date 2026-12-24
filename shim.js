@@ -36,8 +36,10 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   if(TESTER&&!DEV){ DEV=(Date.now().toString(36)+Math.random().toString(36).slice(2,12)).replace(/[^a-z0-9]/g,"").slice(0,24); LS.set("dev",DEV); }
   window.APP_DEV=DEV;
   const API=CFG?"https://script.google.com/macros/s/"+CFG.u+"/exec":null;
+  /* Google Play 審査用のお試し：保存先（Apps Script）へは何も送らず、何も受け取らない */
+  const REVIEW=()=>{ try{ const x=JSON.parse(localStorage.getItem("taxiOk")||"null"); return !!(x&&x.how==="review"); }catch(e){ return false; } };
   async function call(body,ms){
-    if(!API) throw {code:"no_cfg"};
+    if(!API||REVIEW()) throw {code:"no_cfg"};
     const auth=TESTER?{tester:TESTER.tester,dev:DEV,ua:navigator.userAgent}:{token:CFG.k};
     const ac=ms&&typeof AbortController==="function"?new AbortController():null, tm=ac?setTimeout(()=>ac.abort(),ms):0;
     let r; try{ r=await fetch(API,{method:"POST",body:JSON.stringify({...auth,...body}),signal:ac?ac.signal:undefined}); }catch(e){ throw {code:ac&&ac.signal.aborted?"timeout":"net"}; } finally{ clearTimeout(tm); }
@@ -66,7 +68,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   // アクセス解析（パールさん 11/27「すべての web ページは解析できるように」）：開いた回数・どこから来たか（?from=）・スマホ/PC・主な操作だけを数える。
   // Cookie は使わず、IP も記録しない（Apps Script には届かない）。開発者用リンクの端末は数えない
   const FROM=(()=>{ let q=null; try{ q=new URLSearchParams(location.search).get("from"); }catch(e){} if(q) LS.set("from",String(q).replace(/[^\w.-]/g,"").slice(0,40)); return LS.get("from",""); })();
-  function hit(ev){ try{ if(!API||!TESTER) return; const day=new Date().toISOString().slice(0,10), key="hit_"+ev;
+  function hit(ev){ try{ if(!API||!TESTER||REVIEW()) return; const day=new Date().toISOString().slice(0,10), key="hit_"+ev;
       if(ev!=="open"&&LS.get(key,"")===day) return; LS.set(key,day);
       const ua=navigator.userAgent||""; call({op:"hit",ev,from:FROM,dv:/iPhone|iPad|Android|Mobile/i.test(ua)?"sp":"pc",kind:TESTER.web?"web":"app"}).catch(()=>{}); 
       // みんなびの解析（minnavi.net/stats と週1の振り返り）にも同じ出来事を送る。Cookie なし・端末の番号なし
@@ -87,7 +89,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
 
   let syncing=false, lastOk=0, failed=false, oldServer=false;
   async function sync(){
-    if(syncing||!API) return; syncing=true;
+    if(syncing||!API||REVIEW()) return; syncing=true;
     let sent=false;
     try{
       while(queue.length){
@@ -101,7 +103,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     syncing=false; pill();
   }
   async function pull(){
-    if(!API) return;
+    if(!API||REVIEW()) return;
     try{
       const j=await call({op:"pull"});
       if(!!j.layout!==LS.get("layoutOn",false)) LS.set("layoutOn",!!j.layout);
@@ -146,12 +148,12 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     Object.values(store).forEach(r=>{ if(r.c!=="reports"||!r.d||r.i==="settings"||String(r.i).startsWith("past-")||(store["shifts/"+r.i]&&store["shifts/"+r.i].d)) return;
       const dt=String(r.d.date||""); if(!/^\d{4}-\d\d-\d\d$/.test(dt)) return;
       const hm=/^(\d{1,2}):(\d\d)/.exec(String(r.d.start||"")); const want=hm?(+hm[1])*60+(+hm[2]):null;
-      const cand=sh.filter(x=>(ymd(x.d.start)===dt||(ymd(x.d.start+86400000)===dt&&x.d.end&&ymd(x.d.end)===dt))&&!(store["reports/"+x.i]&&store["reports/"+x.i].d)).map(x=>{ const d=new Date(x.d.start), m=d.getHours()*60+d.getMinutes(); return {x,gap:want==null?0:Math.min(Math.abs(m-want),1440-Math.abs(m-want))}; }).filter(o=>o.gap<=90).sort((p,q)=>p.gap-q.gap);
+      const cand=sh.filter(x=>(ymd(x.d.start)===dt||(ymd(x.d.start+86400000)===dt&&x.d.end&&ymd(x.d.end)===dt))&&!(store["reports/"+x.i]&&store["reports/"+x.i].d)&&!(r.d.at>0&&r.d.at<x.d.start-3600000)).map(x=>{ const d=new Date(x.d.start), m=d.getHours()*60+d.getMinutes(); return {x,gap:want==null?0:Math.min(Math.abs(m-want),1440-Math.abs(m-want))}; }).filter(o=>o.gap<=90).sort((p,q)=>p.gap-q.gap);
       if(!cand.length) return; const to=cand[0].x; write("reports",to.i,{...r.d,shift:to.i}); write("reports",r.i,null); did=true; });
     return did; }
   function pill(){
     const el=document.getElementById("sync"); if(!el) return;
-    if(!API){ el.textContent="保存：このスマホの中"; el.className="gps ok"; return; }
+    if(!API||REVIEW()){ el.textContent=REVIEW()?"保存：このスマホの中（審査用）":"保存：このスマホの中"; el.className="gps ok"; return; }
     if(oldServer){ el.textContent="スマホに保存中（Google 側の差し替え待ち）"+(queue.length?" "+queue.length+"件":""); el.className="gps"; el.style.color="var(--wait)"; el.style.borderColor="var(--wait)"; return; }
     if(queue.length){ el.textContent="未送信 "+queue.length+"件"+(failed?"（電波待ち）":""); el.className="gps"; el.style.color="var(--wait)"; el.style.borderColor="var(--wait)"; return; }
     el.style.color=""; el.style.borderColor="";
