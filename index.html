@@ -370,7 +370,7 @@ const ONCE=["taxi_many","taxi_few","people_many","people_few","taxi_out"];
    押した「手上げのお客様を見た」「乗り場にお客様」「空車 多い・少ない」「人通り 多い・少ない」「周りの空車」を、みんなびの保存先（minnavi.net）へ送る。
    空車のあいだは1分ごとに、近く（約3km）で20分以内にほかの人が押した様子を見て、新しいものを知らせる。誰が押したかは出さない */
 const SIGHT=["seen_hail","seen_rank","taxi_out","taxi_many","taxi_few","people_many","people_few","other_count","other_took"];
-const SIGHT_TXT={seen_hail:"🙋 手上げのお客様",seen_rank:"🚉 乗り場にお客様",taxi_out:"🔥 空車枯渇",taxi_many:"🚕 空車が多い",taxi_few:"🚕 空車が少ない",people_many:"👥 人通りが多い",people_few:"👥 人通りが少ない",other_count:"🚕 周りの空車"};
+const SIGHT_TXT={seen_hail:"🙋 手上げのお客様",seen_rank:"🚉 乗り場にお客様",taxi_out:"🔥 空車枯渇",taxi_many:"🚕 空車が多い",taxi_few:"🚕 空車が少ない",people_many:"👥 人通りが多い",people_few:"👥 人通りが少ない",other_count:"🚕 周りの空車",other_took:"🚕 ほかの車が乗せた"};
 const MN_API=(/(^|\.)minnavi\.net$/.test(location.hostname)?"":"https://minnavi.net")+"/api/taxi/";
 const SG={seen:new Set(),t:0,box:null};
 function sightDk(t){ const d=new Date(t); return dayKind(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")); }
