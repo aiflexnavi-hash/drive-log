@@ -1,0 +1,15 @@
+name: ci-cost
+# 週1回、今月の Actions 使用量をワークフロー別に数える。50% で警告、80% で赤（GitHub からメールが来る）。12/24 の予算切れの再発防止。
+on:
+  schedule: [{ cron: "7 0 * * 1" }]   # 月曜 9:07 JST
+  workflow_dispatch:
+concurrency: { group: ci-cost, cancel-in-progress: true }
+jobs:
+  cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: read, contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/ci-cost.py "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: "${{ github.token }}" }

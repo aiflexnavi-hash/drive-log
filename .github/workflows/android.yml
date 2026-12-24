@@ -7,7 +7,9 @@ on:
       bg: { description: "裏での位置記録を入れる（試し）", type: boolean, default: false }
       ocr: { description: "写真の文字読み取りを入れる（試し）", type: boolean, default: false }
   push:
+    branches: [main, claude/project-thread-y6pkfs]   # 作業用のほかのブランチへの押し込みでは作らない（12/24 Actions の予算切れの対策。試すときは手動で）
     paths: ["app/**", "index.html", "shim.js", ".github/workflows/android.yml"]
+concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }   # 続けて押し込んだとき、前の実行を打ち切る
 permissions:
   contents: write
 jobs:
