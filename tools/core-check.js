@@ -473,6 +473,15 @@ async function ctx(b, docsFor, more) { const c = await b.newContext({ viewport: 
     ok(/売上（税抜）/.test(card) && /¥4,545/.test(card) && /125%/.test(card), '売上は税抜で大きく（5,000円 → ¥4,545）、目標 4,000円に対して 125%（' + card.replace(/\s+/g, ' ').slice(0, 60) + '）');
     ok(/夜勤/.test(card) && /出庫 19:00/.test(card) && /入庫 02:00/.test(card) && /稼働 7時間00分/.test(card), '夜勤・出庫・入庫・稼働が出る');
     ok(/営業回数\s*2回/.test(card) && /平均単価\s*¥2,273/.test(card) && /最高単価\s*¥2,909/.test(card) && /時間売上\s*¥649/.test(card), '営業回数・平均単価・最高単価・時間売上（税抜）が出る');
+    // 12/25 パールさん「うちのカードも一画面にまとめて・SNSへそのまま共有」：画面の1枚＝共有する画像。1画面に収まる／金額を隠せる／成績カードの「今回の乗務」も同じ1枚
+    const fit = await p.evaluate(() => { const c = document.querySelector('#dayRepCard canvas'), s = [...document.querySelectorAll('#dayRepOv button')].find(x => /画像で共有/.test(x.textContent)); if (!c || !s) return null; const q = s.getBoundingClientRect(); return { sb: Math.round(q.bottom), h: innerHeight, w: c.width, ch: c.height }; });
+    ok(fit && fit.w === 1080 && fit.ch > 1000 && fit.sb <= fit.h, '成績は1枚の画像で出て、「画像で共有する」まで1画面に収まる（' + JSON.stringify(fit) + '）');
+    await p.evaluate(() => [...document.querySelectorAll('#dayRepOv button')].find(x => /金額：/.test(x.textContent)).click());
+    const hid = await p.evaluate(() => (document.getElementById('dayRepCard') || {}).innerText || '');
+    ok(/隠しています/.test(hid) && !/¥4,545/.test(hid) && /125%/.test(hid), '「金額：隠す」で金額が消え、達成率は残る（共有する画像も同じ）');
+    await p.evaluate(() => [...document.querySelectorAll('#dayRepOv button')].find(x => /金額：/.test(x.textContent)).click());
+    const cc = await p.evaluate(async () => { const ov = document.createElement('div'); document.body.append(ov); await cardOpen(); const o = document.getElementById('cardOv'); [...o.querySelectorAll('button')].find(x => /今回の乗務/.test(x.textContent)).click(); await new Promise(r => setTimeout(r, 800)); const c = o.querySelector('canvas'); const r = c.width + 'x' + c.height; o.remove(); return r; });
+    ok(/^1080x(1[0-9]{3})$/.test(cc), '成績カードの「今回の乗務」も同じ1枚の形（' + cc + '）');
     // 試しのデータでは、重なる夜の乗務（shN）が sh1 にまとめられるので、乗車の数は記録から数える
     const nUp = await p.evaluate(async () => (await S.db.collection('events').where('shift', '==', 'sh1').get()).docs.filter(d => d.data().type === 'pickup' && d.data().lat != null).length);
     const rt = await p.evaluate(() => { const r = document.getElementById('dayRepRoute'); if (!r) return {}; return { t: r.innerText, red: r.querySelectorAll('path[stroke="#e5174b"]').length, grey: r.querySelectorAll('path[stroke="#6b7a86"]').length, nums: [...r.querySelectorAll('.leaflet-marker-icon')].map(x => x.textContent).join(','), sp: [...r.querySelectorAll('button')].map(x => x.textContent).join('|') }; });
