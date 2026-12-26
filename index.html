@@ -1162,8 +1162,11 @@ async function exportCsv(){
 /* ---------- chat ---------- */
 const C={ sample:null, tts:null, speak:true, hist:[], busy:false };
 const HAS_SS=("speechSynthesis" in window);
-function ssSpeak(text){ try{ if(!HAS_SS) return false; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang="ja-JP"; u.rate=1.05; speechSynthesis.speak(u); return true; }catch(e){ return false; } }
+function natSay(text){ try{ const C=window.Capacitor; if(!(C&&C.isNativePlatform&&C.isNativePlatform())) return false; const n=C.getPlatform&&C.getPlatform()==="ios"?"MinnaviVoice":"MinnaviOverlay"; const P=C.isPluginAvailable&&C.isPluginAvailable(n)&&C.Plugins[n]; if(P&&P.speak){ P.speak({text:String(text)}).catch(()=>{}); return true; } }catch(e){} return false; } /* 12/26 みんなびアプリの読み上げは本体の声で（音楽を止めず小さくする）。画面の読み上げは音楽を止める */
+function natHush(){ try{ const C=window.Capacitor; if(!(C&&C.isNativePlatform&&C.isNativePlatform())) return; const n=C.getPlatform&&C.getPlatform()==="ios"?"MinnaviVoice":"MinnaviOverlay"; const P=C.isPluginAvailable&&C.isPluginAvailable(n)&&C.Plugins[n]; if(P&&P.stopSpeak) P.stopSpeak().catch(()=>{}); }catch(e){} }
+function ssSpeak(text){ try{ if(natSay(text)) return true; if(!HAS_SS) return false; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang="ja-JP"; u.rate=1.05; speechSynthesis.speak(u); return true; }catch(e){ return false; } }
 function speakText(text){
+  if(natSay(text)) return;
   if(C.tts){ try{ HAS_SS&&speechSynthesis.cancel(); }catch(e){} C.ttsStarted=false; C.tts.speak(text,{language:"ja"}).catch(e=>{ if(!C.ttsStarted && !C.ttsWorked && e && (e.code==="not_granted"||e.code==="unavailable")) ssSpeak(text); }); return; }
   ssSpeak(text);
 }
