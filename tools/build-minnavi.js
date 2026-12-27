@@ -27,3 +27,5 @@ fs.mkdirSync(path.join(out,"app"),{recursive:true}); fs.copyFileSync(path.join(r
 console.log("driver/app ok →",out);
 // 作り直したら、肝の答え（どこ行く・粘る・乗り場の回転・みんなの記録・引き継ぎ・地図の乗車地）が出るかを必ず確かめる。だめなら止める（12/8）
 if(!process.env.SKIP_CORE){ const r=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"core-check.js"),out],{stdio:"inherit"}); if(r.status!==0){ console.error("✗ 肝の確かめが通りません。直してから出してください"); process.exit(1); } }
+// 乗務の流れの通し点検（12/28）：主なボタンが下の帯に隠れない・大きさ・押す回数・答えが最初の画面に出る。だめなら止める
+if(!process.env.SKIP_FLOW){ const r=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"flow-check.js"),out],{stdio:"inherit"}); if(r.status!==0){ console.error("✗ 乗務の流れの点検が通りません。直してから出してください"); process.exit(1); } }
