@@ -1,0 +1,56 @@
+# 番地の表（banchi/<0.05度>.json）を国土交通省「位置参照情報（街区レベル）」から作る。minnavi.net の /api/where がここの banchi/ を読み、町丁目のあとに番地を足す
+# 47都道府県のファイルを順に取り（新しい版から試す）、0.05度ごとに分ける。信号の表と同じく、公開のこのリポジトリで回す（Actions の分数を気にしなくてよい）
+# ほかのブランチで動いたときは、そのブランチに入れる。main で動いたとき（年1回の作り直し）は banchi-update ブランチに入れて PR にする
+name: banchi
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "17 19 10 6 *" }]
+  push:
+    paths: [".github/workflows/banchi.yml", "scripts/build-banchi.py"]
+concurrency: { group: banchi, cancel-in-progress: true }
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run: { shell: "bash -eo pipefail {0}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: 47都道府県の位置参照情報（街区）を取る
+        run: |
+          mkdir -p z
+          for p in $(seq -w 1 47); do
+            ok=0
+            for v in 24.0a 23.0a 22.0a 21.0a 20.0a 19.0a 18.0a; do
+              if curl -fsSL --retry 3 --retry-delay 10 -A "minnavi-banchi-builder/0.1 (+https://minnavi.net)" -o "z/${p}000.zip" "https://nlftp.mlit.go.jp/isj/dls/data/${v}/${p}000-${v}.zip"; then
+                if unzip -tq "z/${p}000.zip" >/dev/null 2>&1; then echo "${p} ${v} $(stat -c%s z/${p}000.zip)"; ok=1; break; fi
+              fi
+              rm -f "z/${p}000.zip"
+            done
+            [ $ok = 1 ] || echo "::warning::${p} が取れませんでした"
+          done
+          ls z | wc -l; du -sh z
+      - name: 0.05度ごとに分ける
+        run: |
+          rm -rf banchi
+          python3 scripts/build-banchi.py z/*.zip -d banchi
+          ls banchi | wc -l; du -sh banchi; head -c 300 banchi/index.json
+      - name: 入れる
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          B="${GITHUB_REF_NAME}"
+          if [ "$B" = main ]; then B=banchi-update; git checkout -B "$B"; fi
+          git add banchi
+          git commit -q -m "番地の表を作り直す（位置参照情報・国土交通省、$(date -u +%F)）" || exit 0
+          if [ "$B" = banchi-update ]; then
+            git push -f origin "$B"
+            gh api repos/${{ github.repository }}/pulls -f title="番地の表を作り直す" -f head="$B" -f base=main -f body="年1回の作り直し（位置参照情報・街区レベル）。" || true
+          else
+            git pull --no-rebase --no-edit origin "$B" || true
+            git push origin "HEAD:$B"
+          fi
