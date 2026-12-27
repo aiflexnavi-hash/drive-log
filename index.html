@@ -1653,6 +1653,14 @@ async function calRender(){
           const li=document.createElement("input"); li.type="number"; li.inputMode="decimal"; li.step="0.01"; li.placeholder="給油量（リットル）"; li.style.cssText=i.style.cssText; li.hidden=cat!=="燃料";
           const dr=(V.expDraft&&V.expDraft.day===k)?V.expDraft:(V.expDraft={day:k,amount:"",liters:""}); if(dr.amount) i.value=dr.amount; if(dr.liters) li.value=dr.liters;
           i.addEventListener("input",()=>{ dr.amount=i.value; }); li.addEventListener("input",()=>{ dr.liters=li.value; });
+          // 給油したその場なら、この値段をスタンドの価格としてみんなにも出せる（みんなびの中だけ。現金・会員・割引後のどれで払ったかを選んだときだけ出す）
+          let shB=null;
+          if(window.mnFuelShare){ shB=mk("div","display:flex;flex-direction:column;gap:6px"); shB.hidden=cat!=="燃料";
+            const fresh=()=>!!(S.pos&&Date.now()-S.pos.at<15*60000&&S.pos.acc<=60);
+            const rowF=(title,opts,key)=>{ const ch2=mk("div",null,null,"chips"); const dr2=()=>{ ch2.replaceChildren(); opts.forEach(([v,l])=>{ const b=btn(l,"",()=>{ dr[key]=(dr[key]===v&&key==="share")?"":v; try{ localStorage.setItem("fuelFt",dr.ft||"lpg"); }catch(e){} dr2(); }); b.dataset.free="1"; b.setAttribute("aria-pressed",String((dr[key]||(key==="ft"?"lpg":""))===v)); ch2.append(b); }); }; dr2(); shB.append(mk("div","font-size:15px;color:var(--muted)",title),ch2); };
+            if(!dr.ft){ try{ dr.ft=localStorage.getItem("fuelFt")||"lpg"; }catch(e){ dr.ft="lpg"; } }
+            if(fresh()){ rowF("油の種類",[["lpg","LPG"],["reg","レギュラー"],["high","ハイオク"],["diesel","軽油"]],"ft"); rowF("スタンドの価格にも出す（払い方を選ぶと出ます。誰が入れたかは出ません）",[["cash","現金"],["member","会員"],["disc","割引後"]],"share"); }
+            else shB.append(mk("div","font-size:15px;color:var(--muted)","給油したその場で入れると、この値段をスタンドの価格としてみんなにも出せます（いまは位置が古いので出しません）")); }
           let rcB=null, rcN=null;
           if(window.OCR){ const fi=document.createElement("input"); fi.type="file"; fi.accept="image/*"; fi.setAttribute("capture","environment"); fi.hidden=true; fi.id="rcFile";
             fi.addEventListener("change",()=>{ const f=fi.files&&fi.files[0]; fi.value=""; receiptRead(f,k); });
@@ -1661,9 +1669,10 @@ async function calRender(){
               rcN=mk("div","font-size:14px;color:"+(p.date&&p.date!==k?"var(--warn,#ffb74d)":"var(--muted)"),bits.length?("読み取った内容："+bits.join("、")+(p.date&&p.date!==k?"（選んだ日と違います）":"")+"。違っていたら直してください。"):"文字を読み取れませんでした。明るい所で、レシート全体が入るように写してください。"); rcN.id="rcNote"; } }
           const ok=btn("経費を保存","vacant",async()=>{ const v=Number(String(i.value).replace(/[^0-9]/g,"")); if(!(v>0)){ toast("金額を入れてください",false); return; }
             const L=cat==="燃料"?Number(String(li.value).replace(/[^0-9.]/g,""))||null:null;
-            try{ await S.db.collection("extras").add({date:k,kind:"expense",cat,amount:v,...(L?{liters:L}:{}),at:Date.now()}); toast("✓ 経費を保存しました"); V.expDay=null; V.expCat=null; V.expDraft=null; V.dataAt=0; G.monthFor=null; calRender(); }catch(e){ toast("保存できませんでした",false); } });
+            try{ await S.db.collection("extras").add({date:k,kind:"expense",cat,amount:v,...(L?{liters:L}:{}),at:Date.now()}); toast("✓ 経費を保存しました");
+              if(cat==="燃料"&&L&&dr.share&&window.mnFuelShare){ const pos0=S.pos&&{lat:S.pos.lat,lng:S.pos.lng,acc:S.pos.acc,at:S.pos.at}; window.mnFuelShare({amount:v,liters:L,pt:dr.share,ft:dr.ft||"lpg",pos:pos0}).then(r=>{ if(r&&r.msg) setTimeout(()=>toast(r.msg,!!r.ok),1800); }).catch(()=>{}); } V.expDay=null; V.expCat=null; V.expDraft=null; V.dataAt=0; G.monthFor=null; calRender(); }catch(e){ toast("保存できませんでした",false); } });
           const cc=btn("やめる","ghost",()=>{ V.expDay=null; V.expCat=null; V.expDraft=null; calRender(); }); ok.dataset.free="1"; cc.dataset.free="1";
-          w.append(mk("div","font-weight:700","経費（個人タクシー）")); if(rcB) w.append(rcB); if(rcN) w.append(rcN); w.append(ch,i,li,ok,cc); xb.append(w); }
+          w.append(mk("div","font-weight:700","経費（個人タクシー）")); if(rcB) w.append(rcB); if(rcN) w.append(rcN); w.append(ch,i,li); if(shB) w.append(shB); w.append(ok,cc); xb.append(w); }
         else { const b=btn("経費を入れる（燃料など）","ghost",()=>{ V.expDay=k; V.expCat=null; calRender(); }); b.dataset.free="1"; b.style.cssText="width:100%;margin-top:8px;min-height:52px;font-size:17px"; xb.append(b); } }
       c.append(xb); }
     if(k>=today||!ds.length){ const on=wd.has(k); const u=btn(on?"出番から外す":"この日を出番にする","ghost",async()=>{ const s2=new Set((G.set&&G.set.workDays)||[]); if(on) s2.delete(k); else s2.add(k);
