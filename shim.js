@@ -298,6 +298,24 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   async function mnSigned(extra,n){ const k=await mnKey(), msg=JSON.stringify(Object.assign({ts:Date.now(),n:n||rnd(16),t:"applink-check"},extra||{}));
     return {pub:{x:k.x,y:k.y},msg,sig:await mnSign(msg)}; }
   async function mnCheck(extra){ const r=await fetch(MNH+"/api/applink/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(await mnSigned(extra))}); return r.json(); }
+  // 給油の値段をスタンドの価格としてみんなに出す（12/28 パールさん「給油した金額はスタンドごとに集める」）。みんなびの中（minnavi.net）だけ。
+  // 給油したその場（位置が新しく、誤差が小さい）で入れたときだけ。近くの登録済みスタンド（60m以内）に出す。無ければ、誤差30m以内かつ80m以内に別のスタンドが無いときだけ、名前なしで作る
+  // 渡すもの：{ amount, liters, pt: cash|member|disc, ft: reg|high|diesel|kero|lpg, pos: {lat,lng,acc,at} }。返すもの：{ ok, msg }。誰が入れたかは出ない
+  const FUEL_CATS=["gas_station","mn_lpg"];
+  const dm=(a,b)=>{ const r=Math.PI/180, x=(b.lng-a.lng)*r*Math.cos((a.lat+b.lat)/2*r), y=(b.lat-a.lat)*r; return Math.sqrt(x*x+y*y)*6371000; };
+  if(MN_HOST) window.mnFuelShare=async function(o){
+    const pos=o&&o.pos; if(!pos||Date.now()-pos.at>15*60000||!(pos.acc<=60)) return {ok:false,msg:"位置が古いので、スタンドの価格には出していません（給油したその場で入れると出せます）"};
+    const ppl=Math.round(o.amount/o.liters*10)/10; if(!(ppl>=30&&ppl<=600)) return {ok:false,msg:"1Lの値段が変なので、スタンドの価格には出していません"};
+    const d=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const post=async(data)=>{ const r=await fetch("/api/shop",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(await mnSigned(data))}); const j=await r.json().catch(()=>({})); if(!r.ok) throw {code:j.error||"fail"}; return j; };
+    let list=[]; try{ const bb=[pos.lng-0.0015,pos.lat-0.0015,pos.lng+0.0015,pos.lat+0.0015]; const r=await fetch("/api/shops",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bbox:bb})}); const j=await r.json(); list=(j.items||[]).filter(x=>FUEL_CATS.includes(x.c)).map(x=>Object.assign({m:dm(pos,x)},x)).sort((a,b)=>a.m-b.m); }catch(e){ return {ok:false,msg:"スタンドの価格に出せませんでした（通信）"}; }
+    const fu={ft:o.ft,pt:o.pt,ppl:Math.round(o.amount/o.liters*10)/10,yen:Math.round(o.amount),l:o.liters,d:d};
+    try{
+      if(list[0]&&list[0].m<=60){ await post(Object.assign({t:"shop-fuel",id:list[0].id},fu)); return {ok:true,msg:"✓ スタンドの価格にも出しました"+(list[0].name?"（"+list[0].name+"）":"")}; }
+      if(pos.acc<=30&&!list.some(x=>x.m<=80)){ await post({t:"shop-add",c:o.ft==="lpg"?"mn_lpg":"gas_station",name:"",lat:pos.lat,lng:pos.lng,f:{},fu:fu}); return {ok:true,msg:"✓ ここをスタンドとして登録し、価格を出しました"}; }
+    }catch(e){ return {ok:false,msg:e&&e.code==="limit"?"今日はこれ以上スタンドの価格に出せません":"スタンドの価格に出せませんでした"}; }
+    return {ok:false,msg:"近くのスタンドが特定できないので、スタンドの価格には出していません"};
+  };
   // 記録の保存先にも「この端末＝このみんなびID」を伝える（貢献度を端末をまたいでまとめるため）。保存先が minnavi.net に確かめてから書く
   async function mnTellGas(){ if(!API) return; const id=(TESTER?DEV:"owner"); const L=await mnSigned({},"d"+String(id).slice(0,24)+"_"+rnd(6));
     const j=await call({op:"applink",link:L},25000); LS.set("mnGasDay",new Date().toISOString().slice(0,10)); return j; }
