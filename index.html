@@ -4777,7 +4777,7 @@ async function routeRender(){
   show(0);
 }
 /* ---------- その日の成績（カレンダーの日から。12/13 パールさん「タクシーボードと同じような表記に。カレンダーからがわかりやすい。ランキングはいらん」） ----------
-   上：成績カード（売上は税抜で大きく・目標達成の円・出庫/入庫/稼働・回数・時間売上・平均/最高単価・走行距離・画像で共有）
+   上：成績カード（営収は税込で大きく・目標達成の円・出庫/入庫/稼働・回数・時間売上・平均/最高単価・走行距離・画像で共有）
    下：走行履歴（実車＝赤・空車＝灰の線、乗車した所に番号、走行／乗車地点の切り替え、再生スライダーと ¼・½・1・2倍、実車・実車率・営収） */
 const DR={map:null,timer:null};
 async function dayRepData(k,sid){
@@ -4833,27 +4833,27 @@ function dayCardData(k,ds,days){ if(!ds.length) return null;
   if(alld.length>=5&&rank===1) badge="★ 自己ベスト"; else if(alld.length>=10&&rank>0&&rank/alld.length<=0.1) badge="★ 自分の上位 "+Math.max(1,Math.round(rank/alld.length*100))+"%";
   const hist=alld.filter(z=>z<=k).slice(-14).map(z=>({k:z,inc:dinc(z)}));
   return {k,inc,ex,n,hours,km,hk,hb,start:first.start,end:last.end,fares:rl.map(q=>q.f).filter(v=>v>0),rl,kc,night,tgt,badge,hist,rep:ds.some(x=>x.rep)}; }
-function dayCardText(d,yen){ const Y=v=>yen?"¥"+fmtYen(Math.round(v)):"（金額は隠しています）", exv=v=>Math.round(v/1.1);
+function dayCardText(d,yen){ const Y=v=>yen?"¥"+fmtYen(Math.round(v)):"（金額は隠しています）";
   const pct=d.tgt>0?Math.round(d.inc/d.tgt*100):null, mm=Math.round(d.hours*60), hrs=d.hours>0?Math.floor(mm/60)+"時間"+String(mm%60).padStart(2,"0")+"分":"―";
   const L=[]; L.push((d.night?"夜勤":"日勤")+"　出庫 "+(d.start||"―")+"・入庫 "+(d.end||"―")+"・稼働 "+hrs);
-  L.push("売上（税抜） "+(yen?"¥"+fmtYen(d.ex):"（隠しています）")); if(pct!=null) L.push("目標達成 "+pct+"%"); if(d.badge) L.push(d.badge);
-  L.push("営業回数 "+(d.n?d.n+"回":"―")+"　時間売上 "+(yen&&d.hours>0.2?"¥"+fmtYen(Math.round(d.ex/d.hours)):"―")+"　平均単価 "+(yen&&d.n?"¥"+fmtYen(Math.round(d.ex/d.n)):"―")+"　最高単価 "+(yen&&d.fares.length?"¥"+fmtYen(exv(Math.max(...d.fares))):"―")+"　総走行距離 "+(d.km>0?(Math.round(d.km*10)/10)+"km":"―")+(d.hb>=1?"　実車率 "+Math.round(d.hk/d.hb*100)+"%":""));
+  L.push("営収（税込） "+(yen?"¥"+fmtYen(d.inc):"（隠しています）")+(yen?"　税抜 ¥"+fmtYen(d.ex):"")); if(pct!=null) L.push("目標達成 "+pct+"%"); if(d.badge) L.push(d.badge);
+  L.push("営業回数 "+(d.n?d.n+"回":"―")+"　時間売上 "+(yen&&d.hours>0.2?"¥"+fmtYen(Math.round(d.inc/d.hours)):"―")+"　平均単価 "+(yen&&d.n?"¥"+fmtYen(Math.round(d.inc/d.n)):"―")+"　最高単価 "+(yen&&d.fares.length?"¥"+fmtYen(Math.max(...d.fares)):"―")+"　総走行距離 "+(d.km>0?(Math.round(d.km*10)/10)+"km":"―")+(d.hb>=1?"　実車率 "+Math.round(d.hk/d.hb*100)+"%":""));
   return L.join("\n"); }
 // 描く。cv の大きさは中身に合わせて決める（幅 1080 固定、高さは約 1500）
 function dayCardPaint(cv,d,o){ o=o||{}; const yen=o.yen!==false, W=1080, F=(s,w)=>(w||700)+" "+s+"px "+CARD_FONT;
-  const exv=v=>Math.round(v/1.1), Y=v=>"¥"+fmtYen(Math.round(v)), dt=new Date(d.k+"T12:00:00"), pct=d.tgt>0?Math.round(d.inc/d.tgt*100):null;
+  const Y=v=>"¥"+fmtYen(Math.round(v)), dt=new Date(d.k+"T12:00:00"), pct=d.tgt>0?Math.round(d.inc/d.tgt*100):null;
   const hm=t=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(t||"")); return m?Number(m[1])*60+Number(m[2]):null; };
   // --- 1時間ごとの棒（出庫の時から。乗せた時刻が読めない日は、ほかの日との比べ）
   let bars=[],labs=[],best=-1,cap="";
   const rt=(d.rl||[]).filter(q=>q.f>0).map(q=>({f:q.f,t:hm(q.on)})).filter(q=>q.t!=null), s0=hm(d.start), e0=hm(d.end);
   if(rt.length>=2||(rt.length&&s0!=null)){ const base=Math.floor((s0!=null?s0:rt[0].t)/60)*60, off=t=>((t-base)%1440+1440)%1440; let nb=1; rt.forEach(q=>{ nb=Math.max(nb,Math.floor(off(q.t)/60)+1); });
-    if(e0!=null&&off(e0)>0) nb=Math.max(nb,Math.ceil(off(e0)/60)); nb=Math.min(24,nb); bars=new Array(nb).fill(0); rt.forEach(q=>{ const b=Math.floor(off(q.t)/60); if(b<nb) bars[b]+=q.f; }); bars=bars.map(v=>exv(v));
+    if(e0!=null&&off(e0)>0) nb=Math.max(nb,Math.ceil(off(e0)/60)); nb=Math.min(24,nb); bars=new Array(nb).fill(0); rt.forEach(q=>{ const b=Math.floor(off(q.t)/60); if(b<nb) bars[b]+=q.f; });
     labs=bars.map((_,b)=>String(Math.floor(base/60+b)%24)); const mx=Math.max(...bars); best=mx>0?bars.indexOf(mx):-1; cap="1時間ごとの売上"; }
-  else if((d.hist||[]).length>=3){ bars=d.hist.map(x=>exv(x.inc)); labs=d.hist.map(x=>String(Number(x.k.slice(8)))); best=d.hist.findIndex(x=>x.k===d.k); cap="この日と、ほかの日の売上"; }
+  else if((d.hist||[]).length>=3){ bars=d.hist.map(x=>x.inc); labs=d.hist.map(x=>String(Number(x.k.slice(8)))); best=d.hist.findIndex(x=>x.k===d.k); cap="この日と、ほかの日の売上"; }
   // --- 数字のタイル
   const mm=Math.round(d.hours*60), hrsT=d.hours>0?Math.floor(mm/60)+":"+String(mm%60).padStart(2,"0"):"―", ratio=d.hb>=1?Math.round(d.hk/d.hb*100)+"%":"―", ratioSub=d.hb>=1&&d.km>0?(Math.round(d.hk*10)/10)+"/"+(Math.round(d.km*10)/10)+"km":"";
   const mx0=(d.fares||[]).length?Math.max(...d.fares):0, kmT=d.km>0?(Math.round(d.km*10)/10)+"km":"―";
-  const cand=yen?[["時間売上","/h（税抜÷拘束）",d.hours>0.2?Y(d.ex/d.hours):"―"],["実車率",ratioSub,ratio],["平均単価",d.n?"/"+d.n+"回":"",d.n?Y(d.ex/d.n):"―"],["乗務時間","",hrsT],["乗車回数","",d.n?d.n+"回":"―"],["走行距離","",kmT],["最高単価","",mx0&&d.n>1?Y(exv(mx0)):"―"]]
+  const cand=yen?[["時間売上","/h（税込÷拘束）",d.hours>0.2?Y(d.inc/d.hours):"―"],["実車率",ratioSub,ratio],["平均単価",d.n?"/"+d.n+"回":"",d.n?Y(d.inc/d.n):"―"],["乗務時間","",hrsT],["乗車回数","",d.n?d.n+"回":"―"],["走行距離","",kmT],["最高単価","",mx0&&d.n>1?Y(mx0):"―"]]
     :[["実車率",ratioSub,ratio],["乗務時間","",hrsT],["乗車回数","",d.n?d.n+"回":"―"],["走行距離","",kmT]];
   const tiles=cand.filter(t=>t[2]!=="―").slice(0,4), tRows=Math.max(1,Math.ceil(tiles.length/2));
   // --- 乗り方・単価トップ3（場所は入れない）
@@ -4873,10 +4873,10 @@ function dayCardPaint(cv,d,o){ o=o||{}; const yen=o.yen!==false, W=1080, F=(s,w)
   if(d.start||d.end){ g.fillStyle="#cfe0ee"; g.font=F(38,600); g.fillText("出庫 "+(d.start||"―")+" 〜 入庫 "+(d.end||"―"),64,226); }
   if(d.badge){ g.font=F(32); const t=d.badge, w2=g.measureText(t).width+44; g.fillStyle="#f5c542"; cardRR(g,W-64-w2,190,w2,52,26); g.fill(); g.fillStyle="#0b1420"; g.fillText(t,W-64-w2+22,227); }
   // 売上（大）と達成率
-  let big, sub; if(yen){ big=Y(d.ex); sub="税込 "+Y(d.inc); } else if(pct!=null){ big=pct+"%"; sub="今日の目標に対する達成率"; } else { big=(d.n||0)+"回"; sub="乗車回数"; }
+  let big, sub; if(yen){ big=Y(d.inc); sub="税抜 "+Y(d.ex); } else if(pct!=null){ big=pct+"%"; sub="今日の目標に対する達成率"; } else { big=(d.n||0)+"回"; sub="乗車回数"; }
   let fs=156; g.font=F(fs,900); const maxw=yen&&pct!=null?W-128-290:W-128; while(g.measureText(big).width>maxw&&fs>70){ fs-=6; g.font=F(fs,900); }
   g.fillStyle=gold?"#ffe08a":"#fff"; g.fillText(big,60,Ys.sales+150); 
-  g.fillStyle="#9fb3c8"; g.font=F(32,600); g.fillText(yen?"売上（税抜）　"+sub:sub,64,Ys.sales+206);
+  g.fillStyle="#9fb3c8"; g.font=F(32,600); g.fillText(yen?"営収（税込）　"+sub:sub,64,Ys.sales+206);
   if(yen&&pct!=null){ const t="達成率 "+pct+"%"; g.font=F(40,800); const w3=g.measureText(t).width+56, x3=W-64-w3; g.fillStyle=pct>=100?"rgba(245,197,66,.22)":"rgba(255,255,255,.1)"; cardRR(g,x3,Ys.sales+78,w3,74,37); g.fill(); g.strokeStyle=pct>=100?"#f5c542":"#6f86a0"; g.lineWidth=3; g.stroke(); g.fillStyle=pct>=100?"#ffe08a":"#fff"; g.fillText(t,x3+28,Ys.sales+130); }
   // 棒グラフ
   if(bars.length){ const top=Ys.bars+76, base=Ys.bars+272, mx=Math.max(1,...bars), cw=(W-128)/bars.length; g.textAlign="left";
@@ -4892,7 +4892,7 @@ function dayCardPaint(cv,d,o){ o=o||{}; const yen=o.yen!==false, W=1080, F=(s,w)
   if(top3.length){ g.fillStyle="#fff"; g.font=F(38,800); g.fillText("単価トップ"+top3.length,64,Ys.top+40); const mc=["#f5c542","#b8c4cf","#cd8a4b"];
     top3.forEach((q,i)=>{ const yy=Ys.top+62+i*76; g.fillStyle="rgba(255,255,255,.07)"; cardRR(g,64,yy,W-128,66,18); g.fill(); g.fillStyle=mc[i]; g.beginPath(); g.arc(104,yy+33,24,0,Math.PI*2); g.fill(); g.fillStyle="#0b1420"; g.font=F(30,900); g.textAlign="center"; g.fillText(String(i+1),104,yy+45); g.textAlign="left";
       const m=hm(q.on), hr=m!=null?Math.floor(m/60):null; g.fillStyle="#9fb3c8"; g.font=F(30,700); g.fillText(hr!=null?hr+"時台":"",146,yy+45); g.fillStyle="#fff"; g.font=F(32,600); if(q.kind) g.fillText(q.kind,270,yy+45);
-      g.font=F(40,900); g.textAlign="right"; g.fillText(Y(exv(q.f)),W-64-24,yy+47); g.textAlign="left"; }); }
+      g.font=F(40,900); g.textAlign="right"; g.fillText(Y(q.f),W-64-24,yy+47); g.textAlign="left"; }); }
   // 下：紹介のQRとコード（見た人がそのまま入れられる）
   g.fillStyle="rgba(255,255,255,.06)"; g.fillRect(0,Ys.foot,W,H-Ys.foot);
   if(o.qr){ g.imageSmoothingEnabled=false; g.fillStyle="#fff"; g.fillRect(W-64-156,Ys.foot+12,156,156); g.drawImage(o.qr,W-64-148,Ys.foot+16,148,148); g.imageSmoothingEnabled=true; }
