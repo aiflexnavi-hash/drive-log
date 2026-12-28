@@ -2923,7 +2923,8 @@ function answersCalc(data,o){
   duty.forEach(d=>{ const k=dayKind(d.date)===dk; for(let t=d.st;t<d.en;){ const h=new Date(t).getHours(), next=Math.min(d.en,new Date(t).setMinutes(60,0,0)); hrs[h]+=(next-t)/3600000; if(k) hrsK[h]+=(next-t)/3600000; t=next; } });
   rides.forEach(r=>{ const h=new Date(r.t).getHours(); sal[h]+=r.fare; if(dayKind(r.date)===dk) salK[h]+=r.fare; });
   const allH=hrs.reduce((a,b)=>a+b,0), avg=allH?sal.reduce((a,b)=>a+b,0)/allH:0;
-  const rate=h=>hrsK[h]>=2?salK[h]/hrsK[h]:(hrs[h]>=1?sal[h]/hrs[h]:avg);
+  // その時間帯の営収/h は、記録が少ないほど全体の平均に寄せる（5時間ぶんの平均を足して割る）。日報が増えて外した乗務で確かめると、少ない時間帯の偶然に引きずられて見込みが外れていた（12/29 35乗務：誤差 5,940→5,818円）
+  const rate=h=>(salK[h]+avg*5)/(hrsK[h]+5);
   // 粘る？帰る？：今から乗務の終わりまで、いつもの自分の同じ曜日の種類・時間帯の営収/h を足す
   const end=o.end, remain=Math.max(0,end-now);
   let expect=0; for(let t=now;t<end;){ const h=new Date(t).getHours(), next=Math.min(end,new Date(t).setMinutes(60,0,0)); expect+=rate(h)*(next-t)/3600000; t=next; }
