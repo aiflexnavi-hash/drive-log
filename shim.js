@@ -15,10 +15,6 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   // みんなびへの一本化（12/7）：前のドライバーアプリの「みんなびへ移る」→ minnavi://taxi?m=… → ここに #move=… で来る。
   // 記録の番号（dev）と、合言葉のリンクで使っていた人はその設定を引き継ぐ。この端末に別の記録があれば、そちらにもまとめて送る
   let MOVED=false;
-  /* みんなびの「別のスマホを足す」で同じIDにしたとき、タクシーの記録の番号もここで受け取る（12/9 パールさん「みんなびIDを統一したら？」） */
-  /* みんなびIDを保存した（Google など）ブラウザで、タクシーの画面から直接開いたとき：5分以上そろえていなければ、みんなびでそろえてから戻る（12/9 パールさん「ブラウザ版かできないな」） */
-  try{ if(/(^|\.)minnavi\.net$|^localhost$/.test(location.hostname)&&!h.get("move")&&(localStorage.getItem("minnavi.keySaved")==="1"||localStorage.getItem("minnavi.sync.on")==="1")&&Date.now()-(+localStorage.getItem("minnavi.sync.at")||0)>300000&&!sessionStorage.getItem("mnSyncHop")){ sessionStorage.setItem("mnSyncHop","1"); location.replace("/app/?then=taxi"); return; } }catch(e){}
-  { let mm=null; try{ mm=localStorage.getItem("mnTaxiMove"); localStorage.removeItem("mnTaxiMove"); }catch(e){} if(mm&&!h.get("move")) h.set("move",mm); }
   if(h.get("move")){ try{ const m=JSON.parse(decodeURIComponent(escape(atob(h.get("move").replace(/-/g,"+").replace(/_/g,"/")))));
       if(m&&m.cfg&&m.cfg.u&&m.cfg.k) LS.set("cfg",{u:String(m.cfg.u),k:String(m.cfg.k)});
       if(m&&/^[a-z0-9]{8,32}$/.test(m.dev||"")){ const cur=LS.get("dev",null); if(cur&&cur!==m.dev){ LS.set("devPrev",cur); MOVED=true; } LS.set("dev",m.dev); }
@@ -36,10 +32,8 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   if(TESTER&&!DEV){ DEV=(Date.now().toString(36)+Math.random().toString(36).slice(2,12)).replace(/[^a-z0-9]/g,"").slice(0,24); LS.set("dev",DEV); }
   window.APP_DEV=DEV;
   const API=CFG?"https://script.google.com/macros/s/"+CFG.u+"/exec":null;
-  /* Google Play 審査用のお試し：保存先（Apps Script）へは何も送らず、何も受け取らない */
-  const REVIEW=()=>{ try{ const x=JSON.parse(localStorage.getItem("taxiOk")||"null"); return !!(x&&x.how==="review"); }catch(e){ return false; } };
   async function call(body,ms){
-    if(!API||REVIEW()) throw {code:"no_cfg"};
+    if(!API) throw {code:"no_cfg"};
     const auth=TESTER?{tester:TESTER.tester,dev:DEV,ua:navigator.userAgent}:{token:CFG.k};
     const ac=ms&&typeof AbortController==="function"?new AbortController():null, tm=ac?setTimeout(()=>ac.abort(),ms):0;
     let r; try{ r=await fetch(API,{method:"POST",body:JSON.stringify({...auth,...body}),signal:ac?ac.signal:undefined}); }catch(e){ throw {code:ac&&ac.signal.aborted?"timeout":"net"}; } finally{ clearTimeout(tm); }
@@ -58,17 +52,11 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   const listeners=new Set();
   let changeTimer=null;
   function save(){ LS.set("docs2",store); LS.set("queue2",queue); }
-  // 前のドライバーアプリ（別のアプリ・別の端末）の引き継ぎコードで、その記録をここで使う。ここで付けた記録もそちらにまとめる（12/8 パールさん「前のやつから引き継ぐみたいのはないの？」）
-  window.APP_TAKEOVER=raw=>{ const c=String(raw||"").toLowerCase().replace(/[^a-z0-9]/g,"");
-    if(!/^[a-z0-9]{8,32}$/.test(c)) return "bad"; if(c===DEV) return "same";
-    if(DEV) LS.set("devPrev",DEV); LS.set("dev",c); if(!TESTER) LS.set("cfg",null);
-    queue=Object.keys(store).filter(k=>/^(events|shifts|tracks|extras)\//.test(k)||(/^reports\//.test(k)&&k!=="reports/settings")); delete store["reports/settings"]; save();   // 設定（会社・紹介コード・目標）は前のアプリのものを使う
-    LS.set("mnGasDay",""); LS.set("movedAt",Date.now()); return "ok"; };
   function changed(){ clearTimeout(changeTimer); changeTimer=setTimeout(()=>{ listeners.forEach(f=>{ try{ f(); }catch(e){} }); },0); }
   // アクセス解析（パールさん 11/27「すべての web ページは解析できるように」）：開いた回数・どこから来たか（?from=）・スマホ/PC・主な操作だけを数える。
   // Cookie は使わず、IP も記録しない（Apps Script には届かない）。開発者用リンクの端末は数えない
   const FROM=(()=>{ let q=null; try{ q=new URLSearchParams(location.search).get("from"); }catch(e){} if(q) LS.set("from",String(q).replace(/[^\w.-]/g,"").slice(0,40)); return LS.get("from",""); })();
-  function hit(ev){ try{ if(!API||!TESTER||REVIEW()) return; const day=new Date().toISOString().slice(0,10), key="hit_"+ev;
+  function hit(ev){ try{ if(!API||!TESTER) return; const day=new Date().toISOString().slice(0,10), key="hit_"+ev;
       if(ev!=="open"&&LS.get(key,"")===day) return; LS.set(key,day);
       const ua=navigator.userAgent||""; call({op:"hit",ev,from:FROM,dv:/iPhone|iPad|Android|Mobile/i.test(ua)?"sp":"pc",kind:TESTER.web?"web":"app"}).catch(()=>{}); 
       // みんなびの解析（minnavi.net/stats と週1の振り返り）にも同じ出来事を送る。Cookie なし・端末の番号なし
@@ -89,7 +77,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
 
   let syncing=false, lastOk=0, failed=false, oldServer=false;
   async function sync(){
-    if(syncing||!API||REVIEW()) return; syncing=true;
+    if(syncing||!API) return; syncing=true;
     let sent=false;
     try{
       while(queue.length){
@@ -103,11 +91,10 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     syncing=false; pill();
   }
   async function pull(){
-    if(!API||REVIEW()) return;
+    if(!API) return;
     try{
       const j=await call({op:"pull"});
       if(!!j.layout!==LS.get("layoutOn",false)) LS.set("layoutOn",!!j.layout);
-      if(!!j.nipai!==LS.get("nipaiOn",false)) LS.set("nipaiOn",!!j.nipai);
       if(!!j.ocr!==LS.get("ocrOn",false)){ LS.set("ocrOn",!!j.ocr); if(j.ocr){ webOcr(); try{ window.dispatchEvent(new Event("ocr-ready")); }catch(e){} } }
       if(!!j.ai!==aiOn){ aiOn=!!j.ai; LS.set("aiOn",aiOn); if(aiOn) setTimeout(()=>location.reload(),300); }
       const seen=new Set();
@@ -115,15 +102,12 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       j.docs.forEach(s=>{ if(s.c==="ocrlog") return; const k=s.c+"/"+s.i; seen.add(k); if(queue.includes(k)) return; const cur=store[k]; if(!cur||cur.u<s.u){ store[k]={c:s.c,i:s.i,u:s.u,d:s.x?null:s.d}; diff=true; } });
       save(); changed(); failed=false; oldServer=false; lastOk=Date.now();
       if(diff){ mergeShifts(); refreshAfter(); }
-      try{ if(reportsRehome()) refreshAfter(); }catch(e){}
       try{ pastDedup(); }catch(e){}
     }catch(e){ failed=true; if(e&&e.code==="bad_op") oldServer=true; }
     pill();
   }
   // 入庫後（日報）の画面を開いていれば、新しい記録で描き直す
-  function refreshAfter(){ try{ if(typeof goalLoad==="function"){ if(typeof G==="object") G.monthFor=null; goalLoad(); } }catch(e){} try{ if(document.body.classList.contains("after") && typeof nipLoad==="function") nipLoad(); }catch(e){}
-    // 別のスマホで付けた記録が届いたら、開いている「ホーム／カレンダー」も描き直す（12/16 パールさん「開き直したらなおった」：iPhone のカレンダーに昨日の営収が出ていなかった）。入力中は触らない
-    try{ if(typeof V==="object"&&(V.cur==="home"||V.cur==="cal")&&typeof viewRefresh==="function"){ const a=document.activeElement; if(!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !V.formDay && !V.campDay && !V.expDay){ V.dataAt=0; viewRefresh(); } } }catch(e){} }
+  function refreshAfter(){ try{ if(typeof goalLoad==="function"){ if(typeof G==="object") G.monthFor=null; goalLoad(); } }catch(e){} try{ if(document.body.classList.contains("after") && typeof nipLoad==="function") nipLoad(); }catch(e){} }
   // 同じ時間帯の乗務が2つある（Claude 内アプリと位置が取れる版で別々に出庫した）ときは、早いほうに1つにまとめる
   function mergeShifts(){
     const sh=Object.values(store).filter(s=>s.c==="shifts"&&s.d&&s.d.start).sort((a,b)=>a.d.start-b.d.start);
@@ -135,25 +119,13 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       Object.values(store).filter(s=>s.c==="events"&&s.d&&s.d.shift===b.i).forEach(s=>{ if(s.d.type==="shift_start"||s.d.type==="shift_end"){ write("events",s.i,null); return; } if(s.d.type==="dropoff") fares.push(Number(s.d.at)||0); lastAt=Math.max(lastAt,Number(s.d.at)||0); write("events",s.i,{...s.d,shift:host.i}); });
       // 「位置が取れる版の分のまとめ」行は、その時間までの本物の記録が来たら消す
       Object.values(store).filter(s=>s.c==="events"&&s.d&&s.d.shift===host.i&&String(s.i).startsWith("webversion-")).forEach(s=>{ if(fares.some(t=>t<=s.d.at+600000)) write("events",s.i,null); });
-      // 日報・走った道も、まとめる先の乗務へ移す（12/10 パールさん「iPhone で取り込んだ日報が、連携したら ✓ が消えた」：消した方の乗務に付いたままだった）
-      { const rb=store["reports/"+b.i]; if(rb&&rb.d){ const rh=store["reports/"+host.i]; if(!rh||!rh.d) write("reports",host.i,{...rb.d,shift:host.i}); write("reports",b.i,null); } }
-      Object.values(store).filter(s=>s.c==="tracks"&&s.d&&s.d.shift===b.i).forEach(s=>{ write("tracks",s.i,{...s.d,shift:host.i}); });
       const hd={...host.d}; if(!hd.car&&b.d.car) hd.car=b.d.car; if(hd.end) hd.end=Math.max(hd.end,b.d.end||0,lastAt);   // まとめる先がまだ乗務中なら、そのまま乗務中
       write("shifts",host.i,hd); write("shifts",b.i,null); did=true; });
     return did;
   }
-  // 乗務が消えて宙に浮いた日報（前の版でまとめたときに残った分）：日報の日付と出庫の時刻から、その乗務に付け直す。付け先にもう日報があれば触らない
-  function reportsRehome(){ let did=false; const sh=Object.values(store).filter(s=>s.c==="shifts"&&s.d&&s.d.start);
-    const ymd=(t)=>{ const d=new Date(t); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
-    Object.values(store).forEach(r=>{ if(r.c!=="reports"||!r.d||r.i==="settings"||String(r.i).startsWith("past-")||(store["shifts/"+r.i]&&store["shifts/"+r.i].d)) return;
-      const dt=String(r.d.date||""); if(!/^\d{4}-\d\d-\d\d$/.test(dt)) return;
-      const hm=/^(\d{1,2}):(\d\d)/.exec(String(r.d.start||"")); const want=hm?(+hm[1])*60+(+hm[2]):null;
-      const cand=sh.filter(x=>(ymd(x.d.start)===dt||(ymd(x.d.start+86400000)===dt&&x.d.end&&ymd(x.d.end)===dt))&&!(store["reports/"+x.i]&&store["reports/"+x.i].d)&&!(r.d.at>0&&r.d.at<x.d.start-3600000)).map(x=>{ const d=new Date(x.d.start), m=d.getHours()*60+d.getMinutes(); return {x,gap:want==null?0:Math.min(Math.abs(m-want),1440-Math.abs(m-want))}; }).filter(o=>o.gap<=90).sort((p,q)=>p.gap-q.gap);
-      if(!cand.length) return; const to=cand[0].x; write("reports",to.i,{...r.d,shift:to.i}); write("reports",r.i,null); did=true; });
-    return did; }
   function pill(){
     const el=document.getElementById("sync"); if(!el) return;
-    if(!API||REVIEW()){ el.textContent=REVIEW()?"保存：このスマホの中（審査用）":"保存：このスマホの中"; el.className="gps ok"; return; }
+    if(!API){ el.textContent="保存：このスマホの中"; el.className="gps ok"; return; }
     if(oldServer){ el.textContent="スマホに保存中（Google 側の差し替え待ち）"+(queue.length?" "+queue.length+"件":""); el.className="gps"; el.style.color="var(--wait)"; el.style.borderColor="var(--wait)"; return; }
     if(queue.length){ el.textContent="未送信 "+queue.length+"件"+(failed?"（電波待ち）":""); el.className="gps"; el.style.color="var(--wait)"; el.style.borderColor="var(--wait)"; return; }
     el.style.color=""; el.style.borderColor="";
@@ -246,19 +218,11 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   window.claude={ use:async name=>{
     if(name==="sample") return API&&aiOn?sample:null;
     // 日報の形を1回だけ AI に聞く（読み取った文字と位置だけを送る。写真は送らない）
-    // 日報の明細を写真から行ごとに読む（12/13：列ごとに読むと1マスの読み落としで下が全部ずれる）。写真は縮めて送り、保存しない
-    if(name==="nipai") return API&&LS.get("nipaiOn",false)?(async files=>{ const ims=[];
-      for(const file of files.slice(0,3)){ let src; try{ src=await createImageBitmap(file,{imageOrientation:"from-image"}); }
-        catch(e){ src=await new Promise((ok,ng)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=ng; im.src=URL.createObjectURL(file); }); }
-        const k=Math.min(1,2000/Math.max(src.width,src.height)), c=document.createElement("canvas"); c.width=Math.round(src.width*k); c.height=Math.round(src.height*k);
-        c.getContext("2d").drawImage(src,0,0,c.width,c.height); ims.push({t:"image/jpeg",b:c.toDataURL("image/jpeg",0.85).split(",")[1]}); }
-      const j=await call({op:"nipai",images:ims},120000); return j.read||null; }):null;
     if(name==="layout") return API&&LS.get("layoutOn",false)?(async lines=>{ const j=await call({op:"layout",lines:lines.slice(0,700)}); return j.layout||null; }):null;
     // 駅の時刻表（みんなで足す）。保存先がないときは使えない
     if(name==="rules") return API?{ list:async()=>{ const j=await call({op:"rules"},20000); return j.rules||[]; }, put:async rule=>{ const j=await call({op:"rule_put",rule},20000); if(!j.ok) throw new Error(j.error||"ng"); return j; } }:null;
-    if(name==="crowd") return API&&!(function(){ try{ const p=JSON.parse(localStorage.getItem("minnavi.app.prefs")||"null"); if(p&&p.share===false) return true; if(/^Europe\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone||"")) return !(p&&p.share===true); }catch(e){} return false; })()?{ get:async q=>call({op:"crowd",...q},25000) }:null;
+    if(name==="crowd") return API?{ get:async q=>call({op:"crowd",...q},25000) }:null;
     if(name==="rank") return API?{ get:async q=>call(Object.assign({op:"rank"},q||{}),25000) }:null;
-    if(name==="follow") return API?{ set:async(fid,on)=>call({op:"follow",fid,on:!!on},25000), list:async()=>call({op:"follows"},25000), tips:async()=>call({op:"tip"},25000), tipPut:async text=>call({op:"tip",text},25000), tipDel:async id=>call({op:"tip",del:id},25000), fans:async()=>call({op:"followers"},25000), block:async(fid,on)=>call({op:"fblock",fid,on:!!on},25000), kudo:async(fid,d)=>call({op:"kudo",fid,d},25000), live:async(k,km)=>call({op:"live",k,km:km==null?null:km},15000), find:async q=>call({op:"find",q},25000) }:null;
     if(name==="ref") return API?{ get:async q=>{ const j=await call(Object.assign({op:"ref"},q||{}),20000); return j; } }:null;
     // タクシー乗務員かどうかの確かめ（12/7）。乗務員証の写真は縮めて送り、運営が見て決めたら消える
     if(name==="taxi") return API?{ get:async q=>call(Object.assign({op:"taxi_ok"},q||{}),25000),
@@ -298,6 +262,24 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
   async function mnSigned(extra,n){ const k=await mnKey(), msg=JSON.stringify(Object.assign({ts:Date.now(),n:n||rnd(16),t:"applink-check"},extra||{}));
     return {pub:{x:k.x,y:k.y},msg,sig:await mnSign(msg)}; }
   async function mnCheck(extra){ const r=await fetch(MNH+"/api/applink/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(await mnSigned(extra))}); return r.json(); }
+  // 給油の値段をスタンドの価格としてみんなに出す（12/28 パールさん「給油した金額はスタンドごとに集める」）。みんなびの中（minnavi.net）だけ。
+  // 給油したその場（位置が新しく、誤差が小さい）で入れたときだけ。近くの登録済みスタンド（60m以内）に出す。無ければ、誤差30m以内かつ80m以内に別のスタンドが無いときだけ、名前なしで作る
+  // 渡すもの：{ amount, liters, pt: cash|member|disc, ft: reg|high|diesel|kero|lpg, pos: {lat,lng,acc,at} }。返すもの：{ ok, msg }。誰が入れたかは出ない
+  const FUEL_CATS=["gas_station","mn_lpg"];
+  const dm=(a,b)=>{ const r=Math.PI/180, x=(b.lng-a.lng)*r*Math.cos((a.lat+b.lat)/2*r), y=(b.lat-a.lat)*r; return Math.sqrt(x*x+y*y)*6371000; };
+  if(MN_HOST) window.mnFuelShare=async function(o){
+    const pos=o&&o.pos; if(!pos||Date.now()-pos.at>15*60000||!(pos.acc<=60)) return {ok:false,msg:"位置が古いので、スタンドの価格には出していません（給油したその場で入れると出せます）"};
+    const ppl=Math.round(o.amount/o.liters*10)/10; if(!(ppl>=30&&ppl<=600)) return {ok:false,msg:"1Lの値段が変なので、スタンドの価格には出していません"};
+    const d=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const post=async(data)=>{ const r=await fetch("/api/shop",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(await mnSigned(data))}); const j=await r.json().catch(()=>({})); if(!r.ok) throw {code:j.error||"fail"}; return j; };
+    let list=[]; try{ const bb=[pos.lng-0.0015,pos.lat-0.0015,pos.lng+0.0015,pos.lat+0.0015]; const r=await fetch("/api/shops",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bbox:bb})}); const j=await r.json(); list=(j.items||[]).filter(x=>FUEL_CATS.includes(x.c)).map(x=>Object.assign({m:dm(pos,x)},x)).sort((a,b)=>a.m-b.m); }catch(e){ return {ok:false,msg:"スタンドの価格に出せませんでした（通信）"}; }
+    const fu={ft:o.ft,pt:o.pt,ppl:Math.round(o.amount/o.liters*10)/10,yen:Math.round(o.amount),l:o.liters,d:d};
+    try{
+      if(list[0]&&list[0].m<=60){ await post(Object.assign({t:"shop-fuel",id:list[0].id},fu)); return {ok:true,msg:"✓ スタンドの価格にも出しました"+(list[0].name?"（"+list[0].name+"）":"")}; }
+      if(pos.acc<=30&&!list.some(x=>x.m<=80)){ await post({t:"shop-add",c:o.ft==="lpg"?"mn_lpg":"gas_station",name:"",lat:pos.lat,lng:pos.lng,f:{},fu:fu}); return {ok:true,msg:"✓ ここをスタンドとして登録し、価格を出しました"}; }
+    }catch(e){ return {ok:false,msg:e&&e.code==="limit"?"今日はこれ以上スタンドの価格に出せません":"スタンドの価格に出せませんでした"}; }
+    return {ok:false,msg:"近くのスタンドが特定できないので、スタンドの価格には出していません"};
+  };
   // 記録の保存先にも「この端末＝このみんなびID」を伝える（貢献度を端末をまたいでまとめるため）。保存先が minnavi.net に確かめてから書く
   async function mnTellGas(){ if(!API) return; const id=(TESTER?DEV:"owner"); const L=await mnSigned({},"d"+String(id).slice(0,24)+"_"+rnd(6));
     const j=await call({op:"applink",link:L},25000); LS.set("mnGasDay",new Date().toISOString().slice(0,10)); return j; }
@@ -414,10 +396,6 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       const dh=document.createElement("div"); dh.textContent="データとプライバシー"; dh.style.cssText="font-size:18px;padding:14px 2px 2px";
       const PG=document.createElement("div"); PG.style.cssText="border-bottom:1px solid var(--line);padding-bottom:8px";   // 引き継ぎ・バックアップ
       B2.append(dh,PG);
-      // 記録の番号（2台で同じなら、記録もそろう）。12/10 パールさん「iPhone で取り込んだのに、こっちでは統合できてない」：2台の番号を見比べられるように
-      const DV=document.createElement("div"); DV.style.cssText="font-size:15px;color:var(--muted);padding:10px 2px;border-bottom:1px solid var(--line);line-height:1.5";
-      const dvDraw=()=>{ const t=lastOk?new Date(lastOk):null; DV.textContent="記録の番号："+String(DEV||"なし").slice(-6).toUpperCase()+"　（ほかのスマホでも同じ番号なら、記録は1分ほどで両方に出ます）"+(t?"　最後に受け取った時刻 "+t.getHours()+":"+String(t.getMinutes()).padStart(2,"0"):"　まだ受け取れていません"); };
-      dvDraw(); setInterval(()=>{ if(!ov.hidden) dvDraw(); },5000); B2.append(DV);
       if(typeof window.fbOpen==="function"&&!MN_HOST) B2.append(row("おかしい所・ご意見","気づいたことを送る",()=>window.fbOpen("マイページ")));
       const LEGAL=document.createElement("div"); LEGAL.style.cssText="margin-top:16px";
       const tag=document.createElement("div"); tag.textContent="テスト版・特許出願中"; tag.style.cssText="display:inline-block;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted)";
@@ -432,11 +410,6 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
       const meTxt=()=>{ me.textContent=avTxt(); cardDraw(); };
       meTxt(); mnUi.add(meTxt); me.addEventListener("click",()=>{ if(MN_HOST){ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi#me"; return; } cardDraw(); ov.hidden=false; ov.scrollTop=0; });
       if(MN_HOST&&location.hash==="#taxiset"){ history.replaceState(null,"",location.pathname+location.search); setTimeout(()=>{ cardDraw(); ov.hidden=false; },300); }
-      // みんなびのマイページ「同僚に紹介する」から来たとき（/driver/app/#ref）：設定が読めてから紹介の画面を開く（読む前だと別のコードを作ってしまう）
-      // マイページ「仲間」から来たとき（/driver/app/#nakama）：仲間の画面を開く
-      // #nakama&find=名前：みんなびのプロフィール（乗務員どうし）から来たとき。🔍探す にその名前を入れて出す（12/12）
-      if(/^#nakama(&|$)/.test(location.hash)){ const fq=(()=>{ const m=/[#&]find=([^&]*)/.exec(location.hash); try{ return m?decodeURIComponent(m[1]).trim().slice(0,12):""; }catch(e){ return ""; } })(); history.replaceState(null,"",location.pathname+location.search); let k=0; const w=setInterval(()=>{ if(++k>40){ clearInterval(w); return; } try{ if(typeof nakamaOpen==="function"&&S.db&&G.set&&txOk()){ clearInterval(w); const o=document.getElementById("nakamaOv"); if(o) o.remove(); nakamaOpen(fq?"fi":undefined,fq||undefined); } }catch(e){} },300); }
-      if(location.hash==="#ref"){ history.replaceState(null,"",location.pathname+location.search); let k=0; const w=setInterval(()=>{ if(++k>40){ clearInterval(w); return; } try{ if(typeof refOpen==="function"&&S.db&&G.set&&txOk()){ clearInterval(w); refOpen(); } }catch(e){} },300); }
       if(head){ head.style.position="relative"; head.style.paddingRight="52px"; head.append(me); }
       window.myPageOpen=()=>{ ov.hidden=false; };
       const box=document.createElement("details"); box.style.cssText="margin-top:8px;font-size:17px";
@@ -466,8 +439,6 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
         const hc=document.createElement("div"); hc.textContent=DEV?fmt(DEV):""; hc.style.cssText="font-size:20px;font-weight:700;letter-spacing:.04em;word-break:break-all;margin:6px 0;user-select:all";
         const cp=document.createElement("button"); cp.type="button"; cp.className="ghost"; cp.textContent="コードをコピー"; cp.style.cssText="width:100%;min-height:48px;font-size:17px";
         cp.addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(fmt(DEV)); cp.textContent="✓ コピーしました"; }catch(e){ cp.textContent="長押しで選んでコピーしてください"; } setTimeout(()=>cp.textContent="コードをコピー",3000); });
-        /* みんなびへ移るとき：このコードを、みんなびのタクシーの画面の「④ 前のドライバーアプリから引き継ぐ」に貼る（12/9） */
-        const mv=document.createElement("a"); mv.href="https://minnavi.net/driver/move/"; mv.target="_blank"; mv.rel="noopener"; mv.textContent="みんなびへ移るときは、このコードを貼ります（画像つきの手順）"; mv.style.cssText="display:block;min-height:44px;line-height:1.4;padding:10px 0;font-size:17px";
         const hl=document.createElement("div"); hl.className="note"; hl.style.cssText="font-size:16px;margin-top:12px"; hl.textContent="ほかの端末のコードを入れる（この端末の記録も、そちらにまとめます）：";
         const hi=document.createElement("input"); hi.type="text"; hi.autocapitalize="off"; hi.autocomplete="off"; hi.spellcheck=false; hi.placeholder="xxxx-xxxx-xxxx-…"; hi.style.cssText="width:100%;box-sizing:border-box;font-size:18px;padding:8px;margin:4px 0;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px";
         const he=document.createElement("div"); he.style.cssText="font-size:16px;color:var(--warn,#ffb74d)";
@@ -478,7 +449,7 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
           if(c===DEV){ he.textContent="この端末のコードです。もう一方の端末のコードを入れてください。"; return; }
           if(!armed){ armed=true; he.textContent="この端末の記録も、そのコードの記録にまとめます。よければもう一度押してください。"; go.textContent="まとめて使う（もう一度押す）"; return; }
           LS.set("devPrev",DEV); LS.set("dev",c); if(!TESTER) LS.set("cfg",null); queue=Object.keys(store); save(); location.reload(); });
-        if(TESTER) hk.append(hs,hp,hc,cp,mv,hl,hi,go,he); else hk.append(hs,hl,hi,go,he); PG.append(hk); }
+        if(TESTER) hk.append(hs,hp,hc,cp,hl,hi,go,he); else hk.append(hs,hl,hi,go,he); PG.append(hk); }
       try{ if(window.crypto&&crypto.subtle&&!MN_HOST) mnMount(PGID); }catch(e){}
       if(TESTER&&window.TesterUI) window.TesterUI.mount(wrap,{write,store,DEV});
       { const v=document.createElement("div"); v.className="note"; v.style.cssText="font-size:15px;margin-top:12px;text-align:center"; const C=window.APP_CFG||{}; v.textContent=NATIVE?"アプリの版："+(C.ver||"?"):"ブラウザ版（いつも最新）"; if(!MN_HOST) PG.append(v); }
@@ -490,7 +461,6 @@ window.NO_CHAT=true;   // 雑談の相談はアプリに入れない
     }
     if("serviceWorker" in navigator){ /* なし：常に最新を読む */ }
   });
-  try{ if(reportsRehome()) save(); }catch(e){}
   pull().then(sync);
   if(!API) setTimeout(()=>{ try{ pastDedup(); }catch(e){} },3000);
   hit("open");
