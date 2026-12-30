@@ -28,7 +28,7 @@ html body:has(.tq) #fbFloat{z-index:5100!important;top:calc(10px + env(safe-area
   function consent(ctx,done){
     const [o,b]=overlay();
     // みんなびの中（minnavi.net）では、みんなびの決まりに同意済み。タクシー機能で増える所だけを短く見せ、全文は「くわしく」に入れる（12/8 パールさん）
-    const inMn=/(^|\.)minnavi\.net$/.test(location.hostname);
+    const inMn=/(^|\.)minnavi\.net$|^localhost$/.test(location.hostname);   // localhost＝手元の試験
     let full=b;
     if(inMn){
       b.append(el("h2",{textContent:"タクシー機能を使う前に"}),
@@ -41,11 +41,19 @@ html body:has(.tq) #fbFloat{z-index:5100!important;top:calc(10px + env(safe-area
         ].forEach(t=>u.append(el("li",{textContent:t}))); return u; })());
       full=el("details",{style:"margin:8px 0;font-size:15px;opacity:.85"}); full.append(el("summary",{textContent:"くわしく（全文）",style:"min-height:44px;line-height:44px"}));
       b.append(full);
+      // ほかのスマホ・アプリでもう使っている人：Google で続けると、記録・設定・確かめ済みがそのまま入る（12/9 パールさん「ブラウザ版かできないな」）
+      let saved=false; try{ saved=localStorage.getItem("minnavi.keySaved")==="1"; }catch(e){}
+      if(!saved){ const g=el("div",{style:"margin:14px 0 4px;padding:12px 14px;border:2px solid #4285F4;border-radius:14px"});
+        g.append(el("div",{textContent:"ほかのスマホ・アプリでもう使っている方",style:"font-weight:800;font-size:17px"}),
+          el("div",{textContent:"同じ Google で続けると、記録・設定・確かめ済みがそのまま入ります。",style:"font-size:15px;opacity:.85;margin:4px 0 10px"}));
+        const gb=el("button",{className:"sub",textContent:"Googleで続ける"}); gb.style.cssText="width:100%;min-height:52px;font-weight:800;background:#fff;color:#1f1f1f;border:1px solid #dadce0;border-radius:999px";
+        gb.onclick=()=>{ location.href="/app/?then=taxi&login=google"; }; g.append(gb); b.append(g); }
     }
     full.append(el("h2",{textContent:isCW()?"テスト版のご利用にあたって":"ご利用にあたって",style:inMn?"display:none":""}),
       el("p",{textContent:isCW()?"このアプリはテスト版です。使う前に、次の内容をご確認ください。":inMn?"使う前に、次の内容をご確認ください。":"このアプリは無料のお試し版です。使う前に、次の内容をご確認ください。"}),
       (()=>{ const u=el("ul"); [
         "乗車・降車・待機などの時刻と位置、走った道、入力した金額、読み込んだ日報の内容（日付・営収・乗車ごとの時刻・場所・金額）は、開発者に送られます。アプリの改善、個人が分からない形の統計、地図・案内サービス「みんなび」の開発（AI の学習を含む）に使います。",
+        "出した情報（乗り場の台数・混み具合・通りがかりの報告など）は、個人が分からない形で、ほかの乗務員の画面にも出ます。乗った・降りた・乗り場にいる、などの自動の記録も、みんなで出し合うために送られます。これは、このアプリを使う条件です。出したくないときは、使わないでください。",
         "お名前・車番は集めません。所属の会社名・営業所を入れると、営業区域が表示され、同じ会社の人の設定も簡単になります。会社や地域ごとの統計にも使います（ほかの利用者に会社名と記録を結びつけて見せることはしません）。",
         "位置情報を送りたくないときは、スマホの設定でこのアプリの位置情報の許可を外してください。時刻と金額の記録はそのまま使えます。",
         "メモ欄などに、お客様の情報（名前・電話・行き先の住所）は書かないでください。",
@@ -55,7 +63,7 @@ html body:has(.tq) #fbFloat{z-index:5100!important;top:calc(10px + env(safe-area
       ].forEach(t=>u.append(el("li",{textContent:t}))); return u; })(),
       el("p",{textContent:"あなたの"+idLab()+"："+shortId(ctx.DEV)}));
     const ok=el("button",{textContent:"同意して始める"});
-    ok.onclick=()=>{ LS.set("consent",{v:3,at:Date.now()}); try{ ctx.write("consent",ctx.DEV,{v:3,at:Date.now(),app:C.ver||""}); }catch(e){} o.remove(); done&&done(); };
+    ok.onclick=()=>{ LS.set("consent",{v:4,at:Date.now()}); try{ ctx.write("consent",ctx.DEV,{v:4,at:Date.now(),app:C.ver||""}); }catch(e){} o.remove(); done&&done(); };
     b.append(ok);
     if(inMn){ const bk=el("button",{className:"sub",textContent:"戻る（みんなびの地図へ）"}); bk.onclick=()=>{ try{ localStorage.setItem("minnavi.app.lastMode","map"); }catch(e){} location.href="/app/?from=taxi"; }; b.append(bk); }
   }
@@ -119,7 +127,7 @@ html body:has(.tq) #fbFloat{z-index:5100!important;top:calc(10px + env(safe-area
       if(due&&!done) bar.style.borderColor="#ffb300";
     };
     draw(); wrap.prepend(bar);
-    { const cs=LS.get("consent",null); if(!cs||(cs.v||1)<3) consent(ctx); }
+    { const cs=LS.get("consent",null); if(!cs||(cs.v||1)<4) consent(ctx); }
   }
   return {mount};
 })();

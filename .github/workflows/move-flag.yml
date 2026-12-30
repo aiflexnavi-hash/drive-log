@@ -1,0 +1,22 @@
+# 前のドライバーアプリの「みんなびへ移る」案内の切り替え（最新版のお知らせの「minnavi:」行）。
+# .github/move-flag.txt を変えて push すると、その1行をお知らせに書く（android:/ios: の行はそのまま）。
+name: move-flag
+on:
+  push:
+    paths: ['.github/move-flag.txt']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  flag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          L=$(grep -m1 '^minnavi:' .github/move-flag.txt || echo 'minnavi: off')
+          B=$(gh release view driver-latest --json body -q .body | grep -v '^minnavi:' || true)
+          gh release edit driver-latest --notes "$B
+          $L"
+          gh release view driver-latest --json body -q .body
